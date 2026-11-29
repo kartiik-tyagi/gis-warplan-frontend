@@ -32,6 +32,8 @@ function createTileLayer(serviceUrl, filter) {
   })
   layer.set('filterId', filter.id)
   layer.set('wmsLayers', filter.layers)
+  layer.set('transparent', Boolean(filter.transparent))
+  layer.set('base', Boolean(filter.base))
   return layer
 }
 
@@ -60,7 +62,11 @@ function syncMapLayers(map, serviceUrl, layers) {
 
   wanted.forEach((filter) => {
     let layer = currentById.get(filter.id)
-    if (!layer || layer.get('wmsLayers') !== filter.layers) {
+    const needsRebuild = !layer
+      || layer.get('wmsLayers') !== filter.layers
+      || Boolean(layer.get('transparent')) !== Boolean(filter.transparent)
+      || Boolean(layer.get('base')) !== Boolean(filter.base)
+    if (needsRebuild) {
       if (layer) map.removeLayer(layer)
       layer = createTileLayer(serviceUrl, filter)
       if (layer) {
@@ -90,7 +96,9 @@ export default function SituationMap({ view, serviceUrl, layers, resetToken, onP
   viewRef.current = view
   layersRef.current = layers
   serviceRef.current = serviceUrl
-  const layerKey = (layers || []).map((layer) => `${layer.id}:${layer.layers}:${layer.visible ? 1 : 0}`).join('|')
+  const layerKey = (layers || [])
+    .map((layer) => `${layer.id}:${layer.layers}:${layer.transparent ? 1 : 0}:${layer.base ? 1 : 0}`)
+    .join('|')
   const visibilityKey = (layers || []).map((layer) => `${layer.id}:${layer.visible ? 1 : 0}:${layer.opacity ?? 1}`).join('|')
 
   useEffect(() => {

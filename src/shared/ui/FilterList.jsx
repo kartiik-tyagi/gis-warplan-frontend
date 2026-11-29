@@ -7,7 +7,6 @@ import {
   Slider,
   Stack,
   Switch,
-  Tooltip,
   Typography,
 } from '@mui/material'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
@@ -19,7 +18,7 @@ import { useCommit, useDirectoryStore } from '../../features/directory/useDirect
 import { useSessionStore } from '../../features/session/useSessionStore'
 import * as api from '../../shared/api/client'
 import { EMPTY_LIST, EMPTY_OBJECT } from '../lib/empty'
-import { ACTIVE_WMS_BUDGET, countActiveWms, wouldExceedBudget } from '../map/renderUnits'
+import { ACTIVE_WMS_BUDGET, wouldExceedBudget } from '../map/renderUnits'
 import { IconAction } from './IconAction'
 import { useToastStore } from '../../features/feedback/useToastStore'
 
@@ -139,7 +138,6 @@ export function FilterList() {
     commit((userId) => api.setLayerOpacity(userId, memberId, value))
   }
   const [expanded, setExpanded] = useState(() => new Set())
-  const [expandedReady, setExpandedReady] = useState(false)
   const didRefreshHollow = useRef(false)
 
   useEffect(() => {
@@ -149,17 +147,6 @@ export function FilterList() {
     refreshSession().catch(() => {})
   }, [filters, refreshSession])
 
-  useEffect(() => {
-    if (expandedReady || !filters.length) return
-    setExpanded(new Set(
-      filters
-        .filter((filter) => isGroupFilter(filter) && (filter.members || []).length)
-        .map((filter) => filter.id),
-    ))
-    setExpandedReady(true)
-  }, [filters, expandedReady])
-
-  const activeWms = useMemo(() => countActiveWms(filters), [filters])
   const { shown, hidden } = useMemo(() => {
     let on = 0
     let total = 0
@@ -284,9 +271,6 @@ export function FilterList() {
       <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
         <Chip size="small" icon={<VisibilityOutlinedIcon />} color={shown ? 'primary' : 'default'} variant={shown ? 'filled' : 'outlined'} label={`${shown} shown`} />
         <Chip size="small" icon={<VisibilityOffOutlinedIcon />} variant="outlined" label={`${hidden} hidden`} />
-        <Tooltip title={`Open map tile requests now / soft max (${ACTIVE_WMS_BUDGET}). Whole groups count as 1; split members each count as 1.`}>
-          <Chip size="small" variant="outlined" label={`Tiles ${activeWms}/${ACTIVE_WMS_BUDGET}`} />
-        </Tooltip>
         <Box sx={{ flex: 1, minWidth: 8 }} />
         <IconAction label="Show all" icon={<VisibilityOutlinedIcon fontSize="small" />} onClick={() => setAllFilters(true)} />
         <IconAction label="Hide all" icon={<VisibilityOffOutlinedIcon fontSize="small" />} onClick={() => setAllFilters(false)} />
