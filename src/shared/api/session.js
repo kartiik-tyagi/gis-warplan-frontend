@@ -5,15 +5,16 @@ import { clockStart, plannedCenters } from './fixtures'
 import { ApiError } from './errors'
 import { get } from './http'
 import { paletteFallback, roleLabel, themeFromEntity } from './mappers'
+import { applyFilterVisibility, loadFilterVisibility } from '../map/filterVisibility'
 
-function memberFromConfig(member) {
+function memberFromConfig(member, groupVisible) {
   return {
     id: member.code,
     label: member.label,
     layers: member.wmsLayers,
     base: Boolean(member.baseLayer),
     transparent: member.transparent !== false,
-    visible: false,
+    visible: Boolean(groupVisible),
     opacity: Number(member.defaultOpacity ?? 1),
     minZoom: member.minZoom ?? null,
     maxZoom: member.maxZoom ?? null,
@@ -31,9 +32,10 @@ function filtersFromMapConfig(mapConfig) {
   const filters = []
 
   for (const group of groups) {
+    const groupVisible = Boolean(group.defaultVisible)
     const members = (group.members || []).map((member) => {
       memberCodes.add(member.code)
-      return memberFromConfig(member)
+      return memberFromConfig(member, groupVisible)
     })
     filters.push({
       id: `group:${group.code}`,
@@ -42,9 +44,9 @@ function filtersFromMapConfig(mapConfig) {
       label: group.label || group.code,
       group: group.label || group.code,
       layers: group.wmsLayers,
-      base: false,
-      transparent: true,
-      visible: Boolean(group.defaultVisible),
+      base: Boolean(group.baseLayer),
+      transparent: group.transparent !== false,
+      visible: groupVisible,
       opacity: 1,
       renderMode: 'group',
       members,
@@ -125,12 +127,27 @@ export async function buildSession(me) {
   const canScenario = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_SCENARIO)
   const canGame = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_GAME)
 
-  const [themeRows, sides, scenarioRows, mapConfig] = await Promise.all([
-    soft(get('/themes'), []),
-    soft(get('/sides'), []),
-    canScenario || canGame ? soft(get('/scenarios'), []) : Promise.resolve([]),
-    get('/map/config'),
-  ])
+  let themeRows
+  let sides
+  let scenarioRows
+  let mapConfig
+  try {
+    ;[themeRows, sides, scenarioRows, mapConfig] = await Promise.all([
+      soft(get('/themes'), []),
+      soft(get('/sides'), []),
+      canScenario || canGame ? soft(get('/scenarios'), []) : Promise.resolve([]),
+      get('/map/config'),
+    ])
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.code === 'SCHEMA' || error.code === 'UNAVAILABLE') throw error
+      throw new ApiError(
+        error.message || 'The map catalog could not be loaded. Sign-in cannot continue.',
+        error.code || 'UNAVAILABLE',
+      )
+    }
+    throw error
+  }
 
   if ((!mapConfig?.layers?.length && !mapConfig?.groups?.length) || !mapConfig?.view) {
     logger.error('session.map_config_missing', { hasConfig: Boolean(mapConfig), layers: mapConfig?.layers?.length || 0 })
@@ -169,6 +186,9 @@ export async function buildSession(me) {
     throw new ApiError('This account has no map or administration access.', 'FORBIDDEN')
   }
 
+  const catalogFilters = filtersFromMapConfig(mapConfig)
+  const filters = applyFilterVisibility(catalogFilters, loadFilterVisibility(me.userId))
+
   return {
     profile: profileFromMe(me, sides),
     theme: chosen,
@@ -183,7 +203,7 @@ export async function buildSession(me) {
     sections,
     resources: [],
     plans: [],
-    filters: filtersFromMapConfig(mapConfig),
+    filters,
     phases: [],
     canSelectScenario: canScenario,
     canSelectGame: canGame,

@@ -1,12 +1,9 @@
 import { useMemo, useState } from 'react'
 import {
   Box,
-  Checkbox,
   Chip,
   Collapse,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
+  IconButton,
   Slider,
   Stack,
   Switch,
@@ -29,9 +26,11 @@ function groupVisibilityState(filter) {
   if (filter.kind !== 'group') return filter.visible ? 'all' : 'none'
   const members = filter.members || []
   if (!members.length) return filter.visible ? 'all' : 'none'
+  if (filter.renderMode !== 'members') {
+    return filter.visible ? 'all' : 'none'
+  }
   const on = members.filter((member) => member.visible).length
   if (on === 0) return 'none'
-  if (on === members.length && filter.renderMode !== 'members') return 'all'
   if (on === members.length) return 'all'
   return 'mixed'
 }
@@ -91,7 +90,7 @@ export function FilterList() {
         ...filter,
         members,
         visible: onCount > 0,
-        renderMode: onCount === members.length ? 'group' : 'members',
+        renderMode: onCount === 0 || onCount === members.length ? 'group' : 'members',
       }
     })
     if (visible && wouldExceedBudget(filters, next)) {
@@ -173,7 +172,11 @@ export function FilterList() {
           const isGroup = filter.kind === 'group'
           const memberCount = filter.members?.length || 0
           const onCount = isGroup
-            ? (filter.members || []).filter((member) => member.visible).length
+            ? filter.renderMode === 'members'
+              ? (filter.members || []).filter((member) => member.visible).length
+              : filter.visible
+                ? memberCount
+                : 0
             : filter.visible
               ? 1
               : 0
@@ -190,64 +193,58 @@ export function FilterList() {
               }}
             >
               <Stack direction="row" alignItems="center" sx={{ pr: 1, bgcolor: 'action.hover' }}>
-                <ListItemButton
-                  onClick={() => (isGroup || filter.kind === 'layer' ? toggleExpanded(filter.id) : null)}
-                  aria-expanded={open}
-                  sx={{ py: 0.75, minHeight: 40, flex: 1 }}
-                >
-                  <ListItemIcon sx={{ minWidth: 28, color: 'text.secondary' }}>
-                    {open ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
-                  </ListItemIcon>
-                  <ListItemText
-                    primary={filter.label}
-                    secondary={isGroup ? `${onCount}/${memberCount} on` : filter.visible ? 'Visible' : 'Hidden'}
-                    slotProps={{
-                      primary: { variant: 'body2', sx: { fontWeight: 650 } },
-                      secondary: { variant: 'caption' },
-                    }}
-                  />
-                </ListItemButton>
-                <Checkbox
+                <IconButton
                   size="small"
-                  checked={state === 'all'}
-                  indeterminate={state === 'mixed'}
-                  onChange={(event) => trySetFilter(filter.id, event.target.checked)}
-                  inputProps={{ 'aria-label': `${filter.label} visibility` }}
-                />
+                  onClick={() => toggleExpanded(filter.id)}
+                  aria-expanded={open}
+                  aria-label={open ? `Collapse ${filter.label}` : `Expand ${filter.label}`}
+                  sx={{ ml: 0.5 }}
+                >
+                  {open ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+                </IconButton>
+                <Box
+                  sx={{ flex: 1, minWidth: 0, py: 0.75, cursor: 'pointer' }}
+                  onClick={() => toggleExpanded(filter.id)}
+                >
+                  <Typography variant="body2" sx={{ fontWeight: 650 }} noWrap>
+                    {filter.label}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {isGroup ? `${onCount}/${memberCount} on` : filter.visible ? 'Visible' : 'Hidden'}
+                  </Typography>
+                </Box>
                 <Switch
                   size="small"
                   checked={state !== 'none'}
                   onChange={(event) => trySetFilter(filter.id, event.target.checked)}
-                  inputProps={{ 'aria-label': `${filter.label} switch` }}
+                  inputProps={{ 'aria-label': `${filter.label} visibility` }}
                 />
               </Stack>
 
-              <Collapse in={open} timeout="auto" unmountOnExit>
+              <Collapse in={open} timeout="auto" unmountOnExit={false}>
                 <Stack divider={<Box sx={{ borderBottom: 1, borderColor: 'divider' }} />}>
                   {isGroup
                     ? (filter.members || []).map((member) => {
                         const value = opacity[member.id] ?? member.opacity ?? 1
+                        const memberOn = filter.renderMode === 'members'
+                          ? Boolean(member.visible)
+                          : Boolean(filter.visible)
                         return (
-                          <Box key={member.id} sx={{ px: 1.5, py: 1, pl: 4.5, bgcolor: member.visible ? 'action.selected' : 'transparent' }}>
+                          <Box key={member.id} sx={{ px: 1.5, py: 1, pl: 4.5, bgcolor: memberOn ? 'action.selected' : 'transparent' }}>
                             <Stack direction="row" spacing={1} alignItems="center">
                               <Box sx={{ flex: 1, minWidth: 0 }}>
-                                <Typography variant="body2" sx={{ fontWeight: member.visible ? 650 : 500 }}>
+                                <Typography variant="body2" sx={{ fontWeight: memberOn ? 650 : 500 }}>
                                   {member.label}
                                 </Typography>
                               </Box>
-                              <Checkbox
+                              <Switch
                                 size="small"
-                                checked={Boolean(member.visible)}
+                                checked={memberOn}
                                 onChange={(event) => trySetMember(filter.id, member.id, event.target.checked)}
                                 inputProps={{ 'aria-label': `${member.label} visibility` }}
                               />
-                              <Switch
-                                size="small"
-                                checked={Boolean(member.visible)}
-                                onChange={(event) => trySetMember(filter.id, member.id, event.target.checked)}
-                              />
                             </Stack>
-                            {opacityEnabled && member.visible ? (
+                            {opacityEnabled && memberOn ? (
                               <Slider
                                 size="small"
                                 min={0.15}

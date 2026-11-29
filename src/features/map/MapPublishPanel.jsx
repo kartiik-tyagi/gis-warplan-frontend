@@ -19,6 +19,8 @@ import {
 import { createFilterOptions } from '@mui/material/Autocomplete'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import CloudUploadOutlinedIcon from '@mui/icons-material/CloudUploadOutlined'
+import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { CreateAction } from '../../shared/ui/CreateAction'
@@ -37,7 +39,45 @@ function detectType(fileName) {
   if (lower.endsWith('.zip')) return 'SHAPEFILE_ZIP'
   if (lower.endsWith('.geojson') || lower.endsWith('.json')) return 'GEOJSON'
   if (lower.endsWith('.tif') || lower.endsWith('.tiff')) return 'GEOTIFF'
+  if (lower.endsWith('.dt0') || lower.endsWith('.dt1') || lower.endsWith('.dt2') || lower.endsWith('.dted')) return 'DTED'
   return ''
+}
+
+const DEFAULT_IMPORT_PROPS = {
+  transparent: true,
+  active: true,
+  defaultVisible: true,
+  baseLayer: false,
+}
+
+const IMPORT_PAGE_SIZE = 40
+
+function ImportPropToggles({ value, onChange }) {
+  const flags = [
+    ['transparent', 'Transparent'],
+    ['active', 'Active'],
+    ['defaultVisible', 'Visible'],
+    ['baseLayer', 'Base'],
+  ]
+  return (
+    <Stack direction="row" spacing={0.25} useFlexGap flexWrap="wrap" alignItems="center">
+      {flags.map(([key, label]) => (
+        <FormControlLabel
+          key={key}
+          sx={{ mr: 0.5, ml: 0, '& .MuiFormControlLabel-label': { typography: 'caption' } }}
+          control={
+            <Checkbox
+              size="small"
+              sx={{ py: 0.25, px: 0.5 }}
+              checked={Boolean(value?.[key])}
+              onChange={(event) => onChange({ ...value, [key]: event.target.checked })}
+            />
+          }
+          label={label}
+        />
+      ))}
+    </Stack>
+  )
 }
 
 function baseName(fileName) {
@@ -280,10 +320,12 @@ export function MapPublishPage() {
                   options={servers}
                   getOptionLabel={(item) => item.name || item.code}
                   getOptionValue={(item) => item.id}
+                  fullWidth={false}
+                  sx={{ width: { xs: '100%', sm: 260 } }}
                 />
                 <Button variant="outlined" component="label" startIcon={<CloudUploadOutlinedIcon />}>
-                  Add files (.zip / .geojson / .tif)
-                  <input hidden multiple type="file" accept=".zip,.geojson,.json,.tif,.tiff" onChange={(event) => onFiles(event.target.files)} />
+                  Add files
+                  <input hidden multiple type="file" accept=".zip,.geojson,.json,.tif,.tiff,.dt0,.dt1,.dt2,.dted" onChange={(event) => onFiles(event.target.files)} />
                 </Button>
                 <Typography variant="body2" color="text.secondary">{items.length} file(s) selected</Typography>
                 <Button variant="contained" disabled={!items.length || !serverId} onClick={() => setStep(1)}>Next</Button>
@@ -293,9 +335,9 @@ export function MapPublishPage() {
             {step === 1 ? (
               <Stack spacing={1.25}>
                 {items.map((item, index) => (
-                  <Stack key={item.clientKey} direction={{ xs: 'column', md: 'row' }} spacing={1}>
-                    <TextField size="small" label="File" value={item.fileName} disabled fullWidth />
-                    <TextField size="small" label="Type" value={item.sourceType} disabled sx={{ minWidth: 140 }} />
+                  <Stack key={item.clientKey} direction={{ xs: 'column', md: 'row' }} spacing={1} alignItems={{ md: 'center' }}>
+                    <TextField size="small" label="File" value={item.fileName} disabled sx={{ flex: 1, minWidth: 0 }} />
+                    <TextField size="small" label="Type" value={item.sourceType} disabled sx={{ width: 120, flexShrink: 0 }} />
                     <TextField
                       size="small"
                       label="Layer name"
@@ -305,7 +347,7 @@ export function MapPublishPage() {
                         next[index] = { ...item, targetLayerName: event.target.value }
                         setItems(next)
                       }}
-                      fullWidth
+                      sx={{ width: { xs: '100%', md: 200 }, flexShrink: 0 }}
                     />
                   </Stack>
                 ))}
@@ -318,25 +360,22 @@ export function MapPublishPage() {
 
             {step === 2 ? (
               <Stack spacing={1.25}>
-                <Typography variant="body2" color="text.secondary">
-                  Assign a group code to each layer. Publishing a group creates a GeoServer layer group.
-                </Typography>
                 {groups.map(([name, count]) => (
                   <Chip key={name} label={`${name}: ${count}`} sx={{ mr: 1 }} />
                 ))}
                 {items.map((item, index) => (
-                  <Stack key={item.clientKey} direction="row" spacing={1}>
-                    <TextField size="small" label="Layer" value={item.targetLayerName} disabled sx={{ flex: 1 }} />
+                  <Stack key={item.clientKey} direction="row" spacing={1} alignItems="center">
+                    <TextField size="small" label="Layer" value={item.targetLayerName} disabled sx={{ flex: 1, minWidth: 0 }} />
                     <TextField
                       size="small"
-                      label="Group code"
+                      label="Group"
                       value={item.groupCode}
                       onChange={(event) => {
                         const next = [...items]
                         next[index] = { ...item, groupCode: event.target.value.trim() }
                         setItems(next)
                       }}
-                      sx={{ flex: 1 }}
+                      sx={{ width: 148, flexShrink: 0 }}
                     />
                   </Stack>
                 ))}
@@ -367,7 +406,7 @@ export function MapPublishPage() {
               <Stack spacing={1.5}>
                 {dryRun?.connectionError ? <Alert severity="error">{dryRun.connectionError}</Alert> : null}
                 <Alert severity={dryRun?.ok ? 'success' : 'warning'}>
-                  {dryRun?.ok ? 'Dry-run passed.' : 'Dry-run found issues. You can still publish; failed items will be reported.'}
+                  {dryRun?.ok ? 'Dry-run passed.' : 'Dry-run found issues.'}
                 </Alert>
                 {(dryRun?.items || []).map((row) => (
                   <Typography key={row.clientKey} variant="body2">
@@ -418,26 +457,32 @@ export function MapPublishPage() {
               options={servers}
               getOptionLabel={(item) => item.name || item.code}
               getOptionValue={(item) => item.id}
+              fullWidth={false}
+              sx={{ width: { xs: '100%', sm: 260 } }}
             />
-            {['host', 'port', 'database', 'schema', 'username', 'password', 'storeName'].map((name) => (
-              <TextField
-                key={name}
-                size="small"
-                type={name === 'password' ? 'password' : 'text'}
-                label={name}
-                value={postgis[name]}
-                onChange={(event) => setPostgis((current) => ({ ...current, [name]: event.target.value }))}
-              />
-            ))}
+            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+              {['host', 'port', 'database', 'schema', 'username', 'password', 'storeName'].map((name) => (
+                <TextField
+                  key={name}
+                  size="small"
+                  type={name === 'password' ? 'password' : 'text'}
+                  label={name}
+                  value={postgis[name]}
+                  onChange={(event) => setPostgis((current) => ({ ...current, [name]: event.target.value }))}
+                  sx={{ width: name === 'port' ? 96 : name === 'host' || name === 'database' ? 180 : 148 }}
+                />
+              ))}
+            </Stack>
             <TextField
               size="small"
-              label="Tables (comma or newline separated)"
+              label="Tables"
               value={postgis.tables}
               onChange={(event) => setPostgis((current) => ({ ...current, tables: event.target.value }))}
               multiline
               minRows={3}
+              sx={{ maxWidth: 520 }}
             />
-            <TextField size="small" label="Workspace" value={workspace} onChange={(event) => setWorkspace(event.target.value)} />
+            <TextField size="small" label="Workspace" value={workspace} onChange={(event) => setWorkspace(event.target.value)} sx={{ width: 160 }} />
             <Button variant="contained" disabled={busy || !serverId || !postgis.database || !postgis.tables.trim()} onClick={publishPostgis}>
               Publish tables
             </Button>
@@ -518,7 +563,7 @@ export function MapPublishJobDetailPage() {
 
 const groupFilter = createFilterOptions({ stringify: (option) => option?.label || option?.inputValue || '' })
 
-/** Dropdown + type-ahead: pick an existing Warplan group or type a new name. Empty = no group. */
+/** Compact freeSolo group picker — keep width tight; empty clears group. */
 function GroupCombo({ value, onChange, options, disabled, label = 'Group', sx }) {
   const selected = value
     ? options.find((item) => item.label.toLowerCase() === value.toLowerCase() || item.code.toLowerCase() === value.toLowerCase())
@@ -535,7 +580,7 @@ function GroupCombo({ value, onChange, options, disabled, label = 'Group', sx })
       disabled={disabled}
       options={options}
       value={selected}
-      sx={sx}
+      sx={[{ width: 148, minWidth: 120, maxWidth: 180, flexShrink: 0 }, sx]}
       filterOptions={(items, params) => {
         const filtered = groupFilter(items, params)
         const typed = params.inputValue.trim()
@@ -580,7 +625,7 @@ function GroupCombo({ value, onChange, options, disabled, label = 'Group', sx })
         )
       }}
       renderInput={(params) => (
-        <TextField {...params} label={label} placeholder="None / pick / type new" />
+        <TextField {...params} label={label} placeholder="—" />
       )}
     />
   )
@@ -593,9 +638,10 @@ export function MapImportPage() {
   const [serverId, setServerId] = useState('')
   const [tab, setTab] = useState(0)
   const [discover, setDiscover] = useState(null)
-  /** @type {[Record<string, { group: string }>, Function]} */
+  /** @type {[Record<string, object>, Function]} */
   const [selected, setSelected] = useState({})
-  const [bulkGroup, setBulkGroup] = useState('')
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(0)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -617,7 +663,8 @@ export function MapImportPage() {
     try {
       setDiscover(await get('/map/gs/discover', { gisServerId: serverId }))
       setSelected({})
-      setBulkGroup('')
+      setSearch('')
+      setPage(0)
     } catch (error) {
       push(error?.message || 'Could not discover GeoServer catalog.', 'error')
     } finally {
@@ -627,36 +674,36 @@ export function MapImportPage() {
 
   useEffect(() => { if (serverId) refresh() }, [serverId])
 
-  const rows = tab === 0 ? (discover?.layers || []) : (discover?.layerGroups || [])
+  const allRows = tab === 0 ? (discover?.layers || []) : (discover?.layerGroups || [])
+  const query = search.trim().toLowerCase()
+  const filteredRows = useMemo(() => {
+    if (!query) return allRows
+    return allRows.filter((row) => String(row.name || '').toLowerCase().includes(query))
+  }, [allRows, query])
+  const pageCount = Math.max(1, Math.ceil(filteredRows.length / IMPORT_PAGE_SIZE))
+  const safePage = Math.min(page, pageCount - 1)
+  const pageRows = filteredRows.slice(safePage * IMPORT_PAGE_SIZE, (safePage + 1) * IMPORT_PAGE_SIZE)
   const selectedNames = Object.keys(selected)
 
-  const toggle = (name, inApp) => {
-    if (inApp && tab === 0) {
-      // Allow re-selecting already-in-app layers so they can be moved into a group
-    }
+  useEffect(() => {
+    setPage(0)
+  }, [query, tab])
+
+  const toggle = (name) => {
     setSelected((current) => {
       const next = { ...current }
       if (next[name]) delete next[name]
-      else next[name] = { group: '' }
+      else next[name] = { group: '', ...DEFAULT_IMPORT_PROPS }
       return next
     })
   }
 
-  const setLayerGroup = (name, group) => {
+  const patchSelected = (name, patch) => {
     setSelected((current) => {
-      if (!current[name]) return current
-      return { ...current, [name]: { ...current[name], group } }
-    })
-  }
-
-  const applyBulkGroup = () => {
-    if (!selectedNames.length) return
-    setSelected((current) => {
-      const next = { ...current }
-      selectedNames.forEach((name) => {
-        next[name] = { ...next[name], group: bulkGroup }
-      })
-      return next
+      if (!current[name]) {
+        return { ...current, [name]: { group: '', ...DEFAULT_IMPORT_PROPS, ...patch } }
+      }
+      return { ...current, [name]: { ...current[name], ...patch } }
     })
   }
 
@@ -670,6 +717,10 @@ export function MapImportPage() {
           layers: selectedNames.map((name) => ({
             wmsLayers: name,
             groupCode: selected[name]?.group?.trim() || null,
+            transparent: selected[name]?.transparent !== false,
+            active: selected[name]?.active !== false,
+            defaultVisible: selected[name]?.defaultVisible !== false,
+            baseLayer: Boolean(selected[name]?.baseLayer),
           })),
         })
         const groupNote = result.groupsUpdated ? `, ${result.groupsUpdated} group(s) updated` : ''
@@ -677,7 +728,13 @@ export function MapImportPage() {
       } else {
         const result = await post('/map/gs/import-layergroups', {
           gisServerId: Number(serverId),
-          groups: selectedNames.map((name) => ({ gsName: name })),
+          groups: selectedNames.map((name) => ({
+            gsName: name,
+            transparent: selected[name]?.transparent !== false,
+            active: selected[name]?.active !== false,
+            defaultVisible: selected[name]?.defaultVisible !== false,
+            baseLayer: Boolean(selected[name]?.baseLayer),
+          })),
         })
         push(`Imported ${result.imported} group(s), skipped ${result.skipped}.`, 'success')
       }
@@ -691,96 +748,123 @@ export function MapImportPage() {
   }
 
   return (
-    <ExerciseLayout>
-      <Stack spacing={2}>
-        <SearchSelect
-          size="small"
-          label="GIS server"
-          value={serverId}
-          onChange={setServerId}
-          options={servers}
-          getOptionLabel={(item) => item.name || item.code}
-          getOptionValue={(item) => item.id}
-        />
-        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
-          <IconAction label="Refresh" icon={<RefreshOutlinedIcon fontSize="small" />} onClick={refresh} disabled={busy} />
-          <CreateAction label="Import selected" onClick={importSelected} disabled={busy || !selectedNames.length} />
-          {tab === 0 && selectedNames.length ? (
-            <>
-              <GroupCombo
-                value={bulkGroup}
-                onChange={setBulkGroup}
-                options={appGroups}
-                label="Assign all selected to"
-                sx={{ minWidth: 220, flex: 1 }}
+    <ExerciseLayout
+      actions={
+        <CreateAction label="Import selected" onClick={importSelected} disabled={busy || !selectedNames.length} />
+      }
+    >
+      <Stack spacing={1.25} sx={{ minHeight: 0 }}>
+        <Box
+          sx={{
+            position: 'sticky',
+            top: 0,
+            zIndex: 3,
+            bgcolor: 'background.paper',
+            borderBottom: 1,
+            borderColor: 'divider',
+            pb: 1,
+            pt: 0.25,
+          }}
+        >
+          <Stack spacing={1}>
+            <Stack
+              direction="row"
+              spacing={1}
+              useFlexGap
+              flexWrap="wrap"
+              alignItems="center"
+            >
+              <SearchSelect
+                size="small"
+                label="GIS server"
+                value={serverId}
+                onChange={setServerId}
+                options={servers}
+                getOptionLabel={(item) => item.name || item.code}
+                getOptionValue={(item) => item.id}
+                fullWidth={false}
+                sx={{ flex: '1 1 160px', minWidth: { xs: '100%', sm: 160 }, maxWidth: { sm: 'none' } }}
               />
-              <Button size="small" variant="outlined" onClick={applyBulkGroup}>Apply to selected</Button>
-            </>
-          ) : null}
-        </Stack>
-        <Tabs value={tab} onChange={(_, value) => { setTab(value); setSelected({}); setBulkGroup('') }}>
-          <Tab label="Layers" />
-          <Tab label="Layer groups" />
-        </Tabs>
-        {tab === 0 ? (
-          <Typography variant="body2" color="text.secondary">
-            Select layers, then pick or type a group for each (or use “Assign all selected”). Same name reuses an existing group — no duplicates.
-          </Typography>
-        ) : null}
+              <TextField
+                size="small"
+                label="Search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={tab === 0 ? 'Filter layers…' : 'Filter groups…'}
+                sx={{ flex: '1 1 160px', minWidth: { xs: '100%', sm: 160 } }}
+              />
+              <IconAction label="Refresh" icon={<RefreshOutlinedIcon fontSize="small" />} onClick={refresh} disabled={busy} />
+              <Chip size="small" variant="outlined" label={`${selectedNames.length} selected`} sx={{ flexShrink: 0 }} />
+              <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0, ml: { xs: 0, md: 'auto' } }}>
+                {filteredRows.length} of {allRows.length}
+              </Typography>
+            </Stack>
+            <Tabs value={tab} onChange={(_, value) => { setTab(value); setSelected({}); setSearch(''); setPage(0) }}>
+              <Tab label={`Layers (${discover?.layers?.length || 0})`} />
+              <Tab label={`Layer groups (${discover?.layerGroups?.length || 0})`} />
+            </Tabs>
+          </Stack>
+        </Box>
+
         {!discover ? <LoadingState label="Discovering" /> : (
-          <Stack spacing={0.75} sx={{ maxHeight: 520, overflow: 'auto' }}>
-            {rows.map((row) => {
+          <Stack spacing={0.5}>
+            {pageRows.map((row) => {
               const name = row.name
               const checked = Boolean(selected[name])
+              const props = selected[name] || DEFAULT_IMPORT_PROPS
               return (
-                <Stack
+                <Box
                   key={name}
-                  direction={{ xs: 'column', sm: 'row' }}
-                  spacing={1}
-                  alignItems={{ xs: 'stretch', sm: 'center' }}
                   sx={{
                     px: 1,
-                    py: 0.75,
+                    py: 0.5,
                     border: 1,
                     borderColor: 'divider',
                     borderRadius: 1,
                     bgcolor: checked ? 'action.selected' : 'transparent',
                   }}
                 >
-                  <FormControlLabel
-                    sx={{ flex: 1, minWidth: 0, mr: 0 }}
-                    control={
-                      <Checkbox
-                        size="small"
-                        checked={checked}
-                        onChange={() => toggle(name, row.inApp)}
-                      />
-                    }
-                    label={
-                      <Typography variant="body2" noWrap title={name}>
-                        {name}{row.inApp ? ' (already in app)' : ''}
-                      </Typography>
-                    }
-                  />
-                  {tab === 0 ? (
-                    <GroupCombo
-                      value={selected[name]?.group || ''}
-                      onChange={(group) => {
-                        if (!selected[name]) {
-                          setSelected((current) => ({ ...current, [name]: { group } }))
-                          return
-                        }
-                        setLayerGroup(name, group)
-                      }}
-                      options={appGroups}
-                      disabled={!checked}
-                      label="Group"
-                      sx={{ width: { xs: '100%', sm: 240 }, flexShrink: 0 }}
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <Checkbox
+                      size="small"
+                      checked={checked}
+                      onChange={() => toggle(name)}
+                      sx={{ p: 0.5 }}
+                      inputProps={{ 'aria-label': `Select ${name}` }}
                     />
+                    <Typography variant="body2" noWrap title={name} sx={{ flex: 1, minWidth: 0 }}>
+                      {name}{row.inApp ? ' · in app' : ''}
+                    </Typography>
+                    {tab === 0 ? (
+                      <GroupCombo
+                        value={selected[name]?.group || ''}
+                        onChange={(group) => patchSelected(name, { group })}
+                        options={appGroups}
+                        disabled={!checked}
+                      />
+                    ) : null}
+                  </Stack>
+                  {checked ? (
+                    <Box sx={{ pl: 4.5, pt: 0.25 }}>
+                      <ImportPropToggles
+                        value={props}
+                        onChange={(next) => patchSelected(name, next)}
+                      />
+                    </Box>
                   ) : null}
-                </Stack>
+                </Box>
               )
             })}
+            {!pageRows.length ? (
+              <Typography color="text.secondary">{query ? 'No matches for this search.' : 'Nothing to import.'}</Typography>
+            ) : null}
+            <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" sx={{ pt: 1 }}>
+              <Button size="small" disabled={safePage <= 0} onClick={() => setPage(safePage - 1)}>Previous</Button>
+              <Typography variant="body2">
+                Page {safePage + 1} / {pageCount}
+              </Typography>
+              <Button size="small" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)}>Next</Button>
+            </Stack>
           </Stack>
         )}
       </Stack>
@@ -832,7 +916,7 @@ export function MapLayerGroupsPage() {
   return (
     <ExerciseLayout actions={<CreateAction label="New Group" onClick={() => navigate('/map/layer-groups/new')} />}>
       <Stack spacing={1}>
-        {!items.length ? <Typography color="text.secondary">No layer groups yet. Publish with group codes or import from GeoServer.</Typography> : null}
+        {!items.length ? <Typography color="text.secondary">No layer groups yet.</Typography> : null}
         {items.map((item) => (
           <EntityCard
             key={item.id}
@@ -840,9 +924,9 @@ export function MapLayerGroupsPage() {
             active={item.active}
             actions={
               <>
-                <IconAction label="Edit" icon={<SaveOutlinedIcon fontSize="small" />} onClick={() => navigate(`/map/layer-groups/${item.id}`)} />
+                <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => navigate(`/map/layer-groups/${item.id}`)} />
                 <IconAction label="Sync" icon={<RefreshOutlinedIcon fontSize="small" />} onClick={() => sync(item.id)} />
-                <IconAction label="Delete" icon={<ArrowBackIcon fontSize="small" />} color="error" onClick={() => remove(item.id)} />
+                <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} color="error" onClick={() => remove(item.id)} />
               </>
             }
           />
@@ -861,7 +945,9 @@ export function MapLayerGroupEditorPage() {
   const servers = useServers()
   const [layers, setLayers] = useState(EMPTY_LIST)
   const [form, setForm] = useState({
-    gisServerId: '', code: '', label: '', gsLayerGroupName: '', sortOrder: 100, defaultVisible: false, active: true, syncToGeoServer: true, members: [],
+    gisServerId: '', code: '', label: '', gsLayerGroupName: '', sortOrder: 100,
+    defaultVisible: false, active: true, transparent: true, baseLayer: false,
+    syncToGeoServer: true, members: [],
   })
   const [busy, setBusy] = useState(false)
 
@@ -885,6 +971,8 @@ export function MapLayerGroupEditorPage() {
         sortOrder: found.sortOrder ?? 100,
         defaultVisible: Boolean(found.defaultVisible),
         active: found.active !== false,
+        transparent: found.transparent !== false,
+        baseLayer: Boolean(found.baseLayer),
         syncToGeoServer: true,
         members: (found.members || []).map((member) => ({
           mapLayerId: member.mapLayerId,
@@ -931,20 +1019,29 @@ export function MapLayerGroupEditorPage() {
     <ExerciseLayout>
       <Stack spacing={1.5}>
         <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/map/layer-groups')} />
-        <SearchSelect
-          size="small"
-          label="GIS server"
-          value={form.gisServerId}
-          onChange={(value) => setForm((current) => ({ ...current, gisServerId: value }))}
-          options={servers}
-          getOptionLabel={(item) => item.name || item.code}
-          getOptionValue={(item) => item.id}
-        />
-        <TextField size="small" label="Code" value={form.code} onChange={(event) => setForm((current) => ({ ...current, code: event.target.value }))} />
-        <TextField size="small" label="Label" value={form.label} onChange={(event) => setForm((current) => ({ ...current, label: event.target.value }))} />
-        <TextField size="small" label="GeoServer layer group name" value={form.gsLayerGroupName} onChange={(event) => setForm((current) => ({ ...current, gsLayerGroupName: event.target.value }))} helperText="Optional. Defaults to workspace:code when synced." />
-        <FormControlLabel control={<Checkbox checked={form.defaultVisible} onChange={(event) => setForm((current) => ({ ...current, defaultVisible: event.target.checked }))} />} label="Visible by default" />
-        <FormControlLabel control={<Checkbox checked={form.syncToGeoServer} onChange={(event) => setForm((current) => ({ ...current, syncToGeoServer: event.target.checked }))} />} label="Sync to GeoServer on save" />
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+          <SearchSelect
+            size="small"
+            label="GIS server"
+            value={form.gisServerId}
+            onChange={(value) => setForm((current) => ({ ...current, gisServerId: value }))}
+            options={servers}
+            getOptionLabel={(item) => item.name || item.code}
+            getOptionValue={(item) => item.id}
+            fullWidth={false}
+            sx={{ width: { xs: '100%', sm: 220 }, flexShrink: 0 }}
+          />
+          <TextField size="small" label="Code" value={form.code} onChange={(event) => setForm((current) => ({ ...current, code: event.target.value }))} sx={{ width: { xs: '100%', sm: 160 } }} />
+          <TextField size="small" label="Label" value={form.label} onChange={(event) => setForm((current) => ({ ...current, label: event.target.value }))} sx={{ flex: 1, minWidth: 0 }} />
+        </Stack>
+        <TextField size="small" label="GeoServer name" value={form.gsLayerGroupName} onChange={(event) => setForm((current) => ({ ...current, gsLayerGroupName: event.target.value }))} sx={{ maxWidth: 420 }} />
+        <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap">
+          <FormControlLabel control={<Checkbox size="small" checked={form.defaultVisible} onChange={(event) => setForm((current) => ({ ...current, defaultVisible: event.target.checked }))} />} label="Visible" />
+          <FormControlLabel control={<Checkbox size="small" checked={form.active} onChange={(event) => setForm((current) => ({ ...current, active: event.target.checked }))} />} label="Active" />
+          <FormControlLabel control={<Checkbox size="small" checked={form.transparent} onChange={(event) => setForm((current) => ({ ...current, transparent: event.target.checked }))} />} label="Transparent" />
+          <FormControlLabel control={<Checkbox size="small" checked={form.baseLayer} onChange={(event) => setForm((current) => ({ ...current, baseLayer: event.target.checked }))} />} label="Base" />
+          <FormControlLabel control={<Checkbox size="small" checked={form.syncToGeoServer} onChange={(event) => setForm((current) => ({ ...current, syncToGeoServer: event.target.checked }))} />} label="Sync on save" />
+        </Stack>
         <Typography variant="overline">Members</Typography>
         <Box sx={{ maxHeight: 280, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1, p: 1 }}>
           {layers.filter((layer) => String(layer.gisServerId) === String(form.gisServerId)).map((layer) => (
@@ -1004,17 +1101,21 @@ export function MapStylesPage() {
   return (
     <ExerciseLayout>
       <Stack spacing={1.5}>
-        <SearchSelect
-          size="small"
-          label="GIS server"
-          value={serverId}
-          onChange={setServerId}
-          options={servers}
-          getOptionLabel={(item) => item.name || item.code}
-          getOptionValue={(item) => item.id}
-        />
-        <TextField size="small" label="Style name" value={name} onChange={(event) => setName(event.target.value)} />
-        <TextField size="small" label="SLD XML" value={sldXml} onChange={(event) => setSldXml(event.target.value)} multiline minRows={8} />
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
+          <SearchSelect
+            size="small"
+            label="GIS server"
+            value={serverId}
+            onChange={setServerId}
+            options={servers}
+            getOptionLabel={(item) => item.name || item.code}
+            getOptionValue={(item) => item.id}
+            fullWidth={false}
+            sx={{ width: { xs: '100%', sm: 220 }, flexShrink: 0 }}
+          />
+          <TextField size="small" label="Style name" value={name} onChange={(event) => setName(event.target.value)} sx={{ width: { xs: '100%', sm: 200 } }} />
+        </Stack>
+        <TextField size="small" label="SLD XML" value={sldXml} onChange={(event) => setSldXml(event.target.value)} multiline minRows={8} sx={{ maxWidth: 640 }} />
         <Button variant="contained" disabled={busy || !name.trim() || !sldXml.trim()} onClick={upload}>Upload SLD</Button>
         <Typography variant="overline">Uploaded styles</Typography>
         {styles.map((style) => (

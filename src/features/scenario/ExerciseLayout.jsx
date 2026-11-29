@@ -41,61 +41,60 @@ export function ExerciseLayout({ actions, children, hideHeader = false }) {
         color: 'text.primary',
       }}
     >
-      <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', ...scrollbarSx }}>
-        <Box sx={{ maxWidth: 1100, mx: 'auto', px: { xs: 2, sm: 3 }, py: 2 }}>
-          {showHeader ? (
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 2,
-                mx: { xs: -2, sm: -3 },
-                mt: -2,
-                mb: 2,
-                px: { xs: 2, sm: 3 },
-                py: 1,
-                borderBottom: 1,
-                borderColor: 'divider',
-                bgcolor: headingBandColor,
-                minHeight: 44,
-              }}
-            >
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                {showTabs ? (
-                  <Tabs
-                    value={current?.id || false}
-                    onChange={(_, id) => {
-                      const route = SECTION_ROUTE[id]
-                      if (route) navigate(route)
-                    }}
-                    variant="scrollable"
-                    scrollButtons="auto"
-                    sx={{
-                      minHeight: 40,
-                      '& .MuiTab-root': {
-                        minHeight: 40,
-                        textTransform: 'none',
-                        fontSize: '0.875rem',
-                        fontWeight: 600,
-                        letterSpacing: '-0.01em',
-                        px: 1.5,
-                      },
-                    }}
-                  >
-                    {siblings.map((section) => (
-                      <Tab key={section.id} value={section.id} label={titleCase(section.label)} />
-                    ))}
-                  </Tabs>
-                ) : null}
-              </Box>
-              {actions ? (
-                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', flexShrink: 0 }}>
-                  {actions}
-                </Box>
-              ) : null}
+      {showHeader ? (
+        <Box
+          sx={{
+            flexShrink: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 2,
+            px: { xs: 2, sm: 3 },
+            py: 1,
+            borderBottom: 1,
+            borderColor: 'divider',
+            bgcolor: headingBandColor,
+            minHeight: 44,
+            zIndex: 5,
+          }}
+        >
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            {showTabs ? (
+              <Tabs
+                value={current?.id || false}
+                onChange={(_, id) => {
+                  const route = SECTION_ROUTE[id]
+                  if (route) navigate(route)
+                }}
+                variant="scrollable"
+                scrollButtons="auto"
+                sx={{
+                  minHeight: 40,
+                  '& .MuiTab-root': {
+                    minHeight: 40,
+                    textTransform: 'none',
+                    fontSize: '0.875rem',
+                    fontWeight: 600,
+                    letterSpacing: '-0.01em',
+                    px: 1.5,
+                  },
+                }}
+              >
+                {siblings.map((section) => (
+                  <Tab key={section.id} value={section.id} label={titleCase(section.label)} />
+                ))}
+              </Tabs>
+            ) : null}
+          </Box>
+          {actions ? (
+            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', flexShrink: 0 }}>
+              {actions}
             </Box>
           ) : null}
+        </Box>
+      ) : null}
+      <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', ...scrollbarSx }}>
+        <Box sx={{ maxWidth: 1100, mx: 'auto', px: { xs: 2, sm: 3 }, py: 2 }}>
           {children}
         </Box>
       </Box>

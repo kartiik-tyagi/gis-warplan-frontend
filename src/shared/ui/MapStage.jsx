@@ -43,6 +43,7 @@ export function pictureService(session, directory) {
 
 export function MapStage({ readout = 'bar', onReadout }) {
   const session = useSessionStore((state) => state.session)
+  const filters = useSessionStore((state) => state.session?.filters)
   const resetToken = useSessionStore((state) => state.resetToken)
   const directory = useDirectoryStore((state) => state.data)
   const measure = useDirectoryStore((state) => state.measure)
@@ -117,7 +118,8 @@ export function MapStage({ readout = 'bar', onReadout }) {
     })
   }, [pointer, zoom, resolution, session?.mapView?.dataCrs, session?.mapView?.viewCrs])
   if (!session) return null
-  const layers = pictureLayers(session, directory)
+  // Subscribe to filters explicitly so toggles always re-render the map layers.
+  const layers = pictureLayers({ ...session, filters: filters || session.filters }, directory)
 
   const coordinates = pointer
     ? `${formatCoordinate(pointer.latitude)}° N, ${formatCoordinate(pointer.longitude)}° E`

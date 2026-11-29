@@ -5,7 +5,13 @@ import { setUnauthorizedHandler } from '../../shared/api/http'
 import { getToken, setToken } from '../../shared/api/tokenStore'
 import { logger } from '../../shared/lib/logger'
 import { clearSessionKey, readSessionKey, writeSessionKey } from '../../shared/lib/sessionKey'
+import { saveFilterVisibility } from '../../shared/map/filterVisibility'
 import { useToastStore } from '../feedback/useToastStore'
+
+function persistFilters(session) {
+  if (!session?.me?.userId || !session.filters) return
+  saveFilterVisibility(session.me.userId, session.filters)
+}
 
 const FALLBACK = '2026-10-28T06:00:00'
 
@@ -200,71 +206,10 @@ export const useSessionStore = create((set, get) => ({
       if (!state.session?.filters.some((filter) => filter.id === id || filter.members?.some((m) => m.id === id))) {
         return state
       }
-      return {
-        phaseId: null,
-        session: {
-          ...state.session,
-          filters: state.session.filters.map((filter) => {
-            if (filter.id === id) {
-              if (filter.kind === 'group') {
-                return {
-                  ...filter,
-                  visible: Boolean(visible),
-                  renderMode: 'group',
-                  members: (filter.members || []).map((member) => ({ ...member, visible: Boolean(visible) })),
-                }
-              }
-              return { ...filter, visible: Boolean(visible) }
-            }
-            if (filter.kind === 'group' && filter.members?.some((member) => member.id === id)) {
-              const members = filter.members.map((member) =>
-                member.id === id ? { ...member, visible: Boolean(visible) } : member,
-              )
-              const onCount = members.filter((member) => member.visible).length
-              return {
-                ...filter,
-                members,
-                visible: onCount > 0,
-                renderMode: onCount === 0 || onCount === members.length ? 'group' : 'members',
-              }
-            }
-            return filter
-          }),
-        },
-      }
-    }),
-  setGroupFilter: (groupId, visible) => get().setFilter(groupId, visible),
-  setMemberFilter: (groupId, memberId, visible) =>
-    set((state) => {
-      if (!state.session?.filters?.length) return state
-      return {
-        phaseId: null,
-        session: {
-          ...state.session,
-          filters: state.session.filters.map((filter) => {
-            if (filter.id !== groupId || filter.kind !== 'group') return filter
-            const members = (filter.members || []).map((member) =>
-              member.id === memberId ? { ...member, visible: Boolean(visible) } : member,
-            )
-            const onCount = members.filter((member) => member.visible).length
-            return {
-              ...filter,
-              members,
-              visible: onCount > 0,
-              renderMode: onCount === members.length ? 'group' : 'members',
-            }
-          }),
-        },
-      }
-    }),
-  setAllFilters: (visible) =>
-    set((state) => {
-      if (!state.session?.filters?.length) return state
-      return {
-        phaseId: null,
-        session: {
-          ...state.session,
-          filters: state.session.filters.map((filter) => {
+      const session = {
+        ...state.session,
+        filters: state.session.filters.map((filter) => {
+          if (filter.id === id) {
             if (filter.kind === 'group') {
               return {
                 ...filter,
@@ -274,22 +219,79 @@ export const useSessionStore = create((set, get) => ({
               }
             }
             return { ...filter, visible: Boolean(visible) }
-          }),
-        },
+          }
+          if (filter.kind === 'group' && filter.members?.some((member) => member.id === id)) {
+            const members = filter.members.map((member) =>
+              member.id === id ? { ...member, visible: Boolean(visible) } : member,
+            )
+            const onCount = members.filter((member) => member.visible).length
+            return {
+              ...filter,
+              members,
+              visible: onCount > 0,
+              renderMode: onCount === 0 || onCount === members.length ? 'group' : 'members',
+            }
+          }
+          return filter
+        }),
       }
+      persistFilters(session)
+      return { phaseId: null, session }
+    }),
+  setGroupFilter: (groupId, visible) => get().setFilter(groupId, visible),
+  setMemberFilter: (groupId, memberId, visible) =>
+    set((state) => {
+      if (!state.session?.filters?.length) return state
+      const session = {
+        ...state.session,
+        filters: state.session.filters.map((filter) => {
+          if (filter.id !== groupId || filter.kind !== 'group') return filter
+          const members = (filter.members || []).map((member) =>
+            member.id === memberId ? { ...member, visible: Boolean(visible) } : member,
+          )
+          const onCount = members.filter((member) => member.visible).length
+          return {
+            ...filter,
+            members,
+            visible: onCount > 0,
+            renderMode: onCount === 0 || onCount === members.length ? 'group' : 'members',
+          }
+        }),
+      }
+      persistFilters(session)
+      return { phaseId: null, session }
+    }),
+  setAllFilters: (visible) =>
+    set((state) => {
+      if (!state.session?.filters?.length) return state
+      const session = {
+        ...state.session,
+        filters: state.session.filters.map((filter) => {
+          if (filter.kind === 'group') {
+            return {
+              ...filter,
+              visible: Boolean(visible),
+              renderMode: 'group',
+              members: (filter.members || []).map((member) => ({ ...member, visible: Boolean(visible) })),
+            }
+          }
+          return { ...filter, visible: Boolean(visible) }
+        }),
+      }
+      persistFilters(session)
+      return { phaseId: null, session }
     }),
   applyPhase: (phaseId) =>
     set((state) => {
       const phase = state.session?.phases.find((item) => item.id === phaseId)
       if (!phase) return state
       const show = new Set(phase.filterIds)
-      return {
-        phaseId,
-        session: {
-          ...state.session,
-          filters: state.session.filters.map((filter) => ({ ...filter, visible: show.has(filter.id) })),
-        },
+      const session = {
+        ...state.session,
+        filters: state.session.filters.map((filter) => ({ ...filter, visible: show.has(filter.id) })),
       }
+      persistFilters(session)
+      return { phaseId, session }
     }),
   requestExtent: () => set((state) => ({ resetToken: state.resetToken + 1 })),
   seek: (epochMs) => {

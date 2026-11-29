@@ -51,13 +51,20 @@ function syncMapLayers(map, serviceUrl, layers) {
     map.getLayers().getArray().filter((layer) => layer.get('filterId')).map((layer) => [layer.get('filterId'), layer]),
   )
 
-  wanted.forEach((filter, index) => {
+  // Keep WMS under overlays (situation / orbat): insert before first non-filter layer.
+  const firstOverlayIndex = () => {
+    const arr = map.getLayers().getArray()
+    const idx = arr.findIndex((layer) => !layer.get('filterId'))
+    return idx < 0 ? arr.length : idx
+  }
+
+  wanted.forEach((filter) => {
     let layer = currentById.get(filter.id)
     if (!layer || layer.get('wmsLayers') !== filter.layers) {
       if (layer) map.removeLayer(layer)
       layer = createTileLayer(serviceUrl, filter)
       if (layer) {
-        map.getLayers().insertAt(index, layer)
+        map.getLayers().insertAt(firstOverlayIndex(), layer)
         currentById.set(filter.id, layer)
       }
       return
@@ -83,7 +90,7 @@ export default function SituationMap({ view, serviceUrl, layers, resetToken, onP
   viewRef.current = view
   layersRef.current = layers
   serviceRef.current = serviceUrl
-  const layerKey = (layers || []).map((layer) => `${layer.id}:${layer.layers}`).join('|')
+  const layerKey = (layers || []).map((layer) => `${layer.id}:${layer.layers}:${layer.visible ? 1 : 0}`).join('|')
   const visibilityKey = (layers || []).map((layer) => `${layer.id}:${layer.visible ? 1 : 0}:${layer.opacity ?? 1}`).join('|')
 
   useEffect(() => {

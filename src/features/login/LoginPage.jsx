@@ -134,9 +134,11 @@ export default function LoginPage() {
                   ? 'That password is not accepted for this user.'
                   : attempt.error.code === 'VALIDATION'
                     ? attempt.error.message
-                    : attempt.error.code === 'UNAVAILABLE'
-                      ? appUnavailableMessage()
-                      : attempt.error.message}
+                    : attempt.error.code === 'SCHEMA'
+                      ? (attempt.error.message || 'The database schema is out of date. Restart the application server, then try again.')
+                      : attempt.error.code === 'UNAVAILABLE'
+                        ? (attempt.error.message || appUnavailableMessage())
+                        : (attempt.error.message || appUnavailableMessage('Sign-in failed.'))}
               </Alert>
             ) : null}
             <Button type="submit" variant="contained" disabled={attempt.isPending || !userId || !password} sx={{ minHeight: 44 }}>

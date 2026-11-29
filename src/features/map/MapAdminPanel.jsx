@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   Alert,
   Box,
+  Button,
+  Checkbox,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Divider,
   FormControlLabel,
+  MenuItem,
   Stack,
   Switch,
   TextField,
@@ -216,7 +223,7 @@ function ServerFields({ form, errors, change }) {
           errors={errors}
           onChange={change}
           type="password"
-          helperText={form.restConfigured ? 'Password is set. Leave blank to keep it.' : 'Required for publish / import.'}
+          helperText={form.restConfigured ? 'Leave blank to keep.' : undefined}
         />
       </Stack>
       <SectionLabel>Options</SectionLabel>
@@ -351,14 +358,55 @@ function ServerEditor() {
   )
 }
 
+const BULK_FLAG_FIELDS = [
+  ['transparent', 'Transparent'],
+  ['baseLayer', 'Base layer'],
+  ['defaultVisible', 'Visible by default'],
+  ['active', 'Active'],
+]
+
+const EMPTY_BULK_EDIT = {
+  transparent: '',
+  baseLayer: '',
+  defaultVisible: '',
+  active: '',
+  setGroupName: false,
+  groupName: '',
+}
+
 function LayerList() {
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
   const refreshSession = useSessionStore((state) => state.refresh)
   const { items, load } = useRecordList('/map/layers', 'layers')
   const [deleting, setDeleting] = useState(null)
+  const [selected, setSelected] = useState(() => new Set())
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
+  const [bulkEditOpen, setBulkEditOpen] = useState(false)
+  const [bulkEdit, setBulkEdit] = useState(EMPTY_BULK_EDIT)
   const [busy, setBusy] = useState(false)
   const groups = items ? layerGroups(items) : []
+  const allIds = useMemo(() => (items || []).map((item) => item.id), [items])
+  const selectedCount = selected.size
+  const allSelected = allIds.length > 0 && selectedCount === allIds.length
+
+  const toggleOne = (id) => {
+    setSelected((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleAll = () => {
+    setSelected((current) => {
+      if (current.size === allIds.length) return new Set()
+      return new Set(allIds)
+    })
+  }
+
+  const clearSelection = () => setSelected(new Set())
 
   const confirmDelete = async () => {
     if (!deleting) return
@@ -367,10 +415,65 @@ function LayerList() {
       await del(`/map/layers/${deleting.id}`)
       push('Layer deleted.', 'success')
       setDeleting(null)
+      setSelected((current) => {
+        const next = new Set(current)
+        next.delete(deleting.id)
+        return next
+      })
       await load()
       await refreshSession().catch(() => {})
     } catch (error) {
       push(error?.message || 'The layer could not be deleted.', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const confirmBulkDelete = async () => {
+    if (!selectedCount) return
+    setBusy(true)
+    try {
+      const result = await post('/map/layers/bulk-delete', { ids: [...selected] })
+      push(`Deleted ${result.deleted} layer(s).`, 'success')
+      setBulkDeleteOpen(false)
+      clearSelection()
+      await load()
+      await refreshSession().catch(() => {})
+    } catch (error) {
+      push(error?.message || 'Bulk delete failed.', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const confirmBulkEdit = async () => {
+    if (!selectedCount) return
+    const body = {
+      ids: [...selected],
+      transparent: bulkEdit.transparent === '' ? null : bulkEdit.transparent === 'true',
+      baseLayer: bulkEdit.baseLayer === '' ? null : bulkEdit.baseLayer === 'true',
+      defaultVisible: bulkEdit.defaultVisible === '' ? null : bulkEdit.defaultVisible === 'true',
+      active: bulkEdit.active === '' ? null : bulkEdit.active === 'true',
+      setGroupName: Boolean(bulkEdit.setGroupName),
+      groupName: bulkEdit.setGroupName ? bulkEdit.groupName.trim() : null,
+    }
+    const changing = body.transparent != null || body.baseLayer != null || body.defaultVisible != null
+      || body.active != null || body.setGroupName
+    if (!changing) {
+      push('Choose at least one property to change.', 'warning')
+      return
+    }
+    setBusy(true)
+    try {
+      const result = await post('/map/layers/bulk-update', body)
+      push(`Updated ${result.updated} layer(s).`, 'success')
+      setBulkEditOpen(false)
+      setBulkEdit(EMPTY_BULK_EDIT)
+      clearSelection()
+      await load()
+      await refreshSession().catch(() => {})
+    } catch (error) {
+      push(error?.message || 'Bulk update failed.', 'error')
     } finally {
       setBusy(false)
     }
@@ -386,24 +489,75 @@ function LayerList() {
           <CreateAction label="New Layer" onClick={() => navigate('/map/layers/new')} />
         </Box>
       ) : (
-        groups.map(([name, rows]) => (
-          <CollapsibleField key={name} title={name} defaultOpen={false}>
-            <Stack spacing={0.75}>
-              {rows.map((item) => (
-                <EntityCard
-                  key={item.id}
-                  title={item.label || item.code}
-                  actions={
-                    <>
-                      <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => navigate(`/map/layers/${item.id}`)} />
-                      <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} color="error" disabled={busy} onClick={() => setDeleting(item)} />
-                    </>
-                  }
-                />
-              ))}
-            </Stack>
-          </CollapsibleField>
-        ))
+        <>
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            flexWrap="wrap"
+            alignItems="center"
+            sx={{
+              position: 'sticky',
+              top: 0,
+              zIndex: 3,
+              py: 1,
+              bgcolor: 'background.paper',
+              borderBottom: 1,
+              borderColor: 'divider',
+            }}
+          >
+            <FormControlLabel
+              control={<Checkbox size="small" checked={allSelected} indeterminate={selectedCount > 0 && !allSelected} onChange={toggleAll} />}
+              label={<Typography variant="body2">Select all</Typography>}
+            />
+            <Typography variant="body2" color="text.secondary">{selectedCount} selected</Typography>
+            <Box sx={{ flex: 1, minWidth: 8 }} />
+            <IconAction
+              label="Edit selected"
+              icon={<EditOutlinedIcon fontSize="small" />}
+              disabled={!selectedCount || busy}
+              onClick={() => { setBulkEdit(EMPTY_BULK_EDIT); setBulkEditOpen(true) }}
+            />
+            <IconAction
+              label="Delete selected"
+              icon={<DeleteOutlinedIcon fontSize="small" />}
+              color="error"
+              disabled={!selectedCount || busy}
+              onClick={() => setBulkDeleteOpen(true)}
+            />
+          </Stack>
+          {groups.map(([name, rows]) => (
+            <CollapsibleField key={name} title={name} defaultOpen={false}>
+              <Stack spacing={0.75}>
+                {rows.map((item) => {
+                  const checked = selected.has(item.id)
+                  return (
+                    <EntityCard
+                      key={item.id}
+                      title={item.label || item.code}
+                      selected={checked}
+                      leading={
+                        <Checkbox
+                          size="small"
+                          checked={checked}
+                          onChange={() => toggleOne(item.id)}
+                          onClick={(event) => event.stopPropagation()}
+                          inputProps={{ 'aria-label': `Select ${item.label || item.code}` }}
+                        />
+                      }
+                      actions={
+                        <>
+                          <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => navigate(`/map/layers/${item.id}`)} />
+                          <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} color="error" disabled={busy} onClick={() => setDeleting(item)} />
+                        </>
+                      }
+                    />
+                  )
+                })}
+              </Stack>
+            </CollapsibleField>
+          ))}
+        </>
       )}
       <ConfirmDialog
         open={Boolean(deleting)}
@@ -414,6 +568,59 @@ function LayerList() {
         onClose={() => { if (!busy) setDeleting(null) }}
         onConfirm={confirmDelete}
       />
+      <ConfirmDialog
+        open={bulkDeleteOpen}
+        title={`Delete ${selectedCount} Layer${selectedCount === 1 ? '' : 's'}?`}
+        message="Selected layers will be removed."
+        confirmLabel="Delete"
+        busy={busy}
+        onClose={() => { if (!busy) setBulkDeleteOpen(false) }}
+        onConfirm={confirmBulkDelete}
+      />
+      <Dialog open={bulkEditOpen} onClose={() => { if (!busy) setBulkEditOpen(false) }} fullWidth maxWidth="sm">
+        <DialogTitle>Edit {selectedCount} selected</DialogTitle>
+        <DialogContent>
+          <Stack spacing={1.5} sx={{ pt: 1 }}>
+            {BULK_FLAG_FIELDS.map(([name, label]) => (
+              <TextField
+                key={name}
+                select
+                size="small"
+                label={label}
+                value={bulkEdit[name]}
+                onChange={(event) => setBulkEdit((current) => ({ ...current, [name]: event.target.value }))}
+              >
+                <MenuItem value="">—</MenuItem>
+                <MenuItem value="true">On</MenuItem>
+                <MenuItem value="false">Off</MenuItem>
+              </TextField>
+            ))}
+            <FormControlLabel
+              control={
+                <Checkbox
+                  size="small"
+                  checked={Boolean(bulkEdit.setGroupName)}
+                  onChange={(event) => setBulkEdit((current) => ({ ...current, setGroupName: event.target.checked }))}
+                />
+              }
+              label="Change group name"
+            />
+            <TextField
+              size="small"
+              label="Group name"
+              value={bulkEdit.groupName}
+              disabled={!bulkEdit.setGroupName}
+              onChange={(event) => setBulkEdit((current) => ({ ...current, groupName: event.target.value }))}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={busy} onClick={() => setBulkEditOpen(false)}>Cancel</Button>
+          <Button variant="contained" disabled={busy} onClick={confirmBulkEdit}>
+            {busy ? 'Saving…' : 'Apply'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Stack>
   )
 }
@@ -434,10 +641,24 @@ function LayerFields({ form, errors, change, servers }) {
           helperText={errors.gisServerId || undefined}
           getOptionLabel={(server) => server.name || server.code}
           getOptionValue={(server) => server.id}
+          fullWidth={false}
+          sx={{ width: { xs: '100%', sm: 260 } }}
         />
-        {LAYER_TEXT.map(([name, label]) => (
-          <Field key={name} name={name} label={label} form={form} errors={errors} onChange={change} />
-        ))}
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+          {LAYER_TEXT.map(([name, label]) => (
+            <Field
+              key={name}
+              name={name}
+              label={label}
+              form={form}
+              errors={errors}
+              onChange={change}
+              sx={name === 'wmsLayers' || name === 'attribution' || name === 'cqlFilter'
+                ? { flex: '1 1 100%', minWidth: '100%' }
+                : { flex: { xs: '1 1 100%', sm: '1 1 10rem' }, minWidth: { xs: '100%', sm: '10rem' }, maxWidth: '100%', width: 'auto' }}
+            />
+          ))}
+        </Stack>
       </Stack>
       <SectionLabel>Display</SectionLabel>
       <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
@@ -661,22 +882,26 @@ function ViewDefaultsTab() {
           ))}
         </Stack>
         <SectionLabel>Coordinate system</SectionLabel>
-        <Stack direction="column" spacing={1.5}>
-          <Field name="dataCrs" label="Data CRS" form={form} errors={errors} onChange={change} />
-          <Field name="viewCrs" label="Map CRS" form={form} errors={errors} onChange={change} />
+        <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+          <Field name="dataCrs" label="Data CRS" form={form} errors={errors} onChange={change} sx={{ width: { xs: '100%', sm: 160 } }} />
+          <Field name="viewCrs" label="Map CRS" form={form} errors={errors} onChange={change} sx={{ width: { xs: '100%', sm: 160 } }} />
         </Stack>
         <SectionLabel>Height and depth</SectionLabel>
-        <SearchSelect
-          size="small"
-          label="Elevation layer"
-          clearLabel="None"
-          options={layers}
-          value={form.elevationLayerId}
-          onChange={(id) => change('elevationLayerId', id)}
-          getOptionLabel={(layer) => layer.label || layer.code}
-          getOptionValue={(layer) => layer.id}
-        />
-        <Field name="elevationAttribute" label="Elevation property" form={form} errors={errors} onChange={change} />
+        <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }} alignItems="center">
+          <SearchSelect
+            size="small"
+            label="Elevation layer"
+            clearLabel="None"
+            options={layers}
+            value={form.elevationLayerId}
+            onChange={(id) => change('elevationLayerId', id)}
+            getOptionLabel={(layer) => layer.label || layer.code}
+            getOptionValue={(layer) => layer.id}
+            fullWidth={false}
+            sx={{ width: { xs: '100%', sm: 240 } }}
+          />
+          <Field name="elevationAttribute" label="Elevation property" form={form} errors={errors} onChange={change} sx={{ width: { xs: '100%', sm: 180 } }} />
+        </Stack>
         <Flag name="elevationPositiveUp" label="Positive value is land height" form={form} onChange={change} />
         <SectionLabel>Default server</SectionLabel>
         <SearchSelect
@@ -690,6 +915,8 @@ function ViewDefaultsTab() {
           helperText={errors.defaultGisServerId || undefined}
           getOptionLabel={(server) => server.name || server.code}
           getOptionValue={(server) => server.id}
+          fullWidth={false}
+          sx={{ width: { xs: '100%', sm: 260 } }}
         />
         <Divider />
         <IconAction
