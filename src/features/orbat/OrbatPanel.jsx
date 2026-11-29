@@ -48,6 +48,16 @@ import { IconField } from '../../shared/ui/IconPicker'
 import { SideIconColorField, SIDE_ICON_COLOR_FALLBACK } from '../../shared/ui/SideIconColorField'
 import { OrbatTree } from './OrbatTree'
 import { addChild, descendantIds, indexNodes, nodesOf, removeSubtree, reparent, sameNodes, updateNode } from './orbatDoc'
+import { AirAllotmentPanel } from '../air/AirAllotmentPanel'
+import {
+  AIRBASE_CODE,
+  airFromMetadata,
+  allottedAircraftAtBase,
+  assertAllotmentsFitCapacity,
+  emptyAirBook,
+  metadataWithAir,
+  validateAirBook,
+} from '../air/airModel'
 
 function Caption({ children }) {
   return (
@@ -153,6 +163,8 @@ export default function OrbatPanel() {
   const [saveError, setSaveError] = useState('')
 
   const [nodes, setNodes] = useState(EMPTY_LIST)
+  const [airBook, setAirBook] = useState(emptyAirBook)
+  const [airViewNodeId, setAirViewNodeId] = useState(null)
   const [selectedId, setSelectedId] = useState(null)
   const [expanded, setExpanded] = useState(() => new Set())
   const [menu, setMenu] = useState(null)
@@ -161,7 +173,9 @@ export default function OrbatPanel() {
 
   const record = tab === 'standard' ? standard : orbats.find((item) => String(item.id) === orbatId) || null
   const serverNodes = useMemo(() => nodesOf(record?.orbatJson), [record])
-  const dirty = Boolean(record) && !sameNodes(nodes, serverNodes)
+  const serverAir = useMemo(() => airFromMetadata(record?.metadata), [record])
+  const airDirty = tab === 'standard' && JSON.stringify(airBook) !== JSON.stringify(serverAir)
+  const dirty = Boolean(record) && (!sameNodes(nodes, serverNodes) || airDirty)
   const status = statusOf(record)
   const canRevise = tab === 'playing' && (canPlaying || canAlliance) && Boolean(record)
   const editable = tab === 'standard' ? canStandard && Boolean(record) : canRevise && status !== 'finalized'
@@ -312,6 +326,8 @@ export default function OrbatPanel() {
   const recordVersion = `${recordKey}:${record?.version ?? ''}`
   useEffect(() => {
     setNodes(serverNodes)
+    setAirBook(tab === 'standard' ? airFromMetadata(record?.metadata) : emptyAirBook())
+    setAirViewNodeId(null)
     setSelectedId((current) => (serverNodes.some((node) => node.id === current) ? current : indexNodes(serverNodes).roots[0]?.id ?? null))
     setSaveError('')
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -320,6 +336,25 @@ export default function OrbatPanel() {
     setExpanded(new Set(indexNodes(serverNodes).roots.map((root) => root.id)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recordKey])
+
+  const isAirbase = useCallback((node) => {
+    if (!node) return false
+    const type = nodeTypes.get(node.nodeTypeId) || nodeTypes.get(Number(node.nodeTypeId))
+    return type?.code === AIRBASE_CODE
+  }, [nodeTypes])
+
+  const openAirAllotment = (id) => {
+    const node = index.byId.get(id)
+    if (!isAirbase(node) || tab !== 'standard') return
+    setSelectedId(id)
+    setAirViewNodeId(id)
+  }
+
+  const resetDraft = () => {
+    setNodes(serverNodes)
+    setAirBook(tab === 'standard' ? airFromMetadata(record?.metadata) : emptyAirBook())
+    setAirViewNodeId(null)
+  }
 
   // ---- editing
   const openAdd = (id) => setDialog({ kind: 'add', id })
@@ -373,10 +408,16 @@ export default function OrbatPanel() {
   useEffect(() => {
     const pictured = nodes.map((node) => {
       const type = nodeTypes.get(node.nodeTypeId) || nodeTypes.get(Number(node.nodeTypeId))
-      return { ...node, iconPath: node.iconPath || type?.iconPath || '' }
+      const airAllotted = type?.code === AIRBASE_CODE ? allottedAircraftAtBase(airBook, node.id) : 0
+      return {
+        ...node,
+        iconPath: node.iconPath || type?.iconPath || '',
+        airAllotted: airAllotted || undefined,
+        isAirbase: type?.code === AIRBASE_CODE,
+      }
     })
     useOrbatPicture.getState().show(pictured, pictureColour, editable, pictureTheme, editingId)
-  }, [nodes, pictureColour, nodeTypes, editable, pictureTheme, editingId])
+  }, [nodes, airBook, pictureColour, nodeTypes, editable, pictureTheme, editingId])
 
   useEffect(() => {
     useOrbatPicture.setState({ parentId: selectedId })
@@ -453,8 +494,22 @@ export default function OrbatPanel() {
     setSaveError('')
     const savingNodes = nodeList || nodes
     try {
-      const body = { orbatJson: { ...(record.orbatJson || {}), nodes: savingNodes }, metadata, version: record.version }
-      const saved = tab === 'standard' ? await api.saveStandardOrbat(sideId, { ...body, metadata: record.metadata || undefined }) : await api.savePlayingOrbat(gameId, record.id, body)
+      let nextMetadata = metadata
+      if (tab === 'standard') {
+        try {
+          validateAirBook(airBook)
+          assertAllotmentsFitCapacity(airBook, savingNodes)
+        } catch (error) {
+          setSaveError(error.message)
+          push(error.message, 'error')
+          return null
+        }
+        nextMetadata = metadataWithAir(record.metadata || {}, airBook)
+      }
+      const body = { orbatJson: { ...(record.orbatJson || {}), nodes: savingNodes }, metadata: nextMetadata, version: record.version }
+      const saved = tab === 'standard'
+        ? await api.saveStandardOrbat(sideId, body)
+        : await api.savePlayingOrbat(gameId, record.id, body)
       if (tab === 'standard') setStandard(saved)
       else {
         setOrbats((current) => current.map((item) => (item.id === saved.id ? saved : item)))
@@ -720,7 +775,7 @@ export default function OrbatPanel() {
           <Box sx={{ flex: 1 }} />
           {editable ? (
             <>
-              <IconAction label="Discard" icon={<UndoIcon fontSize="small" />} disabled={!dirty || saving} onClick={() => setNodes(serverNodes)} />
+              <IconAction label="Discard" icon={<UndoIcon fontSize="small" />} disabled={!dirty || saving} onClick={resetDraft} />
               <IconAction label={saving ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={!dirty || saving} onClick={() => save(undefined)} />
             </>
           ) : null}
@@ -753,14 +808,25 @@ export default function OrbatPanel() {
       ) : null}
 
       {record && !loading ? (
-        <Box sx={{ minWidth: 0, minHeight: 200, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}>
-          {nodes.length ? (
+        <Box sx={{ minWidth: 0, minHeight: 200, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1, p: airViewNodeId ? 1 : 0 }}>
+          {tab === 'standard' && airViewNodeId && index.byId.get(airViewNodeId) ? (
+            <AirAllotmentPanel
+              node={index.byId.get(airViewNodeId)}
+              air={airBook}
+              editable={editable}
+              onChange={setAirBook}
+              onBack={() => setAirViewNodeId(null)}
+            />
+          ) : nodes.length ? (
             <OrbatTree
               nodes={nodes}
               nodeTypes={nodeTypes}
               sidesById={sidesById}
               selectedId={selectedId}
-              onSelect={setSelectedId}
+              onSelect={(id) => {
+                setSelectedId(id)
+                setAirViewNodeId(null)
+              }}
               expanded={expanded}
               setExpanded={setExpanded}
               editable={editable}
@@ -783,6 +849,9 @@ export default function OrbatPanel() {
         anchorPosition={menu ? { top: menu.y, left: menu.x } : undefined}
       >
         {editable && menuNode?.parentId == null && tab === 'standard' ? <MenuItem onClick={() => { closeMenu(); setDialog({ kind: 'side' }) }}>Edit Side</MenuItem> : null}
+        {tab === 'standard' && isAirbase(menuNode) ? (
+          <MenuItem onClick={() => { closeMenu(); openAirAllotment(menu.id) }}>Allot air resources…</MenuItem>
+        ) : null}
         {editable ? <MenuItem onClick={() => { closeMenu(); openAdd(menu.id) }}>Add Child</MenuItem> : null}
         {editable ? <MenuItem onClick={() => { closeMenu(); setDialog({ kind: 'edit', id: menu.id }) }}>Edit</MenuItem> : null}
         {editable && menuNode?.parentId ? <MenuItem onClick={() => { closeMenu(); openDelete(menu.id) }}>Delete</MenuItem> : null}
@@ -836,6 +905,7 @@ export default function OrbatPanel() {
         editable={editable}
         canMark={tab === 'standard' && canMark}
         canHold={tab === 'playing' && editable}
+        canAllotAir={tab === 'standard'}
         marked={userByNode}
         onAdd={(parentId, typeId, latitude, longitude) => setDialog({
           kind: 'add',
@@ -848,6 +918,7 @@ export default function OrbatPanel() {
         onMark={(id) => openMark(id)}
         onUpdate={(id) => openUpdate(id)}
         onHold={(id) => toggleHold(id)}
+        onAllotAir={(id) => openAirAllotment(id)}
       />
       <ForceDialog open={dialog?.kind === 'force'} themes={themes} onClose={() => setDialog(null)} onSubmit={createForce} />
       <PlayingSideDialog
@@ -897,7 +968,7 @@ export default function OrbatPanel() {
         onConfirm={() => {
           const next = discard
           setDiscard(null)
-          setNodes(serverNodes)
+          resetDraft()
           next?.run()
         }}
       />

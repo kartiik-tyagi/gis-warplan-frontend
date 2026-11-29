@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Box, Divider, ListSubheader, Menu, MenuItem, Paper, Typography } from '@mui/material'
+import { AIRBASE_CODE } from '../air/airModel'
 import { allowedChildren } from './nodeRules'
 import { useOrbatPicture } from './useOrbatPicture'
 
@@ -43,6 +44,11 @@ function HoverCard({ hover, nodes, types }) {
           {single.code ? <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{single.code}</Typography> : null}
           {single.location_name ? <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{single.location_name}</Typography> : null}
           {parent ? <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Under {parent.name}</Typography> : null}
+          {single.airAllotted ? (
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              {single.airAllotted} aircraft allotted
+            </Typography>
+          ) : null}
         </Box>
       ) : (
         <Box>
@@ -61,7 +67,10 @@ function HoverCard({ hover, nodes, types }) {
 }
 
 /** Hover details and the map right-click menu. A cluster asks which resource you mean before any action. */
-export function OrbatMapChrome({ nodes, types, editable, canMark, canHold, marked, onAdd, onEdit, onDelete, onMark, onUpdate, onHold }) {
+export function OrbatMapChrome({
+  nodes, types, editable, canMark, canHold, canAllotAir, marked,
+  onAdd, onEdit, onDelete, onMark, onUpdate, onHold, onAllotAir,
+}) {
   const hover = useOrbatPicture((state) => state.hover)
   const menu = useOrbatPicture((state) => state.menu)
   const closeMenu = useOrbatPicture((state) => state.closeMenu)
@@ -135,6 +144,9 @@ export function OrbatMapChrome({ nodes, types, editable, canMark, canHold, marke
         <ListSubheader>{resource ? `${resource.name} · ${typeName(resource)}` : ''}</ListSubheader>
         {clustered ? <MenuItem onClick={() => setResourceId(null)}>All at this place</MenuItem> : null}
         {editable && resource?.parentId ? <MenuItem onClick={() => { onEdit(resource.id); setResourceId(null); closeMenu() }}>Edit</MenuItem> : null}
+        {canAllotAir && typeOf(types, resource)?.code === AIRBASE_CODE ? (
+          <MenuItem onClick={() => { onAllotAir?.(resource.id); setResourceId(null); closeMenu() }}>Allot air resources…</MenuItem>
+        ) : null}
         {editable && chosenParentFor(resource, types) ? <ListSubheader>Add under this</ListSubheader> : null}
         {editable && resource && allowedChildren(types, typeOf(types, resource)).map((type) => (
           <MenuItem key={type.id} onClick={() => beginAdd(resource.id, type.id)}>{type.name}</MenuItem>
