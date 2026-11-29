@@ -486,15 +486,16 @@ function LayerList() {
       {!items.length ? (
         <Box sx={{ py: 6, px: 3, textAlign: 'center', border: 1, borderColor: 'divider', borderStyle: 'dashed', borderRadius: 2 }}>
           <Typography variant="h6" sx={{ mb: 2 }}>No Layers Yet</Typography>
-          <CreateAction label="New Layer" onClick={() => navigate('/map/layers/new')} />
+          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" justifyContent="center">
+            <CreateAction label="New Layer" onClick={() => navigate('/map/layers/new')} />
+            <CreateAction label="Import" onClick={() => navigate('/map/import')} />
+          </Stack>
         </Box>
       ) : (
         <>
           <Stack
             direction="row"
             spacing={1}
-            useFlexGap
-            flexWrap="wrap"
             alignItems="center"
             sx={{
               position: 'sticky',
@@ -504,13 +505,34 @@ function LayerList() {
               bgcolor: 'background.paper',
               borderBottom: 1,
               borderColor: 'divider',
+              flexWrap: { xs: 'wrap', sm: 'nowrap' },
             }}
           >
-            <FormControlLabel
-              control={<Checkbox size="small" checked={allSelected} indeterminate={selectedCount > 0 && !allSelected} onChange={toggleAll} />}
-              label={<Typography variant="body2">Select all</Typography>}
-            />
-            <Typography variant="body2" color="text.secondary">{selectedCount} selected</Typography>
+            <Stack
+              direction="row"
+              spacing={1.5}
+              alignItems="center"
+              sx={{ flexShrink: 0, minHeight: 32 }}
+            >
+              <FormControlLabel
+                sx={{
+                  m: 0,
+                  height: 32,
+                  alignItems: 'center',
+                  '& .MuiCheckbox-root': { p: 0.5 },
+                  '& .MuiFormControlLabel-label': { lineHeight: '20px', pl: 0.25 },
+                }}
+                control={<Checkbox size="small" checked={allSelected} indeterminate={selectedCount > 0 && !allSelected} onChange={toggleAll} />}
+                label={<Typography variant="body2" component="span" noWrap>Select all</Typography>}
+              />
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                sx={{ whiteSpace: 'nowrap', lineHeight: '20px', display: 'inline-flex', alignItems: 'center', height: 32 }}
+              >
+                {selectedCount} selected
+              </Typography>
+            </Stack>
             <Box sx={{ flex: 1, minWidth: 8 }} />
             <IconAction
               label="Edit selected"

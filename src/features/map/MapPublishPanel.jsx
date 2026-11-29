@@ -52,6 +52,12 @@ const DEFAULT_IMPORT_PROPS = {
 
 const IMPORT_PAGE_SIZE = 40
 
+/** Equal flex width for GIS server dropdown and Search — keep natural small-field height so labels float. */
+const IMPORT_TOOL_FIELD_SX = {
+  flex: '1 1 160px',
+  minWidth: { xs: '100%', sm: 160 },
+}
+
 function ImportPropToggles({ value, onChange }) {
   const flags = [
     ['transparent', 'Transparent'],
@@ -783,15 +789,14 @@ export function MapImportPage() {
                 getOptionLabel={(item) => item.name || item.code}
                 getOptionValue={(item) => item.id}
                 fullWidth={false}
-                sx={{ flex: '1 1 160px', minWidth: { xs: '100%', sm: 160 }, maxWidth: { sm: 'none' } }}
+                sx={IMPORT_TOOL_FIELD_SX}
               />
               <TextField
                 size="small"
                 label="Search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder={tab === 0 ? 'Filter layers…' : 'Filter groups…'}
-                sx={{ flex: '1 1 160px', minWidth: { xs: '100%', sm: 160 } }}
+                sx={IMPORT_TOOL_FIELD_SX}
               />
               <IconAction label="Refresh" icon={<RefreshOutlinedIcon fontSize="small" />} onClick={refresh} disabled={busy} />
               <Chip size="small" variant="outlined" label={`${selectedNames.length} selected`} sx={{ flexShrink: 0 }} />

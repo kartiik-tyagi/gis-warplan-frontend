@@ -21,6 +21,14 @@ function memberFromConfig(member, groupVisible) {
   }
 }
 
+function layerMatchesGroup(layer, group) {
+  const name = String(layer?.groupName || '').trim().toLowerCase()
+  if (!name) return false
+  const code = String(group?.code || '').trim().toLowerCase()
+  const label = String(group?.label || '').trim().toLowerCase()
+  return Boolean((code && name === code) || (label && name === label))
+}
+
 function filtersFromMapConfig(mapConfig) {
   const layers = Array.isArray(mapConfig?.layers) ? mapConfig.layers : []
   const groups = Array.isArray(mapConfig?.groups) ? mapConfig.groups : []
@@ -33,10 +41,18 @@ function filtersFromMapConfig(mapConfig) {
 
   for (const group of groups) {
     const groupVisible = Boolean(group.defaultVisible)
-    const members = (group.members || []).map((member) => {
+    let members = (group.members || []).map((member) => {
       memberCodes.add(member.code)
       return memberFromConfig(member, groupVisible)
     })
+    // If group membership rows are missing but catalog layers share this group name,
+    // still expose those layers under the filter group (matches Map Layers grouping).
+    if (!members.length) {
+      members = layers.filter((layer) => layerMatchesGroup(layer, group)).map((layer) => {
+        memberCodes.add(layer.code)
+        return memberFromConfig(layer, groupVisible)
+      })
+    }
     filters.push({
       id: `group:${group.code}`,
       kind: 'group',

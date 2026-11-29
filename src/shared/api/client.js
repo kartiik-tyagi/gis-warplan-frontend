@@ -50,6 +50,18 @@ const userSchema = z.object({
   avatarUrl: z.string(),
 })
 
+const filterMemberSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  layers: z.string(),
+  base: z.boolean(),
+  transparent: z.boolean(),
+  visible: z.boolean(),
+  opacity: z.number().optional(),
+  minZoom: z.number().nullable().optional(),
+  maxZoom: z.number().nullable().optional(),
+})
+
 const filterSchema = z.object({
   id: z.string(),
   label: z.string(),
@@ -58,6 +70,13 @@ const filterSchema = z.object({
   base: z.boolean(),
   transparent: z.boolean(),
   visible: z.boolean(),
+  kind: z.enum(['group', 'layer']).optional(),
+  groupCode: z.string().optional(),
+  renderMode: z.enum(['group', 'members']).optional(),
+  opacity: z.number().optional(),
+  minZoom: z.number().nullable().optional(),
+  maxZoom: z.number().nullable().optional(),
+  members: z.array(filterMemberSchema).optional(),
 })
 
 const loginContextSchema = z.object({

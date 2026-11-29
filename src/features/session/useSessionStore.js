@@ -206,13 +206,15 @@ export const useSessionStore = create((set, get) => ({
       if (!state.session?.filters.some((filter) => filter.id === id || filter.members?.some((m) => m.id === id))) {
         return state
       }
+      const isGroup = (filter) => filter.kind === 'group' || String(filter.id || '').startsWith('group:')
       const session = {
         ...state.session,
         filters: state.session.filters.map((filter) => {
           if (filter.id === id) {
-            if (filter.kind === 'group') {
+            if (isGroup(filter)) {
               return {
                 ...filter,
+                kind: 'group',
                 visible: Boolean(visible),
                 renderMode: 'group',
                 members: (filter.members || []).map((member) => ({ ...member, visible: Boolean(visible) })),
@@ -220,13 +222,14 @@ export const useSessionStore = create((set, get) => ({
             }
             return { ...filter, visible: Boolean(visible) }
           }
-          if (filter.kind === 'group' && filter.members?.some((member) => member.id === id)) {
+          if (isGroup(filter) && filter.members?.some((member) => member.id === id)) {
             const members = filter.members.map((member) =>
               member.id === id ? { ...member, visible: Boolean(visible) } : member,
             )
             const onCount = members.filter((member) => member.visible).length
             return {
               ...filter,
+              kind: 'group',
               members,
               visible: onCount > 0,
               renderMode: onCount === 0 || onCount === members.length ? 'group' : 'members',
@@ -245,13 +248,15 @@ export const useSessionStore = create((set, get) => ({
       const session = {
         ...state.session,
         filters: state.session.filters.map((filter) => {
-          if (filter.id !== groupId || filter.kind !== 'group') return filter
+          const isGroup = filter.kind === 'group' || String(filter.id || '').startsWith('group:')
+          if (filter.id !== groupId || !isGroup) return filter
           const members = (filter.members || []).map((member) =>
             member.id === memberId ? { ...member, visible: Boolean(visible) } : member,
           )
           const onCount = members.filter((member) => member.visible).length
           return {
             ...filter,
+            kind: 'group',
             members,
             visible: onCount > 0,
             renderMode: onCount === 0 || onCount === members.length ? 'group' : 'members',
@@ -261,15 +266,44 @@ export const useSessionStore = create((set, get) => ({
       persistFilters(session)
       return { phaseId: null, session }
     }),
+  /** Per-layer opacity needs individual TileWMS units — leave group-WMS mode. */
+  ensureMembersRenderMode: (groupId) =>
+    set((state) => {
+      if (!state.session?.filters?.length) return state
+      let changed = false
+      const filters = state.session.filters.map((filter) => {
+        const isGroup = filter.kind === 'group' || String(filter.id || '').startsWith('group:')
+        if (filter.id !== groupId || !isGroup) return filter
+        if (filter.renderMode === 'members') return filter
+        changed = true
+        const members = (filter.members || []).map((member) => ({
+          ...member,
+          visible: filter.visible ? true : Boolean(member.visible),
+        }))
+        return {
+          ...filter,
+          kind: 'group',
+          renderMode: 'members',
+          visible: members.some((member) => member.visible),
+          members,
+        }
+      })
+      if (!changed) return state
+      const session = { ...state.session, filters }
+      persistFilters(session)
+      return { phaseId: null, session }
+    }),
   setAllFilters: (visible) =>
     set((state) => {
       if (!state.session?.filters?.length) return state
       const session = {
         ...state.session,
         filters: state.session.filters.map((filter) => {
-          if (filter.kind === 'group') {
+          const isGroup = filter.kind === 'group' || String(filter.id || '').startsWith('group:')
+          if (isGroup) {
             return {
               ...filter,
+              kind: 'group',
               visible: Boolean(visible),
               renderMode: 'group',
               members: (filter.members || []).map((member) => ({ ...member, visible: Boolean(visible) })),

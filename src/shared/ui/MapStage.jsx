@@ -18,9 +18,11 @@ function formatCoordinate(value) {
 export function pictureLayers(session, directory) {
   if (!session) return []
   const withOpacity = (session.filters || []).map((filter) => {
-    if (filter.kind === 'group') {
+    const isGroup = filter.kind === 'group' || String(filter.id || '').startsWith('group:')
+    if (isGroup) {
       return {
         ...filter,
+        kind: 'group',
         opacity: directory?.opacity?.[filter.id] ?? filter.opacity ?? 1,
         members: (filter.members || []).map((member) => ({
           ...member,

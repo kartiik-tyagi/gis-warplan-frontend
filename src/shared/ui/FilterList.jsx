@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Box,
   Chip,
@@ -7,6 +7,7 @@ import {
   Slider,
   Stack,
   Switch,
+  Tooltip,
   Typography,
 } from '@mui/material'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
@@ -22,8 +23,12 @@ import { ACTIVE_WMS_BUDGET, countActiveWms, wouldExceedBudget } from '../map/ren
 import { IconAction } from './IconAction'
 import { useToastStore } from '../../features/feedback/useToastStore'
 
+function isGroupFilter(filter) {
+  return filter?.kind === 'group' || String(filter?.id || '').startsWith('group:')
+}
+
 function groupVisibilityState(filter) {
-  if (filter.kind !== 'group') return filter.visible ? 'all' : 'none'
+  if (!isGroupFilter(filter)) return filter.visible ? 'all' : 'none'
   const members = filter.members || []
   if (!members.length) return filter.visible ? 'all' : 'none'
   if (filter.renderMode !== 'members') {
@@ -35,20 +40,144 @@ function groupVisibilityState(filter) {
   return 'mixed'
 }
 
+/** Name + live opacity slider + switch on one compact row. */
+function FilterLayerRow({
+  label,
+  on,
+  opacityValue,
+  opacityEnabled,
+  onToggle,
+  onOpacityChange,
+  indent = false,
+}) {
+  const [draft, setDraft] = useState(opacityValue)
+  const liveRef = useRef(null)
+  useEffect(() => { setDraft(opacityValue) }, [opacityValue])
+
+  const pushOpacity = (next) => {
+    setDraft(next)
+    // Throttle live map updates while dragging so OL keeps up.
+    if (liveRef.current) cancelAnimationFrame(liveRef.current)
+    liveRef.current = requestAnimationFrame(() => {
+      liveRef.current = null
+      onOpacityChange?.(next)
+    })
+  }
+
+  return (
+    <Stack
+      direction="row"
+      spacing={1}
+      alignItems="center"
+      sx={{
+        px: 1.5,
+        py: 0.5,
+        pl: indent ? 4.5 : 1.5,
+        bgcolor: on ? 'action.selected' : 'transparent',
+        minHeight: 36,
+      }}
+    >
+      <Typography
+        variant="body2"
+        title={label}
+        noWrap
+        sx={{ width: { xs: 88, sm: 110 }, flexShrink: 0, fontWeight: on ? 650 : 500 }}
+      >
+        {label}
+      </Typography>
+      {opacityEnabled && on ? (
+        <Slider
+          size="small"
+          min={0.15}
+          max={1}
+          step={0.01}
+          value={Number.isFinite(draft) ? draft : 1}
+          valueLabelDisplay="auto"
+          valueLabelFormat={(value) => `${Math.round(value * 100)}%`}
+          onChange={(_, next) => pushOpacity(next)}
+          onChangeCommitted={(_, next) => {
+            setDraft(next)
+            onOpacityChange?.(next)
+          }}
+          sx={{
+            flex: 1,
+            minWidth: 72,
+            mx: 0.5,
+            py: 1,
+            '& .MuiSlider-thumb': { width: 14, height: 14 },
+            '& .MuiSlider-rail': { opacity: 0.35 },
+          }}
+        />
+      ) : (
+        <Box sx={{ flex: 1, minWidth: 72 }} />
+      )}
+      <Switch
+        size="small"
+        checked={on}
+        onChange={(event) => onToggle?.(event.target.checked)}
+        inputProps={{ 'aria-label': `${label} visibility` }}
+        sx={{ flexShrink: 0 }}
+      />
+    </Stack>
+  )
+}
+
 export function FilterList() {
   const filters = useSessionStore((state) => state.session?.filters ?? EMPTY_LIST)
+  const refreshSession = useSessionStore((state) => state.refresh)
   const setFilter = useSessionStore((state) => state.setFilter)
   const setMemberFilter = useSessionStore((state) => state.setMemberFilter)
+  const ensureMembersRenderMode = useSessionStore((state) => state.ensureMembersRenderMode)
   const setAllFilters = useSessionStore((state) => state.setAllFilters)
   const opacity = useDirectoryStore((state) => state.data?.opacity ?? EMPTY_OBJECT)
   const opacityEnabled = useDirectoryStore((state) => state.data?.flags?.layerOpacity !== false)
   const commit = useCommit()
   const push = useToastStore((state) => state.push)
+
+  const applyMemberOpacity = (groupId, memberId, value) => {
+    if (groupId) ensureMembersRenderMode(groupId)
+    commit((userId) => api.setLayerOpacity(userId, memberId, value))
+  }
   const [expanded, setExpanded] = useState(() => new Set())
+  const [expandedReady, setExpandedReady] = useState(false)
+  const didRefreshHollow = useRef(false)
+
+  useEffect(() => {
+    const hollow = filters.some((filter) => isGroupFilter(filter) && !(filter.members || []).length && filter.layers)
+    if (!hollow || didRefreshHollow.current) return
+    didRefreshHollow.current = true
+    refreshSession().catch(() => {})
+  }, [filters, refreshSession])
+
+  useEffect(() => {
+    if (expandedReady || !filters.length) return
+    setExpanded(new Set(
+      filters
+        .filter((filter) => isGroupFilter(filter) && (filter.members || []).length)
+        .map((filter) => filter.id),
+    ))
+    setExpandedReady(true)
+  }, [filters, expandedReady])
 
   const activeWms = useMemo(() => countActiveWms(filters), [filters])
-  const shown = filters.filter((filter) => filter.visible || (filter.members || []).some((m) => m.visible)).length
-  const hidden = filters.length - shown
+  const { shown, hidden } = useMemo(() => {
+    let on = 0
+    let total = 0
+    for (const filter of filters) {
+      if (isGroupFilter(filter) && (filter.members || []).length) {
+        total += filter.members.length
+        if (filter.renderMode === 'members') {
+          on += filter.members.filter((member) => member.visible).length
+        } else if (filter.visible) {
+          on += filter.members.length
+        }
+      } else {
+        total += 1
+        if (filter.visible) on += 1
+      }
+    }
+    return { shown: on, hidden: Math.max(0, total - on) }
+  }, [filters])
 
   const toggleExpanded = (id) => {
     setExpanded((current) => {
@@ -62,9 +191,10 @@ export function FilterList() {
   const trySetFilter = (id, visible) => {
     const next = filters.map((filter) => {
       if (filter.id !== id) return filter
-      if (filter.kind === 'group') {
+      if (isGroupFilter(filter)) {
         return {
           ...filter,
+          kind: 'group',
           visible,
           renderMode: 'group',
           members: (filter.members || []).map((member) => ({ ...member, visible })),
@@ -81,13 +211,14 @@ export function FilterList() {
 
   const trySetMember = (groupId, memberId, visible) => {
     const next = filters.map((filter) => {
-      if (filter.id !== groupId || filter.kind !== 'group') return filter
+      if (filter.id !== groupId || !isGroupFilter(filter)) return filter
       const members = (filter.members || []).map((member) =>
         member.id === memberId ? { ...member, visible } : member,
       )
       const onCount = members.filter((member) => member.visible).length
       return {
         ...filter,
+        kind: 'group',
         members,
         visible: onCount > 0,
         renderMode: onCount === 0 || onCount === members.length ? 'group' : 'members',
@@ -153,7 +284,9 @@ export function FilterList() {
       <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
         <Chip size="small" icon={<VisibilityOutlinedIcon />} color={shown ? 'primary' : 'default'} variant={shown ? 'filled' : 'outlined'} label={`${shown} shown`} />
         <Chip size="small" icon={<VisibilityOffOutlinedIcon />} variant="outlined" label={`${hidden} hidden`} />
-        <Chip size="small" variant="outlined" label={`Active WMS ${activeWms}/${ACTIVE_WMS_BUDGET}`} />
+        <Tooltip title={`Open map tile requests now / soft max (${ACTIVE_WMS_BUDGET}). Whole groups count as 1; split members each count as 1.`}>
+          <Chip size="small" variant="outlined" label={`Tiles ${activeWms}/${ACTIVE_WMS_BUDGET}`} />
+        </Tooltip>
         <Box sx={{ flex: 1, minWidth: 8 }} />
         <IconAction label="Show all" icon={<VisibilityOutlinedIcon fontSize="small" />} onClick={() => setAllFilters(true)} />
         <IconAction label="Hide all" icon={<VisibilityOffOutlinedIcon fontSize="small" />} onClick={() => setAllFilters(false)} />
@@ -169,7 +302,7 @@ export function FilterList() {
         {filters.map((filter) => {
           const open = expanded.has(filter.id)
           const state = groupVisibilityState(filter)
-          const isGroup = filter.kind === 'group'
+          const isGroup = isGroupFilter(filter)
           const memberCount = filter.members?.length || 0
           const onCount = isGroup
             ? filter.renderMode === 'members'
@@ -210,7 +343,13 @@ export function FilterList() {
                     {filter.label}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {isGroup ? `${onCount}/${memberCount} on` : filter.visible ? 'Visible' : 'Hidden'}
+                    {isGroup
+                      ? (filter.renderMode === 'members'
+                        ? `${onCount}/${memberCount} layers on`
+                        : filter.visible
+                          ? (memberCount ? `${memberCount} layers · 1 WMS` : 'Group WMS on')
+                          : (memberCount ? `${memberCount} layers` : 'Off'))
+                      : filter.visible ? 'Visible' : 'Hidden'}
                   </Typography>
                 </Box>
                 <Switch
@@ -223,63 +362,35 @@ export function FilterList() {
 
               <Collapse in={open} timeout="auto" unmountOnExit={false}>
                 <Stack divider={<Box sx={{ borderBottom: 1, borderColor: 'divider' }} />}>
-                  {isGroup
-                    ? (filter.members || []).map((member) => {
-                        const value = opacity[member.id] ?? member.opacity ?? 1
-                        const memberOn = filter.renderMode === 'members'
-                          ? Boolean(member.visible)
-                          : Boolean(filter.visible)
-                        return (
-                          <Box key={member.id} sx={{ px: 1.5, py: 1, pl: 4.5, bgcolor: memberOn ? 'action.selected' : 'transparent' }}>
-                            <Stack direction="row" spacing={1} alignItems="center">
-                              <Box sx={{ flex: 1, minWidth: 0 }}>
-                                <Typography variant="body2" sx={{ fontWeight: memberOn ? 650 : 500 }}>
-                                  {member.label}
-                                </Typography>
-                              </Box>
-                              <Switch
-                                size="small"
-                                checked={memberOn}
-                                onChange={(event) => trySetMember(filter.id, member.id, event.target.checked)}
-                                inputProps={{ 'aria-label': `${member.label} visibility` }}
-                              />
-                            </Stack>
-                            {opacityEnabled && memberOn ? (
-                              <Slider
-                                size="small"
-                                min={0.15}
-                                max={1}
-                                step={0.05}
-                                value={value}
-                                sx={{ mt: 1 }}
-                                onChangeCommitted={(_, next) =>
-                                  commit((userId) => api.setLayerOpacity(userId, member.id, next))
-                                }
-                              />
-                            ) : null}
-                          </Box>
-                        )
-                      })
-                    : (
-                      <Box sx={{ px: 1.5, py: 1, pl: 4.5 }}>
-                        <Typography variant="caption" color="text.secondary">
-                          {filter.layers}
-                        </Typography>
-                        {opacityEnabled && filter.visible ? (
-                          <Slider
-                            size="small"
-                            min={0.15}
-                            max={1}
-                            step={0.05}
-                            value={opacity[filter.id] ?? filter.opacity ?? 1}
-                            sx={{ mt: 1 }}
-                            onChangeCommitted={(_, next) =>
-                              commit((userId) => api.setLayerOpacity(userId, filter.id, next))
-                            }
-                          />
-                        ) : null}
-                      </Box>
-                      )}
+                  {isGroup && memberCount ? (
+                    (filter.members || []).map((member) => {
+                      const memberOn = filter.renderMode === 'members'
+                        ? Boolean(member.visible)
+                        : Boolean(filter.visible)
+                      return (
+                        <FilterLayerRow
+                          key={member.id}
+                          label={member.label}
+                          on={memberOn}
+                          indent
+                          opacityEnabled={opacityEnabled}
+                          opacityValue={opacity[member.id] ?? member.opacity ?? 1}
+                          onToggle={(visible) => trySetMember(filter.id, member.id, visible)}
+                          onOpacityChange={(next) => applyMemberOpacity(filter.id, member.id, next)}
+                        />
+                      )
+                    })
+                  ) : (
+                    <FilterLayerRow
+                      label={filter.label}
+                      on={Boolean(filter.visible)}
+                      indent
+                      opacityEnabled={opacityEnabled}
+                      opacityValue={opacity[filter.id] ?? filter.opacity ?? 1}
+                      onToggle={(visible) => trySetFilter(filter.id, visible)}
+                      onOpacityChange={(next) => commit((userId) => api.setLayerOpacity(userId, filter.id, next))}
+                    />
+                  )}
                 </Stack>
               </Collapse>
             </Box>

@@ -5,12 +5,18 @@ export const ACTIVE_WMS_BUDGET = 12
  * Build OpenLayers render units from session filters.
  * Fully-on groups use one WMS name; customized groups expand to checked members only.
  */
+function isGroupFilter(filter) {
+  return filter?.kind === 'group' || String(filter?.id || '').startsWith('group:')
+}
+
 export function renderUnitsFromFilters(filters) {
   const units = []
   for (const filter of filters || []) {
-    if (filter.kind === 'group') {
+    if (isGroupFilter(filter)) {
       const members = filter.members || []
-      if (filter.renderMode === 'members') {
+      // Partial member selection → one TileWMS per visible leaf layer.
+      // Whole group on → one TileWMS for the GeoServer layer group name.
+      if (filter.renderMode === 'members' || (members.length && members.some((member) => !member.visible) && members.some((member) => member.visible))) {
         for (const member of members) {
           if (!member.visible) continue
           units.push({
