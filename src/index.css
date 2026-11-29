@@ -53,6 +53,13 @@ body,
   background: transparent;
 }
 
+.situation-map .ol-scale-text {
+  color: #111;
+  font-size: 12px;
+  font-weight: 400;
+  text-shadow: -1px 0 #fff, 0 1px #fff, 1px 0 #fff, 0 -1px #fff;
+}
+
 .situation-map .ol-scale-singlebar {
   border-color: #111;
   background-color: #fff;
