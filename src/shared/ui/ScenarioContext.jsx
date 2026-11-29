@@ -14,10 +14,9 @@ import {
 import AccessTimeOutlinedIcon from '@mui/icons-material/AccessTimeOutlined'
 import BlockOutlinedIcon from '@mui/icons-material/BlockOutlined'
 import CloseIcon from '@mui/icons-material/Close'
-import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
-import SportsEsportsOutlinedIcon from '@mui/icons-material/SportsEsportsOutlined'
 import { useSessionStore } from '../../features/session/useSessionStore'
+import { ChakravyuIcon, DiceIcon } from './exerciseIcons'
 import { IconPreview } from './IconPicker'
 import { SearchSelect } from './SearchSelect'
 import { IconAction } from './IconAction'
@@ -190,7 +189,7 @@ export function ScenarioContext() {
     <>
       <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: { xs: 'wrap', lg: 'nowrap' }, minWidth: 0, width: '100%', overflow: 'hidden' }}>
         {session.canSelectScenario ? (
-          <Fact grow label="Scenario" icon={<FlagOutlinedIcon fontSize="small" />}>
+          <Fact grow label="Scenario" icon={<ChakravyuIcon fontSize="small" />}>
             <SearchSelect
               size="small"
               hiddenLabel
@@ -210,14 +209,14 @@ export function ScenarioContext() {
             />
           </Fact>
         ) : (
-          <Fact label="Scenario" icon={<FlagOutlinedIcon fontSize="small" />}>
+          <Fact label="Scenario" icon={<ChakravyuIcon fontSize="small" />}>
             <Typography noWrap sx={{ fontSize: 15, lineHeight: '20px', fontWeight: 700 }} color={scenario?.name ? 'text.primary' : 'text.secondary'}>
               {scenario?.name || 'None active'}
             </Typography>
           </Fact>
         )}
         {session.canSelectGame ? (
-          <Fact grow label="Game" icon={<SportsEsportsOutlinedIcon fontSize="small" />}>
+          <Fact grow label="Game" icon={<DiceIcon fontSize="small" />}>
             <SearchSelect
               size="small"
               hiddenLabel
@@ -238,7 +237,7 @@ export function ScenarioContext() {
             />
           </Fact>
         ) : (
-          <Fact label="Game" icon={<SportsEsportsOutlinedIcon fontSize="small" />}>
+          <Fact label="Game" icon={<DiceIcon fontSize="small" />}>
             <Typography noWrap sx={{ fontSize: 15, lineHeight: '20px', fontWeight: 700 }} color={session.activeGame.name ? 'text.primary' : 'text.secondary'}>
               {session.activeGame.name || 'None active'}
             </Typography>
