@@ -35,17 +35,33 @@ import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { IconStudio } from './IconStudio'
 
 const SECTIONS = [
-  { id: 'icon', label: 'Icons', accept: '.svg,.png' },
-  { id: 'image', label: 'Images', accept: '.png,.jpg,.jpeg,.gif,.webp' },
-  { id: 'document', label: 'Documents', accept: '.txt,.doc,.docx,.pdf' },
-  { id: 'application', label: 'Application', accept: '' },
+  { id: 'icon', label: 'Icons', accept: '.svg,.png', acceptLabel: 'SVG, PNG', limitKey: 'iconMaxBytes' },
+  { id: 'image', label: 'Images', accept: '.png,.jpg,.jpeg,.gif,.webp', acceptLabel: 'PNG, JPG, JPEG, GIF, WEBP', limitKey: 'imageMaxBytes' },
+  { id: 'document', label: 'Documents', accept: '.txt,.doc,.docx,.pdf', acceptLabel: 'TXT, DOC, DOCX, PDF', limitKey: 'documentMaxBytes' },
+  { id: 'application', label: 'Application', accept: '', acceptLabel: '', limitKey: '' },
 ]
 
 const SLOTS = [
-  { id: 'logo', label: 'Logo', accept: '.svg,.png' },
-  { id: 'favicon', label: 'Favicon', accept: '.svg,.png' },
-  { id: 'login-background', label: 'Login picture', accept: '.svg,.png,.jpg,.jpeg,.webp' },
+  { id: 'logo', label: 'Logo', accept: '.svg,.png', acceptLabel: 'SVG, PNG', limitKey: 'iconMaxBytes' },
+  { id: 'favicon', label: 'Favicon', accept: '.svg,.png', acceptLabel: 'SVG, PNG', limitKey: 'iconMaxBytes' },
+  { id: 'login-background', label: 'Login picture', accept: '.svg,.png,.jpg,.jpeg,.webp', acceptLabel: 'SVG, PNG, JPG, JPEG, WEBP', limitKey: 'imageMaxBytes' },
 ]
+
+function formatBytes(value) {
+  const bytes = Number(value)
+  if (!Number.isFinite(bytes) || bytes <= 0) return ''
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`
+}
+
+function fileHint(acceptLabel, maxBytes) {
+  const size = formatBytes(maxBytes)
+  if (!acceptLabel && !size) return ''
+  if (acceptLabel && size) return `Allowed types: ${acceptLabel}. Max size: ${size}.`
+  if (acceptLabel) return `Allowed types: ${acceptLabel}.`
+  return `Max size: ${size}.`
+}
 
 export function IconsAdminPanel() {
   const push = useToastStore((state) => state.push)
@@ -232,24 +248,31 @@ export function IconsAdminPanel() {
       {section === 'application' ? (
         <Stack spacing={1.5}>
           {SLOTS.map((slot) => (
-            <Stack key={slot.id} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <Typography sx={{ width: 140 }}>{slot.label}</Typography>
+            <Stack key={slot.id} spacing={0.5}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <Typography sx={{ width: 140 }}>{slot.label}</Typography>
+                {canManage ? (
+                  <>
+                    <IconAction
+                      label="Replace"
+                      icon={<UploadFileOutlinedIcon fontSize="small" />}
+                      disabled={busy}
+                      onClick={() => replaceRefs.current[slot.id]?.click()}
+                    />
+                    <input
+                      ref={(node) => { replaceRefs.current[slot.id] = node }}
+                      hidden
+                      type="file"
+                      accept={slot.accept}
+                      onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; onReplaceSlot(slot.id, file) }}
+                    />
+                  </>
+                ) : null}
+              </Stack>
               {canManage ? (
-                <>
-                  <IconAction
-                    label="Replace"
-                    icon={<UploadFileOutlinedIcon fontSize="small" />}
-                    disabled={busy}
-                    onClick={() => replaceRefs.current[slot.id]?.click()}
-                  />
-                  <input
-                    ref={(node) => { replaceRefs.current[slot.id] = node }}
-                    hidden
-                    type="file"
-                    accept={slot.accept}
-                    onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; onReplaceSlot(slot.id, file) }}
-                  />
-                </>
+                <Typography variant="caption" color="text.secondary">
+                  {fileHint(slot.acceptLabel, settings?.[slot.limitKey])}
+                </Typography>
               ) : null}
             </Stack>
           ))}
@@ -257,28 +280,33 @@ export function IconsAdminPanel() {
       ) : (
         <Stack spacing={1.5}>
           {canManage ? (
-            <Stack direction="row" spacing={1}>
-              <IconAction
-                label="Upload"
-                icon={<UploadFileOutlinedIcon fontSize="small" />}
-                disabled={busy}
-                onClick={() => uploadRef.current?.click()}
-              />
-              <input
-                ref={uploadRef}
-                hidden
-                type="file"
-                accept={current?.accept}
-                onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; onUpload(file, section) }}
-              />
-              {section === 'icon' ? (
+            <Stack spacing={0.5}>
+              <Stack direction="row" spacing={1}>
                 <IconAction
-                  label="Draw icon"
-                  icon={<GestureIcon fontSize="small" />}
-                  onClick={() => setStudio({ mode: 'create' })}
-                  variant="contained"
+                  label="Upload"
+                  icon={<UploadFileOutlinedIcon fontSize="small" />}
+                  disabled={busy}
+                  onClick={() => uploadRef.current?.click()}
                 />
-              ) : null}
+                <input
+                  ref={uploadRef}
+                  hidden
+                  type="file"
+                  accept={current?.accept}
+                  onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; onUpload(file, section) }}
+                />
+                {section === 'icon' ? (
+                  <IconAction
+                    label="Draw icon"
+                    icon={<GestureIcon fontSize="small" />}
+                    onClick={() => setStudio({ mode: 'create' })}
+                    variant="contained"
+                  />
+                ) : null}
+              </Stack>
+              <Typography variant="caption" color="text.secondary">
+                {fileHint(current?.acceptLabel, settings?.[current?.limitKey])}
+              </Typography>
             </Stack>
           ) : null}
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 1 }}>

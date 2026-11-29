@@ -19,7 +19,7 @@ import {
   MapStylesPage,
 } from '../features/map/MapPublishPanel'
 import LoginPage from '../features/login/LoginPage'
-import { GameEditorPage, GameListPage } from '../features/scenario/GamePages'
+import { GameEditorPage, GameListPage, GamePreviewPage } from '../features/scenario/GamePages'
 import { ScenarioEditorPage, ScenarioListPage, ScenarioPreviewPage } from '../features/scenario/ScenarioPages'
 import { useChrome } from '../features/session/useChrome'
 import { useSessionStore } from '../features/session/useSessionStore'
@@ -89,6 +89,7 @@ export default function Shell() {
         <Route path="/exercise/scenarios/:id/preview" element={<ScenarioPreviewPage />} />
         <Route path="/exercise/scenarios/:id" element={<ScenarioEditorPage />} />
         <Route path="/exercise/games" element={<GameListPage />} />
+        <Route path="/exercise/games/:id/preview" element={<GamePreviewPage />} />
         <Route path="/exercise/games/:id" element={<GameEditorPage />} />
         <Route path="/map/servers" element={<MapServersPage />} />
         <Route path="/map/servers/:id" element={<MapServerEditorPage />} />

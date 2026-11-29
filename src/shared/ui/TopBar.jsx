@@ -63,13 +63,13 @@ export function TopBar({ menu, leading, trailing, menuOpen, onMenuOpenChange, fl
       }}
     >
       {menu}
+      {leading}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, flexShrink: 1 }}>
         {SHOW_TOPBAR_APPLICATION_ICON ? <BrandMark size={26} name={applicationName} src={logoUrl} /> : null}
         <Typography variant="subtitle2" noWrap sx={{ letterSpacing: { xs: '0.08em', sm: '0.14em' }, px: 0.25, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {applicationName}
         </Typography>
       </Box>
-      {leading}
       <ViewModes mode={viewMode} onChange={onViewMode} />
       <Box sx={{ flex: 1, minWidth: 0, display: { xs: 'none', lg: 'flex' }, alignItems: 'center', overflow: 'hidden' }}>
         <ScenarioContext />

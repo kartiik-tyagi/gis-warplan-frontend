@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Box, ButtonBase, Collapse, ListItemIcon, ListItemText, Menu, MenuItem, Typography } from '@mui/material'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import { SECTION_ROUTE } from '../auth/access'
 import { useSections } from '../../features/session/useSections'
-import { NavIcon } from './navIcons'
 import { titleCase } from '../lib/titleCase'
 
 function groupByKicker(sections) {
@@ -115,12 +115,12 @@ export function SectionSwitcher({ currentId, title }) {
                   maxWidth: '100%',
                   px: 0.75,
                   py: 0.5,
-                  minHeight: 32,
+                  minHeight: 34,
                   borderRadius: 1,
                   cursor: 'pointer',
-                  typography: 'overline',
-                  letterSpacing: '0.08em',
-                  fontWeight: 700,
+                  fontSize: 14,
+                  lineHeight: '18px',
+                  fontWeight: 600,
                   color: 'text.secondary',
                   '&:hover': { bgcolor: 'action.hover' },
                 }}
@@ -137,12 +137,15 @@ export function SectionSwitcher({ currentId, title }) {
                     key={section.id}
                     selected={section.id === currentId}
                     onClick={() => choose(section.id)}
-                    sx={{ width: 'fit-content', maxWidth: 'calc(100% - 16px)', mx: 1, my: 0.25, pl: 1.5, borderRadius: 1 }}
+                    sx={{ width: 'fit-content', maxWidth: 'calc(100% - 16px)', mx: 1, my: 0.25, pl: 1.5, borderRadius: 1, fontSize: 14, lineHeight: '18px', minHeight: 34 }}
                   >
                     <ListItemIcon sx={{ color: section.id === currentId ? 'primary.main' : 'text.secondary' }}>
-                      <NavIcon name={section.icon} />
+                      <EditOutlinedIcon fontSize="small" />
                     </ListItemIcon>
-                    <ListItemText primary={titleCase(section.label)} />
+                    <ListItemText
+                      primary={titleCase(section.label)}
+                      slotProps={{ primary: { sx: { fontSize: 14, lineHeight: '18px' } } }}
+                    />
                     {!SECTION_ROUTE[section.id] ? (
                       <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
                         Dock
