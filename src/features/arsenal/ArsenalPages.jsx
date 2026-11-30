@@ -2,17 +2,19 @@ import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
-  Box,
   Stack,
   TextField,
   Typography,
 } from '@mui/material'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { EntityCard } from '../../shared/ui/EntityCard'
+import { EnumSelect } from '../../shared/ui/EnumSelect'
+import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
+import { StickyBack } from '../../shared/ui/StickyBack'
+import { isShortEnum, numOrEmpty, parseNum } from '../../shared/ui/stdForm'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { LoadingState } from '../../shared/ui/LoadingState'
@@ -30,25 +32,6 @@ import {
   weaponDependents,
   weaponsForService,
 } from './arsenalModel'
-
-function stickyBack(onClick, disabled) {
-  return (
-    <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-      <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={onClick} disabled={disabled} />
-    </Box>
-  )
-}
-
-function numOrEmpty(value) {
-  if (value === '' || value == null) return ''
-  return String(value)
-}
-
-function parseNum(value) {
-  if (value === '' || value == null) return null
-  const number = Number(value)
-  return Number.isFinite(number) ? number : null
-}
 
 function homeForService(service) {
   const code = String(service).toUpperCase()
@@ -89,12 +72,14 @@ export function ServiceArsenalList({ sideId, service, kind, canEdit, onOpen }) {
   if (kind === 'categories') {
     const categories = categoriesForService(arsenal, service)
     return (
-      <Stack spacing={1}>
+      <Stack spacing={0.75}>
         {!categories.length ? <Typography variant="body2" color="text.secondary">No weapon categories yet.</Typography> : null}
         {categories.map((row) => (
           <EntityCard
             key={row.id}
             title={row.name}
+            meta={row.armType || undefined}
+            onClick={() => onOpen(row.id)}
             actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpen(row.id)} /> : null}
           />
         ))}
@@ -104,12 +89,14 @@ export function ServiceArsenalList({ sideId, service, kind, canEdit, onOpen }) {
 
   const weapons = weaponsForService(arsenal, service)
   return (
-    <Stack spacing={1}>
+    <Stack spacing={0.75}>
       {!weapons.length ? <Typography variant="body2" color="text.secondary">No weapons yet.</Typography> : null}
       {weapons.map((row) => (
         <EntityCard
           key={row.id}
           title={row.name}
+          meta={row.props?.potential != null ? `P ${row.props.potential}` : undefined}
+          onClick={() => onOpen(row.id)}
           actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpen(row.id)} /> : null}
         />
       ))}
@@ -218,13 +205,15 @@ function CategoryEditor({ service, homePath }) {
     }
   }
 
+  const ArmControl = isShortEnum(arms) ? EnumSelect : SearchSelect
+
   return (
     <ExerciseLayout>
-      <Stack spacing={1.25}>
-        {stickyBack(() => navigate(`${homePath}?tab=categories&sideId=${sideId}`), busy)}
+      <EditorColumn>
+        <StickyBack onClick={() => navigate(`${homePath}?tab=categories&sideId=${sideId}`)} disabled={busy} />
         <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
         {locked === 'LAND' ? (
-          <SearchSelect
+          <ArmControl
             size="small"
             label="Arm type"
             options={arms}
@@ -238,7 +227,7 @@ function CategoryEditor({ service, homePath }) {
           <IconAction label={busy ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy} onClick={save} />
           {!creating ? <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} disabled={busy} onClick={remove} /> : null}
         </Stack>
-      </Stack>
+      </EditorColumn>
     </ExerciseLayout>
   )
 }
@@ -389,12 +378,15 @@ function WeaponEditor({ service, homePath }) {
     }
   }
 
+  const ArmControl = isShortEnum(arms) ? EnumSelect : SearchSelect
+  const CategoryControl = isShortEnum(categories) ? EnumSelect : SearchSelect
+
   return (
     <ExerciseLayout>
-      <Stack spacing={1.25}>
-        {stickyBack(() => navigate(`${homePath}?tab=weapons&sideId=${sideId}`), busy)}
+      <EditorColumn>
+        <StickyBack onClick={() => navigate(`${homePath}?tab=weapons&sideId=${sideId}`)} disabled={busy} />
         <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
-        <SearchSelect
+        <CategoryControl
           required
           size="small"
           label="Category"
@@ -407,7 +399,7 @@ function WeaponEditor({ service, homePath }) {
         {locked === 'LAND' || locked === 'NAVAL' ? (
           <>
             {locked === 'LAND' ? (
-              <SearchSelect
+              <ArmControl
                 size="small"
                 label="Arm type"
                 options={arms}
@@ -428,23 +420,19 @@ function WeaponEditor({ service, homePath }) {
             />
           </>
         ) : (
-          <>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-              <TextField size="small" type="number" label="Weight" value={numOrEmpty(draft.props?.weight)} onChange={(e) => setProp('weight', e.target.value)} fullWidth />
-              <TextField size="small" type="number" label="SSKP" value={numOrEmpty(draft.props?.sskp)} onChange={(e) => setProp('sskp', e.target.value)} fullWidth />
-            </Stack>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-              <TextField size="small" type="number" label="CEP" value={numOrEmpty(draft.props?.cep)} onChange={(e) => setProp('cep', e.target.value)} fullWidth />
-              <TextField size="small" type="number" label="REP" value={numOrEmpty(draft.props?.rep)} onChange={(e) => setProp('rep', e.target.value)} fullWidth />
-              <TextField size="small" type="number" label="DEP" value={numOrEmpty(draft.props?.dep)} onChange={(e) => setProp('dep', e.target.value)} fullWidth />
-            </Stack>
-          </>
+          <FormGrid columns={3}>
+            <TextField size="small" type="number" label="Weight" value={numOrEmpty(draft.props?.weight)} onChange={(e) => setProp('weight', e.target.value)} />
+            <TextField size="small" type="number" label="SSKP" value={numOrEmpty(draft.props?.sskp)} onChange={(e) => setProp('sskp', e.target.value)} />
+            <TextField size="small" type="number" label="CEP" value={numOrEmpty(draft.props?.cep)} onChange={(e) => setProp('cep', e.target.value)} />
+            <TextField size="small" type="number" label="REP" value={numOrEmpty(draft.props?.rep)} onChange={(e) => setProp('rep', e.target.value)} />
+            <TextField size="small" type="number" label="DEP" value={numOrEmpty(draft.props?.dep)} onChange={(e) => setProp('dep', e.target.value)} />
+          </FormGrid>
         )}
         <Stack direction="row" spacing={1}>
           <IconAction label={busy ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy} onClick={save} />
           {!creating ? <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} disabled={busy} onClick={remove} /> : null}
         </Stack>
-      </Stack>
+      </EditorColumn>
     </ExerciseLayout>
   )
 }

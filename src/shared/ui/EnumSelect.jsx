@@ -1,0 +1,60 @@
+import { FormControl, InputLabel, MenuItem, Select } from '@mui/material'
+
+function defaultLabel(option) {
+  if (option == null) return ''
+  if (typeof option === 'string' || typeof option === 'number') return String(option)
+  return option.label ?? option.name ?? String(option.code ?? option.id ?? '')
+}
+
+function defaultValue(option) {
+  if (option == null) return ''
+  if (typeof option === 'string' || typeof option === 'number') return option
+  return option.code ?? option.id ?? option.value ?? ''
+}
+
+/**
+ * Compact Select for short closed lists (enums). Prefer over SearchSelect when ≤12 options.
+ */
+export function EnumSelect({
+  label,
+  options = [],
+  value,
+  onChange,
+  getOptionLabel = defaultLabel,
+  getOptionValue = defaultValue,
+  required = false,
+  disabled = false,
+  size = 'small',
+  fullWidth = true,
+  clearLabel,
+  id,
+}) {
+  const fieldId = id || `enum-${String(label || 'field').toLowerCase().replace(/\s+/g, '-')}`
+  const current = value ?? ''
+  return (
+    <FormControl size={size} fullWidth={fullWidth} required={required} disabled={disabled}>
+      <InputLabel id={`${fieldId}-label`}>{label}</InputLabel>
+      <Select
+        labelId={`${fieldId}-label`}
+        id={fieldId}
+        label={label}
+        value={current}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {clearLabel && !required ? (
+          <MenuItem value="">
+            <em>{clearLabel}</em>
+          </MenuItem>
+        ) : null}
+        {options.map((option) => {
+          const code = getOptionValue(option)
+          return (
+            <MenuItem key={String(code)} value={code}>
+              {getOptionLabel(option)}
+            </MenuItem>
+          )
+        })}
+      </Select>
+    </FormControl>
+  )
+}

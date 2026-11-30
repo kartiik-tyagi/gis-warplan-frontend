@@ -2,22 +2,23 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
-  Box,
-  IconButton,
   Stack,
-  Tab,
-  Tabs,
   TextField,
   Typography,
 } from '@mui/material'
-import AddIcon from '@mui/icons-material/Add'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
+import { EnumSelect } from '../../shared/ui/EnumSelect'
+import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
+import { QtyMatrix } from '../../shared/ui/QtyMatrix'
+import { StandardDataHub } from '../../shared/ui/StandardDataHub'
+import { StickyBack } from '../../shared/ui/StickyBack'
+import { WeaponPackageEditor } from '../../shared/ui/WeaponPackageEditor'
+import { isShortEnum, numOrEmpty, parseNum } from '../../shared/ui/stdForm'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { get } from '../../shared/api/http'
 import { EMPTY_LIST } from '../../shared/lib/empty'
@@ -34,7 +35,6 @@ import {
   assertUniqueResourceWeapons,
   emptyLandBook,
   removeById,
-  resourceWeaponsPotential,
   uid,
   upsertById,
 } from './landModel'
@@ -46,25 +46,6 @@ const TABS = [
   { id: 'resources', label: 'Unit resources' },
   { id: 'operations', label: 'Operations' },
 ]
-
-function stickyBack(onClick, disabled) {
-  return (
-    <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-      <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={onClick} disabled={disabled} />
-    </Box>
-  )
-}
-
-function numOrEmpty(value) {
-  if (value === '' || value == null) return ''
-  return String(value)
-}
-
-function parseNum(value) {
-  if (value === '' || value == null) return null
-  const number = Number(value)
-  return Number.isFinite(number) ? number : null
-}
 
 function LandHub() {
   const navigate = useNavigate()
@@ -97,56 +78,39 @@ function LandHub() {
 
   if (!sides) return <LoadingState label="Loading sides" />
 
+  let createAction = null
+  if (tab === 'resources') {
+    createAction = <CreateAction label="Unit resource" onClick={() => navigate(`/standard/land/resources/new?sideId=${sideId}`)} />
+  } else if (tab === 'operations') {
+    createAction = <CreateAction label="Operation" onClick={() => navigate(`/standard/land/operations/new?sideId=${sideId}`)} />
+  } else if (tab === 'categories') {
+    createAction = <CreateAction label="Category" onClick={() => navigate(`/standard/land/categories/new?sideId=${sideId}`)} />
+  } else if (tab === 'weapons') {
+    createAction = <CreateAction label="Weapon" onClick={() => navigate(`/standard/land/weapons/new?sideId=${sideId}`)} />
+  }
+
   return (
-    <ExerciseLayout>
-      <Stack spacing={1.25}>
-        <SearchSelect
-          size="small"
-          label="Side"
-          options={sides}
-          value={sideId}
-          onChange={(id) => setSearchParams({ tab, sideId: id })}
-          getOptionLabel={(side) => side.name}
-          getOptionValue={(side) => String(side.id)}
-        />
-        {!canEdit ? <Alert severity="info">You can view Land Standard Data. Saving needs Manage Standard ORBAT.</Alert> : null}
-        {!sideId ? (
-          <Typography variant="body2" color="text.secondary">Choose a side.</Typography>
-        ) : (
-          <>
-            <Tabs
-              value={tab}
-              onChange={(_, next) => setSearchParams({ tab: next, sideId })}
-              variant="scrollable"
-              allowScrollButtonsMobile
-            >
-              {TABS.map((item) => <Tab key={item.id} value={item.id} label={item.label} />)}
-            </Tabs>
-            <LandSideBook
-              sideId={sideId}
-              tab={tab}
-              canEdit={canEdit}
-              onOpenResource={(id) => navigate(`/standard/land/resources/${id}?sideId=${sideId}`)}
-              onOpenOperation={(id) => navigate(`/standard/land/operations/${id}?sideId=${sideId}`)}
-              onOpenCategory={(id) => navigate(`/standard/land/categories/${id}?sideId=${sideId}`)}
-              onOpenWeapon={(id) => navigate(`/standard/land/weapons/${id}?sideId=${sideId}`)}
-            />
-          </>
-        )}
-        {canEdit && sideId && tab === 'resources' ? (
-          <CreateAction label="Unit resource" onClick={() => navigate(`/standard/land/resources/new?sideId=${sideId}`)} />
-        ) : null}
-        {canEdit && sideId && tab === 'operations' ? (
-          <CreateAction label="Operation" onClick={() => navigate(`/standard/land/operations/new?sideId=${sideId}`)} />
-        ) : null}
-        {canEdit && sideId && tab === 'categories' ? (
-          <CreateAction label="Category" onClick={() => navigate(`/standard/land/categories/new?sideId=${sideId}`)} />
-        ) : null}
-        {canEdit && sideId && tab === 'weapons' ? (
-          <CreateAction label="Weapon" onClick={() => navigate(`/standard/land/weapons/new?sideId=${sideId}`)} />
-        ) : null}
-      </Stack>
-    </ExerciseLayout>
+    <StandardDataHub
+      sides={sides}
+      sideId={sideId}
+      onSideChange={(id) => setSearchParams({ tab, sideId: id })}
+      tabs={TABS}
+      tab={tab}
+      onTabChange={(next) => setSearchParams({ tab: next, sideId })}
+      canEdit={canEdit}
+      viewOnlyMessage="You can view Land Standard Data. Saving needs Manage Standard ORBAT."
+      createAction={createAction}
+    >
+      <LandSideBook
+        sideId={sideId}
+        tab={tab}
+        canEdit={canEdit}
+        onOpenResource={(id) => navigate(`/standard/land/resources/${id}?sideId=${sideId}`)}
+        onOpenOperation={(id) => navigate(`/standard/land/operations/${id}?sideId=${sideId}`)}
+        onOpenCategory={(id) => navigate(`/standard/land/categories/${id}?sideId=${sideId}`)}
+        onOpenWeapon={(id) => navigate(`/standard/land/weapons/${id}?sideId=${sideId}`)}
+      />
+    </StandardDataHub>
   )
 }
 
@@ -233,26 +197,30 @@ function LandSideBook({ sideId, tab, canEdit, onOpenResource, onOpenOperation, o
 
   if (tab === 'resources') {
     return (
-      <Stack spacing={1}>
-        {!land.unitResources.length ? <Typography variant="body2" color="text.secondary">No unit resource templates yet.</Typography> : null}
-        {land.unitResources.map((row) => (
-          <EntityCard
-            key={row.id}
-            title={row.unitType}
-            actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpenResource(row.id)} /> : null}
-          />
-        ))}
-      </Stack>
+    <Stack spacing={0.75}>
+      {!land.unitResources.length ? <Typography variant="body2" color="text.secondary">No unit resource templates yet.</Typography> : null}
+      {land.unitResources.map((row) => (
+        <EntityCard
+          key={row.id}
+          title={row.unitType}
+          meta={row.resourcePotential != null ? `P ${row.resourcePotential}` : undefined}
+          onClick={() => onOpenResource(row.id)}
+          actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpenResource(row.id)} /> : null}
+        />
+      ))}
+    </Stack>
     )
   }
 
   return (
-    <Stack spacing={1}>
+    <Stack spacing={0.75}>
       {!land.operations.length ? <Typography variant="body2" color="text.secondary">No land operations yet.</Typography> : null}
       {land.operations.map((row) => (
         <EntityCard
           key={row.id}
           title={row.name}
+          meta={row.operationType || undefined}
+          onClick={() => onOpenOperation(row.id)}
           actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpenOperation(row.id)} /> : null}
         />
       ))}
@@ -281,48 +249,38 @@ function ArmBasesTab({ land, arms, disabled, onSave }) {
   }, [land, arms])
 
   return (
-    <Stack spacing={1.25}>
-      <Typography variant="body2" color="text.secondary">
-        Base force potential contributed by each arm type. Added to weapons and resource package on each land unit.
-      </Typography>
-      {draft.map((row, index) => (
-        <TextField
-          key={row.armType}
-          size="small"
-          type="number"
-          label={row.label || row.armType}
-          value={numOrEmpty(row.basePotential)}
-          disabled={disabled}
-          inputProps={{ min: 0 }}
-          onChange={(e) => {
-            const value = e.target.value
-            setDraft((current) => current.map((item, i) => (i === index ? { ...item, basePotential: value } : item)))
-          }}
-        />
-      ))}
-      {!disabled ? (
-        <IconAction
-          label="Save arm bases"
-          icon={<SaveOutlinedIcon fontSize="small" />}
-          variant="contained"
-          onClick={() => {
-            for (const row of draft) {
-              const value = Number(row.basePotential)
-              if (row.basePotential !== '' && row.basePotential != null && (!Number.isFinite(value) || value < 0)) {
-                push(`${row.label || row.armType} base potential must be zero or more.`, 'warning')
-                return
-              }
+    <Stack spacing={1.25} sx={{ maxWidth: 560 }}>
+      <QtyMatrix
+        rows={draft.map((row) => ({
+          id: row.armType,
+          label: row.label || row.armType,
+          value: row.basePotential,
+        }))}
+        disabled={disabled}
+        emptyLabel="No arm types in enum yet."
+        onChange={(id, value) => {
+          setDraft((current) => current.map((item) => (
+            String(item.armType) === String(id) ? { ...item, basePotential: value } : item
+          )))
+        }}
+        onSave={disabled ? undefined : () => {
+          for (const row of draft) {
+            const value = Number(row.basePotential)
+            if (row.basePotential !== '' && row.basePotential != null && (!Number.isFinite(value) || value < 0)) {
+              push(`${row.label || row.armType} base potential must be zero or more.`, 'warning')
+              return
             }
-            onSave({
-              ...land,
-              armBases: draft.map((row) => ({
-                armType: row.armType,
-                basePotential: parseNum(row.basePotential) ?? 0,
-              })),
-            })
-          }}
-        />
-      ) : null}
+          }
+          onSave({
+            ...land,
+            armBases: draft.map((row) => ({
+              armType: row.armType,
+              basePotential: parseNum(row.basePotential) ?? 0,
+            })),
+          })
+        }}
+        saveLabel="Save arm bases"
+      />
     </Stack>
   )
 }
@@ -383,34 +341,7 @@ function ResourceEditor() {
   if (!draft) return <LoadingState label="Loading unit resource" />
 
   const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
-  const selectedWeaponIds = new Set((draft.weapons || []).map((row) => String(row.weaponId)).filter(Boolean))
-  const unusedWeapons = landWeapons.filter((w) => !selectedWeaponIds.has(String(w.id)))
-  const livePotential = Math.max(0, parseNum(draft.resourcePotential) ?? 0)
-    + resourceWeaponsPotential(draft.weapons, arsenal)
-
-  const optionsForRow = (weaponId) => landWeapons.filter(
-    (w) => String(w.id) === String(weaponId) || !selectedWeaponIds.has(String(w.id)),
-  )
-
-  const setWeaponRow = (index, patch) => {
-    const next = (draft.weapons || []).map((row, i) => (i === index ? { ...row, ...patch } : row))
-    if (patch.weaponId) {
-      const ids = next.map((row) => String(row.weaponId)).filter(Boolean)
-      if (new Set(ids).size !== ids.length) {
-        push('That weapon is already on this template. Raise Qty on the existing row.', 'warning')
-        return
-      }
-    }
-    set('weapons', next)
-  }
-
-  const addWeaponRow = () => {
-    if (!unusedWeapons.length) {
-      push('All LAND weapons are already on this template. Change Qty on an existing row.', 'warning')
-      return
-    }
-    set('weapons', [...(draft.weapons || []), { weaponId: unusedWeapons[0].id, quantity: 1 }])
-  }
+  const UnitTypeControl = isShortEnum(unitTypes) ? EnumSelect : SearchSelect
 
   const save = async () => {
     if (!draft.unitType) {
@@ -482,9 +413,9 @@ function ResourceEditor() {
 
   return (
     <ExerciseLayout>
-      <Stack spacing={1.25}>
-        {stickyBack(() => navigate(`/standard/land?tab=resources&sideId=${sideId}`), busy)}
-        <SearchSelect
+      <EditorColumn>
+        <StickyBack onClick={() => navigate(`/standard/land?tab=resources&sideId=${sideId}`)} disabled={busy} />
+        <UnitTypeControl
           required
           size="small"
           label="Land unit type"
@@ -494,81 +425,38 @@ function ResourceEditor() {
           getOptionLabel={(row) => row.label}
           getOptionValue={(row) => row.code}
         />
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-          <TextField size="small" type="number" label="Detection range" value={numOrEmpty(draft.detectionRange)} onChange={(e) => set('detectionRange', e.target.value)} fullWidth />
-          <TextField size="small" type="number" label="Engagement range" value={numOrEmpty(draft.engagementRange)} onChange={(e) => set('engagementRange', e.target.value)} fullWidth />
-        </Stack>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-          <TextField size="small" type="number" label="Speed day" value={numOrEmpty(draft.speedDay)} onChange={(e) => set('speedDay', e.target.value)} fullWidth />
-          <TextField size="small" type="number" label="Speed night" value={numOrEmpty(draft.speedNight)} onChange={(e) => set('speedNight', e.target.value)} fullWidth />
-        </Stack>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-          <TextField size="small" type="number" label="Frontage" value={numOrEmpty(draft.frontage)} onChange={(e) => set('frontage', e.target.value)} fullWidth />
-          <TextField size="small" type="number" label="Depth" value={numOrEmpty(draft.depth)} onChange={(e) => set('depth', e.target.value)} fullWidth />
-        </Stack>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-          <TextField size="small" type="number" label="A vehicles" value={numOrEmpty(draft.aVehicles)} onChange={(e) => set('aVehicles', e.target.value)} fullWidth />
-          <TextField size="small" type="number" label="B vehicles" value={numOrEmpty(draft.bVehicles)} onChange={(e) => set('bVehicles', e.target.value)} fullWidth />
-        </Stack>
-        <TextField
-          size="small"
-          type="number"
-          label="Resource potential"
-          value={numOrEmpty(draft.resourcePotential)}
-          onChange={(e) => set('resourcePotential', e.target.value)}
-          inputProps={{ min: 0 }}
-        />
-        <Typography variant="overline">Weapons</Typography>
-        {!landWeapons.length ? (
-          <Alert severity="info">No LAND weapons in the arsenal yet. Add them under Standard Data → Weapons (Land).</Alert>
-        ) : null}
-        {(draft.weapons || []).map((row, index) => (
-          <Stack key={`${row.weaponId || 'empty'}-${index}`} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="center">
-            <Box sx={{ flex: 1, width: '100%' }}>
-              <SearchSelect
-                size="small"
-                label="Weapon"
-                options={optionsForRow(row.weaponId)}
-                value={row.weaponId || ''}
-                onChange={(wid) => setWeaponRow(index, { weaponId: wid })}
-                getOptionLabel={(w) => w.name}
-                getOptionValue={(w) => w.id}
-              />
-            </Box>
-            <TextField
-              size="small"
-              type="number"
-              label="Qty"
-              value={numOrEmpty(row.quantity)}
-              inputProps={{ min: 1, step: 1 }}
-              onChange={(e) => setWeaponRow(index, { quantity: e.target.value })}
-            />
-            <IconButton
-              aria-label="Remove weapon"
-              onClick={() => set('weapons', draft.weapons.filter((_, i) => i !== index))}
-            >
-              <DeleteOutlinedIcon fontSize="small" />
-            </IconButton>
-          </Stack>
-        ))}
-        <IconAction
-          label="Add weapon"
-          icon={<AddIcon fontSize="small" />}
-          disabled={!unusedWeapons.length}
-          onClick={addWeaponRow}
-        />
-        <TextField
-          size="small"
-          type="number"
-          label="Potential"
-          value={String(livePotential)}
-          InputProps={{ readOnly: true }}
+        <FormGrid>
+          <TextField size="small" type="number" label="Detection range" value={numOrEmpty(draft.detectionRange)} onChange={(e) => set('detectionRange', e.target.value)} />
+          <TextField size="small" type="number" label="Engagement range" value={numOrEmpty(draft.engagementRange)} onChange={(e) => set('engagementRange', e.target.value)} />
+          <TextField size="small" type="number" label="Speed day" value={numOrEmpty(draft.speedDay)} onChange={(e) => set('speedDay', e.target.value)} />
+          <TextField size="small" type="number" label="Speed night" value={numOrEmpty(draft.speedNight)} onChange={(e) => set('speedNight', e.target.value)} />
+          <TextField size="small" type="number" label="Frontage" value={numOrEmpty(draft.frontage)} onChange={(e) => set('frontage', e.target.value)} />
+          <TextField size="small" type="number" label="Depth" value={numOrEmpty(draft.depth)} onChange={(e) => set('depth', e.target.value)} />
+          <TextField size="small" type="number" label="A vehicles" value={numOrEmpty(draft.aVehicles)} onChange={(e) => set('aVehicles', e.target.value)} />
+          <TextField size="small" type="number" label="B vehicles" value={numOrEmpty(draft.bVehicles)} onChange={(e) => set('bVehicles', e.target.value)} />
+          <TextField
+            size="small"
+            type="number"
+            label="Resource potential"
+            value={numOrEmpty(draft.resourcePotential)}
+            onChange={(e) => set('resourcePotential', e.target.value)}
+            inputProps={{ min: 0 }}
+          />
+        </FormGrid>
+        <WeaponPackageEditor
+          weapons={draft.weapons || []}
+          arsenalWeapons={landWeapons}
+          arsenal={arsenal}
+          basePotential={parseNum(draft.resourcePotential) ?? 0}
+          emptyHint="No LAND weapons in the arsenal yet. Add them under the Weapons tab."
+          onChange={(next) => set('weapons', next)}
+          onWarn={(message) => push(message, 'warning')}
         />
         <Stack direction="row" spacing={1}>
           <IconAction label={busy ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy} onClick={save} />
           {!creating ? <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} disabled={busy} onClick={remove} /> : null}
         </Stack>
-      </Stack>
+      </EditorColumn>
     </ExerciseLayout>
   )
 }
@@ -659,12 +547,14 @@ function OperationEditor() {
     }
   }
 
+  const OpTypeControl = isShortEnum(opTypes) ? EnumSelect : SearchSelect
+
   return (
     <ExerciseLayout>
-      <Stack spacing={1.25}>
-        {stickyBack(() => navigate(`/standard/land?tab=operations&sideId=${sideId}`), busy)}
+      <EditorColumn>
+        <StickyBack onClick={() => navigate(`/standard/land?tab=operations&sideId=${sideId}`)} disabled={busy} />
         <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
-        <SearchSelect
+        <OpTypeControl
           required
           size="small"
           label="Operation type"
@@ -688,7 +578,7 @@ function OperationEditor() {
           <IconAction label={busy ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy} onClick={save} />
           {!creating ? <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} disabled={busy} onClick={remove} /> : null}
         </Stack>
-      </Stack>
+      </EditorColumn>
     </ExerciseLayout>
   )
 }

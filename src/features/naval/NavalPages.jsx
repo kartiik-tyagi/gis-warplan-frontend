@@ -2,22 +2,23 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
-  Box,
-  IconButton,
   Stack,
-  Tab,
-  Tabs,
   TextField,
   Typography,
 } from '@mui/material'
-import AddIcon from '@mui/icons-material/Add'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
+import { EnumSelect } from '../../shared/ui/EnumSelect'
+import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
+import { QtyMatrix } from '../../shared/ui/QtyMatrix'
+import { StandardDataHub } from '../../shared/ui/StandardDataHub'
+import { StickyBack } from '../../shared/ui/StickyBack'
+import { WeaponPackageEditor } from '../../shared/ui/WeaponPackageEditor'
+import { isShortEnum, numOrEmpty, parseNum } from '../../shared/ui/stdForm'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { get } from '../../shared/api/http'
 import { EMPTY_LIST } from '../../shared/lib/empty'
@@ -35,7 +36,6 @@ import {
   emptyNavalBook,
   holdingQty,
   NAVAL_ARMED_KEYS,
-  navalWeaponsPotential,
   removeById,
   setHolding,
   uid,
@@ -135,23 +135,12 @@ const CATALOGUE = {
   },
 }
 
-function stickyBack(onClick, disabled) {
-  return (
-    <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-      <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={onClick} disabled={disabled} />
-    </Box>
-  )
-}
-
-function numOrEmpty(value) {
-  if (value === '' || value == null) return ''
-  return String(value)
-}
-
-function parseNum(value) {
-  if (value === '' || value == null) return null
-  const number = Number(value)
-  return Number.isFinite(number) ? number : null
+function cardMeta(row, def) {
+  const bits = []
+  if (row.short_name) bits.push(row.short_name)
+  if (row[def.enumField]) bits.push(String(row[def.enumField]).replaceAll('_', ' '))
+  if (row.potential != null && row.potential !== '') bits.push(`P ${row.potential}`)
+  return bits.join(' · ') || undefined
 }
 
 function NavalHub() {
@@ -186,54 +175,39 @@ function NavalHub() {
   if (!sides) return <LoadingState label="Loading sides" />
 
   const catalogue = CATALOGUE[tab]
+  let createAction = null
+  if (catalogue) {
+    createAction = (
+      <CreateAction
+        label={TABS.find((item) => item.id === tab)?.label || 'Add'}
+        onClick={() => navigate(`/standard/naval/${catalogue.route}/new?sideId=${sideId}`)}
+      />
+    )
+  } else if (tab === 'categories') {
+    createAction = <CreateAction label="Category" onClick={() => navigate(`/standard/naval/categories/new?sideId=${sideId}`)} />
+  } else if (tab === 'weapons') {
+    createAction = <CreateAction label="Weapon" onClick={() => navigate(`/standard/naval/weapons/new?sideId=${sideId}`)} />
+  }
 
   return (
-    <ExerciseLayout>
-      <Stack spacing={1.25}>
-        <SearchSelect
-          size="small"
-          label="Side"
-          options={sides}
-          value={sideId}
-          onChange={(id) => setSearchParams({ tab, sideId: id })}
-          getOptionLabel={(side) => side.name}
-          getOptionValue={(side) => String(side.id)}
-        />
-        {!canEdit ? <Alert severity="info">You can view Naval Standard Data. Saving needs Manage Standard ORBAT.</Alert> : null}
-        {!sideId ? (
-          <Typography variant="body2" color="text.secondary">Choose a side.</Typography>
-        ) : (
-          <>
-            <Tabs
-              value={TABS.some((item) => item.id === tab) ? tab : 'aircraft'}
-              onChange={(_, next) => setSearchParams({ tab: next, sideId })}
-              variant="scrollable"
-              allowScrollButtonsMobile
-            >
-              {TABS.map((item) => <Tab key={item.id} value={item.id} label={item.label} />)}
-            </Tabs>
-            <NavalSideBook
-              sideId={sideId}
-              tab={tab}
-              canEdit={canEdit}
-              onOpen={(kind, id) => navigate(`/standard/naval/${kind}/${id}?sideId=${sideId}`)}
-            />
-          </>
-        )}
-        {canEdit && sideId && catalogue ? (
-          <CreateAction
-            label="Add"
-            onClick={() => navigate(`/standard/naval/${catalogue.route}/new?sideId=${sideId}`)}
-          />
-        ) : null}
-        {canEdit && sideId && tab === 'categories' ? (
-          <CreateAction label="Category" onClick={() => navigate(`/standard/naval/categories/new?sideId=${sideId}`)} />
-        ) : null}
-        {canEdit && sideId && tab === 'weapons' ? (
-          <CreateAction label="Weapon" onClick={() => navigate(`/standard/naval/weapons/new?sideId=${sideId}`)} />
-        ) : null}
-      </Stack>
-    </ExerciseLayout>
+    <StandardDataHub
+      sides={sides}
+      sideId={sideId}
+      onSideChange={(id) => setSearchParams({ tab, sideId: id })}
+      tabs={TABS}
+      tab={tab}
+      onTabChange={(next) => setSearchParams({ tab: next, sideId })}
+      canEdit={canEdit}
+      viewOnlyMessage="You can view Naval Standard Data. Saving needs Manage Standard ORBAT."
+      createAction={createAction}
+    >
+      <NavalSideBook
+        sideId={sideId}
+        tab={tab}
+        canEdit={canEdit}
+        onOpen={(kind, id) => navigate(`/standard/naval/${kind}/${id}?sideId=${sideId}`)}
+      />
+    </StandardDataHub>
   )
 }
 
@@ -311,12 +285,14 @@ function NavalSideBook({ sideId, tab, canEdit, onOpen }) {
   const rows = naval[def.key] || []
 
   return (
-    <Stack spacing={1}>
+    <Stack spacing={0.75}>
       {!rows.length ? <Typography variant="body2" color="text.secondary">No entries yet.</Typography> : null}
       {rows.map((row) => (
         <EntityCard
           key={row.id}
           title={row.name}
+          meta={cardMeta(row, def)}
+          onClick={() => onOpen(def.route, row.id)}
           actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpen(def.route, row.id)} /> : null}
         />
       ))}
@@ -336,38 +312,28 @@ function HoldingsTab({ naval, disabled, onSave }) {
   ]
 
   return (
-    <Stack spacing={1.5}>
+    <Stack spacing={1.5} sx={{ maxWidth: 560 }}>
       {sections.map((section) => (
-        <Stack key={section.key} spacing={1}>
-          <Typography variant="overline">{section.label}</Typography>
-          {!section.catalogue.length ? (
-            <Typography variant="body2" color="text.secondary">No types yet.</Typography>
-          ) : null}
-          {section.catalogue.map((row) => {
-            const qty = holdingQty(draft.holdings[section.key], row.id)
-            return (
-              <TextField
-                key={row.id}
-                size="small"
-                type="number"
-                label={row.name}
-                value={qty}
-                disabled={disabled}
-                inputProps={{ min: 0, step: 1 }}
-                onChange={(event) => {
-                  const nextQty = Math.max(0, Number(event.target.value) || 0)
-                  setDraft({
-                    ...draft,
-                    holdings: {
-                      ...draft.holdings,
-                      [section.key]: setHolding(draft.holdings[section.key], row.id, nextQty),
-                    },
-                  })
-                }}
-              />
-            )
-          })}
-        </Stack>
+        <QtyMatrix
+          key={section.key}
+          title={section.label}
+          rows={section.catalogue.map((row) => ({
+            id: row.id,
+            label: row.name,
+            value: holdingQty(draft.holdings[section.key], row.id),
+          }))}
+          disabled={disabled}
+          onChange={(id, value) => {
+            const nextQty = Math.max(0, Number(value) || 0)
+            setDraft({
+              ...draft,
+              holdings: {
+                ...draft.holdings,
+                [section.key]: setHolding(draft.holdings[section.key], id, nextQty),
+              },
+            })
+          }}
+        />
       ))}
       <IconAction
         label="Save holdings"
@@ -430,34 +396,7 @@ function CatalogueEditor({ kind }) {
   if (!draft) return <LoadingState label="Loading" />
 
   const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
-  const selectedWeaponIds = new Set((draft.weapons || []).map((row) => String(row.weaponId)).filter(Boolean))
-  const unusedWeapons = navalWeapons.filter((w) => !selectedWeaponIds.has(String(w.id)))
-  const livePotential = Math.max(0, parseNum(draft.potential) ?? 0)
-    + (armed ? navalWeaponsPotential(draft.weapons, arsenal) : 0)
-
-  const optionsForRow = (weaponId) => navalWeapons.filter(
-    (w) => String(w.id) === String(weaponId) || !selectedWeaponIds.has(String(w.id)),
-  )
-
-  const setWeaponRow = (index, patch) => {
-    const next = (draft.weapons || []).map((row, i) => (i === index ? { ...row, ...patch } : row))
-    if (patch.weaponId) {
-      const ids = next.map((row) => String(row.weaponId)).filter(Boolean)
-      if (new Set(ids).size !== ids.length) {
-        push('That weapon is already on this type. Raise Qty on the existing row.', 'warning')
-        return
-      }
-    }
-    set('weapons', next)
-  }
-
-  const addWeaponRow = () => {
-    if (!unusedWeapons.length) {
-      push('All NAVAL weapons are already on this type. Change Qty on an existing row.', 'warning')
-      return
-    }
-    set('weapons', [...(draft.weapons || []), { weaponId: unusedWeapons[0].id, quantity: 1 }])
-  }
+  const EnumControl = isShortEnum(choices) ? EnumSelect : SearchSelect
 
   const save = async () => {
     if (!draft.name.trim()) {
@@ -538,11 +477,13 @@ function CatalogueEditor({ kind }) {
 
   return (
     <ExerciseLayout>
-      <Stack spacing={1.25}>
-        {stickyBack(() => navigate(`/standard/naval?tab=${def.route}&sideId=${sideId}`), busy)}
-        <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
-        <TextField size="small" label="Short name" value={draft.short_name || ''} onChange={(e) => set('short_name', e.target.value)} />
-        <SearchSelect
+      <EditorColumn>
+        <StickyBack onClick={() => navigate(`/standard/naval?tab=${def.route}&sideId=${sideId}`)} disabled={busy} />
+        <FormGrid>
+          <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
+          <TextField size="small" label="Short name" value={draft.short_name || ''} onChange={(e) => set('short_name', e.target.value)} />
+        </FormGrid>
+        <EnumControl
           required
           size="small"
           label={def.enumLabel}
@@ -552,73 +493,36 @@ function CatalogueEditor({ kind }) {
           getOptionLabel={(row) => row.label}
           getOptionValue={(row) => row.code}
         />
-        {def.fields.map((field) => (
-          <TextField
-            key={field.key}
-            size="small"
-            type="number"
-            required={field.key === 'potential'}
-            label={field.label}
-            value={numOrEmpty(draft[field.key])}
-            onChange={(e) => set(field.key, e.target.value)}
-            inputProps={field.key === 'potential' ? { min: 0 } : undefined}
-          />
-        ))}
-        {armed ? (
-          <>
+        <FormGrid>
+          {def.fields.map((field) => (
             <TextField
+              key={field.key}
               size="small"
               type="number"
-              label="Potential"
-              value={livePotential}
-              InputProps={{ readOnly: true }}
+              required={field.key === 'potential'}
+              label={field.label}
+              value={numOrEmpty(draft[field.key])}
+              onChange={(e) => set(field.key, e.target.value)}
+              inputProps={field.key === 'potential' ? { min: 0 } : undefined}
             />
-            <Typography variant="overline">Weapons</Typography>
-            {!navalWeapons.length ? (
-              <Alert severity="info">No NAVAL weapons yet. Add them under the Weapons tab.</Alert>
-            ) : null}
-            {(draft.weapons || []).map((row, index) => (
-              <Stack key={`${row.weaponId || 'empty'}-${index}`} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="center">
-                <Box sx={{ flex: 1, width: '100%' }}>
-                  <SearchSelect
-                    size="small"
-                    label="Weapon"
-                    options={optionsForRow(row.weaponId)}
-                    value={row.weaponId || ''}
-                    onChange={(wid) => setWeaponRow(index, { weaponId: wid })}
-                    getOptionLabel={(w) => w.name}
-                    getOptionValue={(w) => w.id}
-                  />
-                </Box>
-                <TextField
-                  size="small"
-                  type="number"
-                  label="Qty"
-                  value={numOrEmpty(row.quantity)}
-                  inputProps={{ min: 1, step: 1 }}
-                  onChange={(e) => setWeaponRow(index, { quantity: e.target.value })}
-                />
-                <IconButton
-                  aria-label="Remove weapon"
-                  onClick={() => set('weapons', draft.weapons.filter((_, i) => i !== index))}
-                >
-                  <DeleteOutlinedIcon fontSize="small" />
-                </IconButton>
-              </Stack>
-            ))}
-            <IconAction
-              label="Add weapon"
-              icon={<AddIcon fontSize="small" />}
-              disabled={!unusedWeapons.length}
-              onClick={addWeaponRow}
-            />
-          </>
+          ))}
+        </FormGrid>
+        {armed ? (
+          <WeaponPackageEditor
+            weapons={draft.weapons || []}
+            arsenalWeapons={navalWeapons}
+            arsenal={arsenal}
+            basePotential={parseNum(draft.potential) ?? 0}
+            emptyHint="No NAVAL weapons yet. Add them under the Weapons tab."
+            onChange={(next) => set('weapons', next)}
+            onWarn={(message) => push(message, 'warning')}
+          />
         ) : null}
         <Stack direction="row" spacing={1}>
           <IconAction label={busy ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy} onClick={save} />
           {!creating ? <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} disabled={busy} onClick={remove} /> : null}
         </Stack>
-      </Stack>
+      </EditorColumn>
     </ExerciseLayout>
   )
 }
