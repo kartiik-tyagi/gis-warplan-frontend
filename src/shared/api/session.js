@@ -1,7 +1,7 @@
 import { FunctionalityCodes, hasFunctionality } from '../auth/functionalityCodes'
 import { navigationForFunctionalities, sectionsForFunctionalities } from '../auth/access'
 import { logger } from '../lib/logger'
-import { clockStart, plannedCenters } from './fixtures'
+import { clockStart, plannedCenters, mapView as fallbackMapView } from './fixtures'
 import { ApiError } from './errors'
 import { get } from './http'
 import { paletteFallback, roleLabel, themeFromEntity } from './mappers'
@@ -11,7 +11,7 @@ function memberFromConfig(member, groupVisible) {
   return {
     id: member.code,
     label: member.label,
-    layers: member.wmsLayers,
+    layers: member.wmsLayers || '',
     base: Boolean(member.baseLayer),
     transparent: member.transparent !== false,
     visible: Boolean(groupVisible),
@@ -21,88 +21,68 @@ function memberFromConfig(member, groupVisible) {
   }
 }
 
-function layerMatchesGroup(layer, group) {
-  const name = String(layer?.groupName || '').trim().toLowerCase()
-  if (!name) return false
-  const code = String(group?.code || '').trim().toLowerCase()
-  const label = String(group?.label || '').trim().toLowerCase()
-  return Boolean((code && name === code) || (label && name === label))
-}
-
+/**
+ * Map Filters = catalog groups (with members) plus any active layers not in a group.
+ * Free-text layer.groupName is ignored for grouping.
+ */
 function filtersFromMapConfig(mapConfig) {
-  const layers = Array.isArray(mapConfig?.layers) ? mapConfig.layers : []
   const groups = Array.isArray(mapConfig?.groups) ? mapConfig.groups : []
-  if (!layers.length && !groups.length) {
-    throw new ApiError('The map catalog has no layers. Ask an administrator to configure map layers.', 'UNAVAILABLE')
-  }
+  const layers = Array.isArray(mapConfig?.layers) ? mapConfig.layers : []
+  const groupedCodes = new Set()
 
-  const memberCodes = new Set()
-  const filters = []
-
-  for (const group of groups) {
+  const groupFilters = groups.map((group) => {
     const groupVisible = Boolean(group.defaultVisible)
-    let members = (group.members || []).map((member) => {
-      memberCodes.add(member.code)
+    const members = (group.members || []).map((member) => {
+      if (member?.code) groupedCodes.add(member.code)
       return memberFromConfig(member, groupVisible)
     })
-    // If group membership rows are missing but catalog layers share this group name,
-    // still expose those layers under the filter group (matches Map Layers grouping).
-    if (!members.length) {
-      members = layers.filter((layer) => layerMatchesGroup(layer, group)).map((layer) => {
-        memberCodes.add(layer.code)
-        return memberFromConfig(layer, groupVisible)
-      })
-    }
-    filters.push({
+    // Prefer GeoServer group name; otherwise comma-join member WMS names so the map can paint.
+    const layersName = String(group.wmsLayers || '').trim()
+      || members.map((member) => member.layers).filter(Boolean).join(',')
+    return {
       id: `group:${group.code}`,
       kind: 'group',
       groupCode: group.code,
       label: group.label || group.code,
       group: group.label || group.code,
-      layers: group.wmsLayers,
+      layers: layersName,
       base: Boolean(group.baseLayer),
       transparent: group.transparent !== false,
       visible: groupVisible,
       opacity: 1,
       renderMode: 'group',
       members,
-    })
-  }
+    }
+  })
 
-  for (const layer of layers) {
-    if (memberCodes.has(layer.code)) continue
-    filters.push({
+  const soloFilters = layers
+    .filter((layer) => layer && layer.code && !groupedCodes.has(layer.code))
+    .map((layer) => ({
       id: layer.code,
       kind: 'layer',
-      label: layer.label,
-      group: layer.groupName || 'Ungrouped',
-      layers: layer.wmsLayers,
+      label: layer.label || layer.code,
+      group: layer.label || layer.code,
+      layers: layer.wmsLayers || '',
       base: Boolean(layer.baseLayer),
-      transparent: Boolean(layer.transparent),
-      visible: layer.defaultVisible !== false,
+      transparent: layer.transparent !== false,
+      visible: Boolean(layer.defaultVisible),
       opacity: Number(layer.defaultOpacity ?? 1),
       minZoom: layer.minZoom ?? null,
       maxZoom: layer.maxZoom ?? null,
-    })
-  }
+    }))
 
-  if (!filters.length) {
-    throw new ApiError('The map catalog has no layers. Ask an administrator to configure map layers.', 'UNAVAILABLE')
-  }
-  return filters
+  return [...groupFilters, ...soloFilters]
 }
 
 function mapViewFromConfig(mapConfig) {
   const view = mapConfig?.view
-  if (!view) {
-    throw new ApiError('The map catalog has no view defaults.', 'UNAVAILABLE')
-  }
+  if (!view) return { ...fallbackMapView }
   return {
-    latitude: view.centerLat,
-    longitude: view.centerLon,
-    zoom: view.zoom,
-    minZoom: view.minZoom,
-    maxZoom: view.maxZoom,
+    latitude: Number.isFinite(view.centerLat) ? view.centerLat : fallbackMapView.latitude,
+    longitude: Number.isFinite(view.centerLon) ? view.centerLon : fallbackMapView.longitude,
+    zoom: Number.isFinite(view.zoom) ? view.zoom : fallbackMapView.zoom,
+    minZoom: Number.isFinite(view.minZoom) ? view.minZoom : fallbackMapView.minZoom,
+    maxZoom: Number.isFinite(view.maxZoom) ? view.maxZoom : fallbackMapView.maxZoom,
     dataCrs: view.dataCrs || 'EPSG:4326',
     viewCrs: view.viewCrs || 'EPSG:3857',
   }
@@ -143,31 +123,19 @@ export async function buildSession(me) {
   const canScenario = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_SCENARIO)
   const canGame = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_GAME)
 
-  let themeRows
-  let sides
-  let scenarioRows
-  let mapConfig
-  try {
-    ;[themeRows, sides, scenarioRows, mapConfig] = await Promise.all([
-      soft(get('/themes'), []),
-      soft(get('/sides'), []),
-      canScenario || canGame ? soft(get('/scenarios'), []) : Promise.resolve([]),
-      get('/map/config'),
-    ])
-  } catch (error) {
-    if (error instanceof ApiError) {
-      if (error.code === 'SCHEMA' || error.code === 'UNAVAILABLE') throw error
-      throw new ApiError(
-        error.message || 'The map catalog could not be loaded. Sign-in cannot continue.',
-        error.code || 'UNAVAILABLE',
-      )
-    }
-    throw error
-  }
+  const [themeRows, sides, scenarioRows, mapConfig] = await Promise.all([
+    soft(get('/themes'), []),
+    soft(get('/sides'), []),
+    canScenario || canGame ? soft(get('/scenarios'), []) : Promise.resolve([]),
+    soft(get('/map/config'), null),
+  ])
 
-  if ((!mapConfig?.layers?.length && !mapConfig?.groups?.length) || !mapConfig?.view) {
-    logger.error('session.map_config_missing', { hasConfig: Boolean(mapConfig), layers: mapConfig?.layers?.length || 0 })
-    throw new ApiError('The map catalog is not available. Sign-in cannot continue until it is configured.', 'UNAVAILABLE')
+  if (!mapConfig || (!mapConfig.layers?.length && !mapConfig.groups?.length)) {
+    logger.info('session.map_catalog_empty', {
+      hasConfig: Boolean(mapConfig),
+      layers: mapConfig?.layers?.length || 0,
+      groups: mapConfig?.groups?.length || 0,
+    })
   }
 
   const gameLists = canGame
@@ -226,8 +194,8 @@ export async function buildSession(me) {
     canControlGame: canGame,
     mapView: mapViewFromConfig(mapConfig),
     plannedCenters,
-    mapService: mapConfig.server?.wmsUrl || '',
-    mapConfig,
+    mapService: mapConfig?.server?.wmsUrl || '',
+    mapConfig: mapConfig || null,
     clockStart,
     applicationName,
     logoUrl: me.logoUrl || '',

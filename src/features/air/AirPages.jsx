@@ -27,7 +27,10 @@ import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { useToastStore } from '../feedback/useToastStore'
 import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
 import { useSessionStore } from '../session/useSessionStore'
-import { listAirWeaponTypes, listEnumChoices, loadAirBook, saveAirBook } from './airApi'
+import { listEnumChoices, loadAirBook, saveAirBook } from './airApi'
+import { loadArsenalBook } from '../arsenal/arsenalApi'
+import { ServiceArsenalList } from '../arsenal/ArsenalPages'
+import { airWeaponsFromBooks } from '../arsenal/arsenalModel'
 import {
   AIRCRAFT_CATEGORIES,
   AIRCRAFT_ROLES,
@@ -43,6 +46,7 @@ import {
 
 const TABS = [
   { id: 'aircraft', label: 'Aircraft' },
+  { id: 'categories', label: 'Weapon categories' },
   { id: 'weapons', label: 'Weapons' },
   { id: 'holdings', label: 'Holdings' },
   { id: 'configs', label: 'Weapon config' },
@@ -130,11 +134,19 @@ function AirHub() {
             >
               {TABS.map((item) => <Tab key={item.id} value={item.id} label={item.label} />)}
             </Tabs>
-            <AirSideBook sideId={sideId} tab={tab} canEdit={canEdit} onOpen={(kind, id) => navigate(`/standard/air/${kind}/${id}?sideId=${sideId}`)} />
+            <AirSideBook
+              sideId={sideId}
+              tab={tab}
+              canEdit={canEdit}
+              onOpen={(kind, id) => navigate(`/standard/air/${kind}/${id}?sideId=${sideId}`)}
+            />
           </>
         )}
-        {canEdit && sideId && (tab === 'aircraft' || tab === 'weapons') ? (
-          <CreateAction label={tab === 'aircraft' ? 'Aircraft' : 'Weapon'} onClick={() => navigate(`/standard/air/${tab === 'aircraft' ? 'aircraft' : 'weapons'}/new?sideId=${sideId}`)} />
+        {canEdit && sideId && (tab === 'aircraft' || tab === 'weapons' || tab === 'categories') ? (
+          <CreateAction
+            label={tab === 'aircraft' ? 'Aircraft' : tab === 'categories' ? 'Category' : 'Weapon'}
+            onClick={() => navigate(`/standard/air/${tab === 'aircraft' ? 'aircraft' : tab}/new?sideId=${sideId}`)}
+          />
         ) : null}
       </Stack>
     </ExerciseLayout>
@@ -149,9 +161,12 @@ function AirSideBook({ sideId, tab, canEdit, onOpen }) {
 
   const reload = useCallback(async () => {
     try {
-      const loaded = await loadAirBook(sideId)
+      const [loaded, arsenalLoaded] = await Promise.all([loadAirBook(sideId), loadArsenalBook(sideId)])
       setOrbat(loaded.orbat)
-      setAir(loaded.air)
+      setAir({
+        ...loaded.air,
+        weapons: airWeaponsFromBooks(loaded.air, arsenalLoaded.arsenal),
+      })
     } catch (error) {
       setOrbat(null)
       setAir(emptyAirBook())
@@ -190,7 +205,6 @@ function AirSideBook({ sideId, tab, canEdit, onOpen }) {
           <EntityCard
             key={row.id}
             title={row.name}
-            subtitle={[row.short_name, row.category].filter(Boolean).join(' · ')}
             actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpen('aircraft', row.id)} /> : null}
           />
         ))}
@@ -198,19 +212,27 @@ function AirSideBook({ sideId, tab, canEdit, onOpen }) {
     )
   }
 
+  if (tab === 'categories') {
+    return (
+      <ServiceArsenalList
+        sideId={sideId}
+        service="AIR"
+        kind="categories"
+        canEdit={canEdit}
+        onOpen={(id) => onOpen('categories', id)}
+      />
+    )
+  }
+
   if (tab === 'weapons') {
     return (
-      <Stack spacing={1}>
-        {!air.weapons.length ? <Typography variant="body2" color="text.secondary">No weapons yet.</Typography> : null}
-        {air.weapons.map((row) => (
-          <EntityCard
-            key={row.id}
-            title={row.name}
-            subtitle={row.type || ''}
-            actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpen('weapons', row.id)} /> : null}
-          />
-        ))}
-      </Stack>
+      <ServiceArsenalList
+        sideId={sideId}
+        service="AIR"
+        kind="weapons"
+        canEdit={canEdit}
+        onOpen={(id) => onOpen('weapons', id)}
+      />
     )
   }
 
@@ -691,143 +713,10 @@ function AircraftEditor() {
   )
 }
 
-function WeaponEditor() {
-  const { id } = useParams()
-  const [searchParams] = useSearchParams()
-  const sideId = searchParams.get('sideId') || ''
-  const navigate = useNavigate()
-  const push = useToastStore((state) => state.push)
-  const creating = id === 'new'
-  const [orbat, setOrbat] = useState(null)
-  const [air, setAir] = useState(emptyAirBook())
-  const [types, setTypes] = useState(EMPTY_LIST)
-  const [draft, setDraft] = useState(null)
-  const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    let live = true
-    ;(async () => {
-      try {
-        const [loaded, weaponTypes] = await Promise.all([loadAirBook(sideId), listAirWeaponTypes()])
-        if (!live) return
-        setOrbat(loaded.orbat)
-        setAir(loaded.air)
-        const choices = weaponTypes.map((row) => ({ code: row.code, label: row.label || row.code }))
-        setTypes(choices)
-        const existing = loaded.air.weapons.find((row) => String(row.id) === String(id))
-        setDraft(existing || {
-          id: uid('wpn'),
-          name: '',
-          type: choices[0]?.code || '',
-          weight: null,
-          sskp: null,
-          cep: null,
-          rep: null,
-          dep: null,
-        })
-      } catch (error) {
-        push(error?.message || 'Weapon could not be loaded.', 'error')
-        navigate('/standard/air')
-      }
-    })()
-    return () => { live = false }
-  }, [id, navigate, push, sideId])
-
-  if (!draft) return <LoadingState label="Loading weapon" />
-
-  const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
-
-  const save = async () => {
-    if (!draft.name.trim() || !draft.type) {
-      push('Name and type are required.', 'warning')
-      return
-    }
-    setBusy(true)
-    try {
-      const next = {
-        ...air,
-        weapons: upsertById(air.weapons, {
-          ...draft,
-          name: draft.name.trim(),
-          weight: parseNum(draft.weight),
-          sskp: parseNum(draft.sskp),
-          cep: parseNum(draft.cep),
-          rep: parseNum(draft.rep),
-          dep: parseNum(draft.dep),
-        }),
-      }
-      await saveAirBook(sideId, next, orbat)
-      push(creating ? 'Weapon created.' : 'Weapon saved.', 'success')
-      navigate(`/standard/air?tab=weapons&sideId=${sideId}`)
-    } catch (error) {
-      push(error?.message || 'Weapon could not be saved.', 'error')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const remove = async () => {
-    setBusy(true)
-    try {
-      const next = {
-        ...air,
-        weapons: removeById(air.weapons, draft.id),
-        holdings: { ...air.holdings, weapons: (air.holdings.weapons || []).filter((row) => String(row.typeId) !== String(draft.id)) },
-        weaponAllotments: (air.weaponAllotments || []).filter((row) => String(row.typeId) !== String(draft.id)),
-        compat: (air.compat || []).filter((row) => String(row.weaponId) !== String(draft.id)),
-        configs: (air.configs || []).filter((row) => String(row.weaponId) !== String(draft.id)),
-      }
-      await saveAirBook(sideId, next, orbat)
-      push('Weapon removed.', 'success')
-      navigate(`/standard/air?tab=weapons&sideId=${sideId}`)
-    } catch (error) {
-      push(error?.message || 'Weapon could not be removed.', 'error')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <ExerciseLayout>
-      <Stack spacing={1.25}>
-        {stickyBack(() => navigate(`/standard/air?tab=weapons&sideId=${sideId}`), busy)}
-        <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
-        <SearchSelect
-          required
-          size="small"
-          label="Type"
-          options={types}
-          value={draft.type || ''}
-          onChange={(code) => set('type', code)}
-          getOptionLabel={(row) => row.label}
-          getOptionValue={(row) => row.code}
-        />
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-          <TextField size="small" type="number" label="Weight" value={numOrEmpty(draft.weight)} onChange={(e) => set('weight', e.target.value)} fullWidth />
-          <TextField size="small" type="number" label="SSKP" value={numOrEmpty(draft.sskp)} onChange={(e) => set('sskp', e.target.value)} fullWidth />
-        </Stack>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-          <TextField size="small" type="number" label="CEP" value={numOrEmpty(draft.cep)} onChange={(e) => set('cep', e.target.value)} fullWidth />
-          <TextField size="small" type="number" label="REP" value={numOrEmpty(draft.rep)} onChange={(e) => set('rep', e.target.value)} fullWidth />
-          <TextField size="small" type="number" label="DEP" value={numOrEmpty(draft.dep)} onChange={(e) => set('dep', e.target.value)} fullWidth />
-        </Stack>
-        <Stack direction="row" spacing={1}>
-          <IconAction label={busy ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy} onClick={save} />
-          {!creating ? <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} disabled={busy} onClick={remove} /> : null}
-        </Stack>
-      </Stack>
-    </ExerciseLayout>
-  )
-}
-
 export function AirHubPage() {
   return <AirHub />
 }
 
 export function AirAircraftEditorPage() {
   return <AircraftEditor />
-}
-
-export function AirWeaponEditorPage() {
-  return <WeaponEditor />
 }

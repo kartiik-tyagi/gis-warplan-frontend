@@ -61,9 +61,7 @@ export function sectionsForFunctionalities(functionalities) {
     sections.push({ id: 'map-layers', kicker: 'Map', label: 'Map Layers', icon: 'layers' })
     sections.push({ id: 'map-publish', kicker: 'Map', label: 'Publish Layers', icon: 'layers' })
     sections.push({ id: 'map-import', kicker: 'Map', label: 'Import GeoServer', icon: 'layers' })
-    sections.push({ id: 'map-layer-groups', kicker: 'Map', label: 'Layer Groups', icon: 'layers' })
     sections.push({ id: 'map-styles', kicker: 'Map', label: 'Styles', icon: 'themes' })
-    sections.push({ id: 'map-settings', kicker: 'Map', label: 'Map Settings', icon: 'extent' })
   }
   if (canOpenOrbat(functionalities)) sections.push({ id: 'orbat', kicker: 'ORBAT', label: 'ORBAT', icon: 'orbat' })
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_SIDES)) {
@@ -77,6 +75,8 @@ export function sectionsForFunctionalities(functionalities) {
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_STANDARD_ORBAT)) {
     sections.push({ id: 'air', kicker: 'Standard Data', label: 'Air', icon: 'orbat' })
+    sections.push({ id: 'land', kicker: 'Standard Data', label: 'Land', icon: 'orbat' })
+    sections.push({ id: 'naval', kicker: 'Standard Data', label: 'Naval', icon: 'orbat' })
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_THEMES)) {
     sections.push({ id: 'themes', kicker: 'Standard Data', label: 'Themes', icon: 'themes' })
@@ -104,15 +104,17 @@ export const SECTION_ROUTE = Object.freeze({
   'map-layers': '/map/layers',
   'map-publish': '/map/publish',
   'map-import': '/map/import',
-  'map-layer-groups': '/map/layer-groups',
+  'map-layer-groups': '/map/layers',
   'map-styles': '/map/styles',
-  'map-settings': '/map/settings',
+  'map-settings': '/map/servers',
   'map-publish-jobs': '/map/publish/jobs',
   teams: '/standard/teams',
   themes: '/standard/themes',
   'node-types': '/standard/node-types',
   enums: '/standard/enums',
   air: '/standard/air',
+  land: '/standard/land',
+  naval: '/standard/naval',
   audit: '/records/audit',
   users: '/access/users',
   roles: '/access/roles',
@@ -129,13 +131,15 @@ const SECTION_TITLE = Object.freeze({
   'map-import': 'Import GeoServer',
   'map-layer-groups': 'Layer Groups',
   'map-styles': 'Styles',
-  'map-settings': 'Map Settings',
+  'map-settings': 'Map Servers',
   'map-publish-jobs': 'Publish Jobs',
   teams: 'Sides',
   themes: 'Themes',
   'node-types': 'Node Types',
   enums: 'Enum Management',
   air: 'Air Standard Data',
+  land: 'Land Standard Data',
+  naval: 'Naval Standard Data',
   audit: 'Audit',
   users: 'Users',
   roles: 'Roles',
@@ -145,6 +149,10 @@ const SECTION_TITLE = Object.freeze({
 
 /** The work-window section for a path, or null when the map is showing on its own. */
 export function sectionFromPath(pathname) {
+  // Groups are edited under Map Layers (no separate tab); keep the work window open.
+  if (pathname === '/map/layer-groups' || pathname.startsWith('/map/layer-groups/')) {
+    return { id: 'map-layers', title: SECTION_TITLE['map-layers'] }
+  }
   const match = Object.entries(SECTION_ROUTE).find(
     ([, route]) => pathname === route || pathname.startsWith(`${route}/`),
   )

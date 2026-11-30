@@ -8,6 +8,10 @@ import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { locationStartAdornment, useSharedMapPick } from '../../shared/map/PickOnMap'
 import { useLocationPick } from '../../shared/map/useLocationPick'
 import { allowedChildren, fieldsOf, typeCode } from './nodeRules'
+import { computeUnitPotentialBreakdown } from '../land/landPotential'
+import { submarinePotentialOf, surfacePotentialOf } from '../naval/navalModel'
+
+const DERIVED_KEYS = new Set(['potential', 'rollup_a_vehicles', 'rollup_b_vehicles'])
 
 function emptyValues(type, preset) {
   const values = { name: preset?.name || '', nodeTypeId: type?.id ?? preset?.nodeTypeId ?? '' }
@@ -18,7 +22,22 @@ function emptyValues(type, preset) {
 }
 
 /** One form for adding or editing a node. Fields come from the node type catalogue. */
-export function NodeFormDialog({ open, title, types = [], parent, initial, preset, presetTypeId, iconTheme, onClose, onSubmit }) {
+export function NodeFormDialog({
+  open,
+  title,
+  types = [],
+  parent,
+  initial,
+  preset,
+  presetTypeId,
+  iconTheme,
+  landBook,
+  arsenalBook,
+  navalBook,
+  landUnitTypeOptions = [],
+  onClose,
+  onSubmit,
+}) {
   const parentType = types.find((type) => String(type.id) === String(parent?.nodeTypeId)) || null
   const choices = useMemo(() => (initial ? types.filter((type) => String(type.id) === String(initial.nodeTypeId)) : allowedChildren(types, parentType)), [types, parentType, initial])
   const [typeId, setTypeId] = useState('')
@@ -69,6 +88,12 @@ export function NodeFormDialog({ open, title, types = [], parent, initial, prese
       if (field.type === 'number') node[field.key] = raw === '' || raw == null ? null : Number(raw)
       else if (raw === '') node[field.key] = null
     })
+    if (type.code === 'LAND_UNIT') {
+      const breakdown = computeUnitPotentialBreakdown(node, landBook, arsenalBook)
+      node.potential = breakdown.total
+    }
+    if (type.code === 'NAVAL_SURFACE') node.potential = surfacePotentialOf(node, navalBook, arsenalBook)
+    if (type.code === 'NAVAL_SUBMARINE') node.potential = submarinePotentialOf(node, navalBook, arsenalBook)
     setBusy(true)
     setError('')
     try {
@@ -84,6 +109,16 @@ export function NodeFormDialog({ open, title, types = [], parent, initial, prese
   const latitude = catalogue.find((field) => field.key === 'latitude')
   const longitude = catalogue.find((field) => field.key === 'longitude')
   const otherFields = catalogue.filter((field) => field.key !== 'latitude' && field.key !== 'longitude')
+  const landBreakdown = type?.code === 'LAND_UNIT'
+    ? computeUnitPotentialBreakdown(values, landBook, arsenalBook)
+    : null
+  const navalPotential = type?.code === 'NAVAL_SURFACE'
+    ? surfacePotentialOf(values, navalBook, arsenalBook)
+    : type?.code === 'NAVAL_SUBMARINE'
+      ? submarinePotentialOf(values, navalBook, arsenalBook)
+      : null
+  const surfaceClasses = (navalBook?.surfaceClasses || []).map((row) => ({ code: row.id, label: row.name }))
+  const submarineClasses = (navalBook?.submarineClasses || []).map((row) => ({ code: row.id, label: row.name }))
 
   return (
     <Dialog
@@ -148,30 +183,85 @@ export function NodeFormDialog({ open, title, types = [], parent, initial, prese
               slotProps={{ input: { startAdornment: locationStartAdornment(locationOwner) } }}
             />
           ) : null}
-          {otherFields.map((field) => field.type === 'choice' ? (
-            <SearchSelect
-              key={field.key}
-              required={field.required}
-              size="small"
-              label={field.label}
-              clearLabel={field.required ? undefined : 'None'}
-              options={(field.options || []).map((option) => ({ id: option, name: String(option).replaceAll('_', ' ') }))}
-              value={values[field.key] ?? ''}
-              onChange={(id) => setField(field.key, id)}
-              getOptionLabel={(option) => option.name}
-              getOptionValue={(option) => option.id}
-            />
-          ) : (
-            <TextField
-              key={field.key}
-              required={field.required}
-              size="small"
-              type={field.type === 'number' ? 'number' : 'text'}
-              label={field.label}
-              value={values[field.key] ?? ''}
-              onChange={(event) => setField(field.key, event.target.value)}
-            />
-          ))}
+          {otherFields.map((field) => {
+            if (field.key === 'land_unit_type' && landUnitTypeOptions.length) {
+              return (
+                <SearchSelect
+                  key={field.key}
+                  required={field.required}
+                  size="small"
+                  label={field.label}
+                  options={landUnitTypeOptions}
+                  value={values[field.key] ?? ''}
+                  onChange={(code) => setField(field.key, code)}
+                  getOptionLabel={(row) => row.label || row.code}
+                  getOptionValue={(row) => row.code}
+                />
+              )
+            }
+            if (field.key === 'vessel_class' && surfaceClasses.length) {
+              return (
+                <SearchSelect
+                  key={field.key}
+                  required={field.required}
+                  size="small"
+                  label={field.label}
+                  options={surfaceClasses}
+                  value={values[field.key] ?? ''}
+                  onChange={(code) => setField(field.key, code)}
+                  getOptionLabel={(row) => row.label || row.code}
+                  getOptionValue={(row) => row.code}
+                />
+              )
+            }
+            if (field.key === 'submarine_class' && submarineClasses.length) {
+              return (
+                <SearchSelect
+                  key={field.key}
+                  required={field.required}
+                  size="small"
+                  label={field.label}
+                  options={submarineClasses}
+                  value={values[field.key] ?? ''}
+                  onChange={(code) => setField(field.key, code)}
+                  getOptionLabel={(row) => row.label || row.code}
+                  getOptionValue={(row) => row.code}
+                />
+              )
+            }
+            if (field.type === 'choice') {
+              return (
+                <SearchSelect
+                  key={field.key}
+                  required={field.required}
+                  size="small"
+                  label={field.label}
+                  clearLabel={field.required ? undefined : 'None'}
+                  options={(field.options || []).map((option) => ({ id: option, name: String(option).replaceAll('_', ' ') }))}
+                  value={values[field.key] ?? ''}
+                  onChange={(id) => setField(field.key, id)}
+                  getOptionLabel={(option) => option.name}
+                  getOptionValue={(option) => option.id}
+                />
+              )
+            }
+            const derived = DERIVED_KEYS.has(field.key)
+            let displayValue = values[field.key] ?? ''
+            if (field.key === 'potential' && landBreakdown) displayValue = landBreakdown.total
+            if (field.key === 'potential' && navalPotential != null) displayValue = navalPotential
+            return (
+              <TextField
+                key={field.key}
+                required={field.required}
+                size="small"
+                type={field.type === 'number' ? 'number' : 'text'}
+                label={field.label}
+                value={displayValue}
+                InputProps={derived ? { readOnly: true } : undefined}
+                onChange={derived ? undefined : (event) => setField(field.key, event.target.value)}
+              />
+            )
+          })}
           {error ? <TextField error value={error} size="small" slotProps={{ input: { readOnly: true } }} /> : null}
         </Stack>
       </DialogContent>

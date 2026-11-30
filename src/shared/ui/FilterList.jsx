@@ -134,9 +134,33 @@ export function FilterList() {
   const push = useToastStore((state) => state.push)
 
   const applyMemberOpacity = (groupId, memberId, value) => {
+    // Per-member opacity needs separate TileWMS units.
     if (groupId) ensureMembersRenderMode(groupId)
     commit((userId) => api.setLayerOpacity(userId, memberId, value))
   }
+
+  /**
+   * Group slider behaviour:
+   * - Whole-group WMS mode → opacity on the group id only (still 1 TileWMS).
+   * - Members mode → same value on the group id + every currently visible member.
+   * Never expands a group into many WMS sources just because opacity changed.
+   */
+  const applyGroupOpacity = (filter, value) => {
+    if (!isGroupFilter(filter)) {
+      commit((userId) => api.setLayerOpacity(userId, filter.id, value))
+      return
+    }
+    if (filter.renderMode !== 'members') {
+      commit((userId) => api.setLayerOpacity(userId, filter.id, value))
+      return
+    }
+    const entries = [[filter.id, value]]
+    for (const member of filter.members || []) {
+      if (member.visible) entries.push([member.id, value])
+    }
+    commit((userId) => api.setLayerOpacities(userId, entries))
+  }
+
   const [expanded, setExpanded] = useState(() => new Set())
   const didRefreshHollow = useRef(false)
 
@@ -235,10 +259,10 @@ export function FilterList() {
           <LayersOutlinedIcon />
         </Box>
         <Typography variant="subtitle1" sx={{ fontWeight: 650 }}>
-          No layers available
+          No map layers yet
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          No layers.
+          Add layers or groups under Map Layers. Ungrouped layers appear here too.
         </Typography>
       </Stack>
     )
@@ -309,7 +333,7 @@ export function FilterList() {
                 overflow: 'hidden',
               }}
             >
-              <Stack direction="row" alignItems="center" sx={{ pr: 1, bgcolor: 'action.hover' }}>
+              <Stack direction="row" alignItems="center" spacing={0.5} sx={{ pr: 1, bgcolor: 'action.hover', minHeight: 44 }}>
                 <IconButton
                   size="small"
                   onClick={() => toggleExpanded(filter.id)}
@@ -320,37 +344,66 @@ export function FilterList() {
                   {open ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
                 </IconButton>
                 <Box
-                  sx={{ flex: 1, minWidth: 0, py: 0.75, cursor: 'pointer' }}
+                  sx={{ width: { xs: 88, sm: 120 }, flexShrink: 0, py: 0.75, cursor: 'pointer', minWidth: 0 }}
                   onClick={() => toggleExpanded(filter.id)}
                 >
-                  <Typography variant="body2" sx={{ fontWeight: 650 }} noWrap>
+                  <Typography variant="body2" sx={{ fontWeight: 650 }} noWrap title={filter.label}>
                     {filter.label}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" color="text.secondary" noWrap>
                     {isGroup
                       ? (filter.renderMode === 'members'
                         ? `${onCount}/${memberCount} layers on`
                         : filter.visible
-                          ? (memberCount ? `${memberCount} layers · 1 WMS` : 'Group WMS on')
+                          ? (memberCount ? `${memberCount} · 1 WMS` : 'Group WMS')
                           : (memberCount ? `${memberCount} layers` : 'Off'))
                       : filter.visible ? 'Visible' : 'Hidden'}
                   </Typography>
                 </Box>
+                {opacityEnabled && state !== 'none' ? (
+                  <Slider
+                    size="small"
+                    min={0.15}
+                    max={1}
+                    step={0.01}
+                    value={Number(opacity[filter.id] ?? filter.opacity ?? 1)}
+                    valueLabelDisplay="auto"
+                    valueLabelFormat={(value) => `${Math.round(value * 100)}%`}
+                    onChange={(_, next) => applyGroupOpacity(filter, next)}
+                    onChangeCommitted={(_, next) => applyGroupOpacity(filter, next)}
+                    aria-label={`${filter.label} opacity`}
+                    sx={{
+                      flex: 1,
+                      minWidth: 64,
+                      mx: 0.5,
+                      py: 1,
+                      '& .MuiSlider-thumb': { width: 14, height: 14 },
+                      '& .MuiSlider-rail': { opacity: 0.35 },
+                    }}
+                  />
+                ) : (
+                  <Box sx={{ flex: 1, minWidth: 64 }} />
+                )}
                 <Switch
                   size="small"
                   checked={state !== 'none'}
                   onChange={(event) => trySetFilter(filter.id, event.target.checked)}
                   inputProps={{ 'aria-label': `${filter.label} visibility` }}
+                  sx={{ flexShrink: 0 }}
                 />
               </Stack>
 
-              <Collapse in={open} timeout="auto" unmountOnExit={false}>
+              <Collapse in={open} timeout="auto" unmountOnExit>
                 <Stack divider={<Box sx={{ borderBottom: 1, borderColor: 'divider' }} />}>
                   {isGroup && memberCount ? (
                     (filter.members || []).map((member) => {
                       const memberOn = filter.renderMode === 'members'
                         ? Boolean(member.visible)
                         : Boolean(filter.visible)
+                      const groupOpacity = opacity[filter.id] ?? filter.opacity ?? 1
+                      const memberOpacity = filter.renderMode === 'members'
+                        ? (opacity[member.id] ?? member.opacity ?? 1)
+                        : groupOpacity
                       return (
                         <FilterLayerRow
                           key={member.id}
@@ -358,7 +411,7 @@ export function FilterList() {
                           on={memberOn}
                           indent
                           opacityEnabled={opacityEnabled}
-                          opacityValue={opacity[member.id] ?? member.opacity ?? 1}
+                          opacityValue={memberOpacity}
                           onToggle={(visible) => trySetMember(filter.id, member.id, visible)}
                           onOpacityChange={(next) => applyMemberOpacity(filter.id, member.id, next)}
                         />
@@ -369,7 +422,7 @@ export function FilterList() {
                       label={filter.label}
                       on={Boolean(filter.visible)}
                       indent
-                      opacityEnabled={opacityEnabled}
+                      opacityEnabled={false}
                       opacityValue={opacity[filter.id] ?? filter.opacity ?? 1}
                       onToggle={(visible) => trySetFilter(filter.id, visible)}
                       onOpacityChange={(next) => commit((userId) => api.setLayerOpacity(userId, filter.id, next))}

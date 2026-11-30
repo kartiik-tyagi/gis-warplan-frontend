@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
   Alert,
   Box,
@@ -11,6 +11,7 @@ import {
   DialogTitle,
   Divider,
   FormControlLabel,
+  Menu,
   MenuItem,
   Stack,
   Switch,
@@ -38,19 +39,19 @@ import { ExerciseLayout } from '../scenario/ExerciseLayout'
 
 const EMPTY_SERVER = { code: '', name: '', wmsUrl: '', wfsUrl: '', restUrl: '', workspaceDefault: '', restUsername: '', restPassword: '', enabled: true, defaultServer: false }
 const EMPTY_LAYER = {
-  gisServerId: '', code: '', label: '', groupName: '', wmsLayers: '', format: 'image/png', transparent: true, baseLayer: false,
+  gisServerId: '', code: '', label: '', wmsLayers: '', format: 'image/png', transparent: true, baseLayer: false,
   sortOrder: 0, defaultVisible: false, defaultOpacity: 1, minZoom: '', maxZoom: '', cqlFilter: '', attribution: '', active: true,
 }
 const EMPTY_VIEW = {
-  centerLon: 0, centerLat: 0, zoom: 4, minZoom: 0, maxZoom: 19, defaultGisServerId: '',
+  centerLon: 0, centerLat: 0, zoom: 2, minZoom: 0, maxZoom: 19, defaultGisServerId: '',
   dataCrs: 'EPSG:4326', viewCrs: 'EPSG:3857', elevationLayerId: '', elevationAttribute: '', elevationPositiveUp: true,
 }
 
 const SERVER_TEXT = [['code', 'Code'], ['name', 'Name'], ['wmsUrl', 'WMS URL'], ['wfsUrl', 'WFS URL'], ['restUrl', 'REST URL'], ['workspaceDefault', 'Default workspace'], ['restUsername', 'REST username'], ['restPassword', 'REST password']]
-const LAYER_TEXT = [['code', 'Code'], ['label', 'Label'], ['groupName', 'Group'], ['wmsLayers', 'WMS layers'], ['format', 'Format'], ['cqlFilter', 'CQL filter'], ['attribution', 'Attribution']]
+const LAYER_TEXT = [['code', 'Code'], ['label', 'Label'], ['wmsLayers', 'WMS layers'], ['format', 'Format'], ['cqlFilter', 'CQL filter'], ['attribution', 'Attribution']]
 const LAYER_NUMBER = [['sortOrder', 'Sort order'], ['defaultOpacity', 'Default opacity (0-1)'], ['minZoom', 'Min zoom'], ['maxZoom', 'Max zoom']]
 const LAYER_FLAGS = [['transparent', 'Transparent'], ['baseLayer', 'Base layer'], ['defaultVisible', 'Visible by default'], ['active', 'Active']]
-const VIEW_NUMBER = [['centerLon', 'Center Long'], ['centerLat', 'Center Lat'], ['zoom', 'Zoom'], ['minZoom', 'Min Zoom'], ['maxZoom', 'Max Zoom']]
+const VIEW_NUMBER = [['centerLat', 'Latitude'], ['centerLon', 'Longitude'], ['zoom', 'Zoom'], ['minZoom', 'Min Zoom'], ['maxZoom', 'Max Zoom']]
 
 const toNumber = (value) => (value === '' || value === null || value === undefined || Number.isNaN(Number(value)) ? null : Number(value))
 const orEmpty = (record, fallback) => {
@@ -98,21 +99,41 @@ function SectionLabel({ children }) {
   )
 }
 
-function layerGroups(items) {
-  const buckets = new Map()
-  items.forEach((item) => {
-    const name = String(item.groupName || '').trim() || 'Ungrouped'
-    if (!buckets.has(name)) buckets.set(name, [])
-    buckets.get(name).push(item)
-  })
-  for (const rows of buckets.values()) {
+/** Nest layers under MapLayerGroup membership (same model as Map Filters). */
+function layersByCatalogGroup(layers, catalogGroups) {
+  const byId = new Map((layers || []).map((layer) => [layer.id, layer]))
+  const claimed = new Set()
+  const sections = []
+  for (const group of [...(catalogGroups || [])].sort(
+    (left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0) || String(left.label || left.code).localeCompare(String(right.label || right.code)),
+  )) {
+    const rows = []
+    for (const member of group.members || []) {
+      const layer = byId.get(member.mapLayerId)
+      if (!layer) continue
+      claimed.add(layer.id)
+      rows.push(layer)
+    }
     rows.sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0) || String(left.label || left.code).localeCompare(String(right.label || right.code)))
+    sections.push({
+      key: `group-${group.id}`,
+      groupId: group.id,
+      title: group.label || group.code,
+      rows,
+    })
   }
-  return [...buckets.entries()].sort(([left], [right]) => {
-    if (left === 'Ungrouped') return 1
-    if (right === 'Ungrouped') return -1
-    return left.localeCompare(right, undefined, { sensitivity: 'base' })
-  })
+  const unassigned = (layers || []).filter((layer) => !claimed.has(layer.id))
+  if (unassigned.length) {
+    unassigned.sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0) || String(left.label || left.code).localeCompare(String(right.label || right.code)))
+    sections.push({
+      key: 'unassigned',
+      groupId: null,
+      title: 'Not in a group',
+      hint: 'Assign these to a group so they appear in Map Filters.',
+      rows: unassigned,
+    })
+  }
+  return sections
 }
 
 function useRecordList(path, label) {
@@ -174,7 +195,7 @@ function ServerList() {
             <EntityCard
               key={item.id}
               title={item.name || item.code}
-              active={Boolean(item.defaultServer)}
+              chip={item.defaultServer ? 'Default' : item.enabled === false ? 'Off' : undefined}
               actions={
                 <>
                   <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => navigate(`/map/servers/${item.id}`)} />
@@ -370,8 +391,6 @@ const EMPTY_BULK_EDIT = {
   baseLayer: '',
   defaultVisible: '',
   active: '',
-  setGroupName: false,
-  groupName: '',
 }
 
 function LayerList() {
@@ -379,13 +398,18 @@ function LayerList() {
   const push = useToastStore((state) => state.push)
   const refreshSession = useSessionStore((state) => state.refresh)
   const { items, load } = useRecordList('/map/layers', 'layers')
+  const { items: catalogGroups, load: loadGroups } = useRecordList('/map/layer-groups', 'layer groups')
   const [deleting, setDeleting] = useState(null)
+  const [deletingGroup, setDeletingGroup] = useState(null)
   const [selected, setSelected] = useState(() => new Set())
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const [bulkEditOpen, setBulkEditOpen] = useState(false)
   const [bulkEdit, setBulkEdit] = useState(EMPTY_BULK_EDIT)
   const [busy, setBusy] = useState(false)
-  const groups = items ? layerGroups(items) : []
+  const sections = useMemo(
+    () => (items ? layersByCatalogGroup(items, catalogGroups || EMPTY_LIST) : []),
+    [items, catalogGroups],
+  )
   const allIds = useMemo(() => (items || []).map((item) => item.id), [items])
   const selectedCount = selected.size
   const allSelected = allIds.length > 0 && selectedCount === allIds.length
@@ -421,9 +445,27 @@ function LayerList() {
         return next
       })
       await load()
+      await loadGroups()
       await refreshSession().catch(() => {})
     } catch (error) {
       push(error?.message || 'The layer could not be deleted.', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const confirmDeleteGroup = async () => {
+    if (!deletingGroup) return
+    setBusy(true)
+    try {
+      await del(`/map/layer-groups/${deletingGroup.id}`)
+      push('Group deleted.', 'success')
+      setDeletingGroup(null)
+      await loadGroups()
+      await load()
+      await refreshSession().catch(() => {})
+    } catch (error) {
+      push(error?.message || 'The group could not be deleted.', 'error')
     } finally {
       setBusy(false)
     }
@@ -438,6 +480,7 @@ function LayerList() {
       setBulkDeleteOpen(false)
       clearSelection()
       await load()
+      await loadGroups()
       await refreshSession().catch(() => {})
     } catch (error) {
       push(error?.message || 'Bulk delete failed.', 'error')
@@ -454,11 +497,11 @@ function LayerList() {
       baseLayer: bulkEdit.baseLayer === '' ? null : bulkEdit.baseLayer === 'true',
       defaultVisible: bulkEdit.defaultVisible === '' ? null : bulkEdit.defaultVisible === 'true',
       active: bulkEdit.active === '' ? null : bulkEdit.active === 'true',
-      setGroupName: Boolean(bulkEdit.setGroupName),
-      groupName: bulkEdit.setGroupName ? bulkEdit.groupName.trim() : null,
+      setGroupName: false,
+      groupName: null,
     }
     const changing = body.transparent != null || body.baseLayer != null || body.defaultVisible != null
-      || body.active != null || body.setGroupName
+      || body.active != null
     if (!changing) {
       push('Choose at least one property to change.', 'warning')
       return
@@ -471,6 +514,7 @@ function LayerList() {
       setBulkEdit(EMPTY_BULK_EDIT)
       clearSelection()
       await load()
+      await loadGroups()
       await refreshSession().catch(() => {})
     } catch (error) {
       push(error?.message || 'Bulk update failed.', 'error')
@@ -479,7 +523,7 @@ function LayerList() {
     }
   }
 
-  if (!items) return <LoadingState label="Loading layers" />
+  if (!items || !catalogGroups) return <LoadingState label="Loading layers" />
 
   return (
     <Stack spacing={1.25}>
@@ -548,10 +592,43 @@ function LayerList() {
               onClick={() => setBulkDeleteOpen(true)}
             />
           </Stack>
-          {groups.map(([name, rows]) => (
-            <CollapsibleField key={name} title={name} defaultOpen={false}>
+          {sections.map((section) => (
+            <CollapsibleField
+              key={section.key}
+              title={`${section.title}${section.rows.length ? ` (${section.rows.length})` : ''}`}
+              defaultOpen={section.key === 'unassigned'}
+              actions={section.groupId ? (
+                <>
+                  <IconAction
+                    label="Edit group"
+                    icon={<EditOutlinedIcon fontSize="small" />}
+                    onClick={() => navigate(`/map/layer-groups/${section.groupId}`)}
+                  />
+                  <IconAction
+                    label="Delete group"
+                    icon={<DeleteOutlinedIcon fontSize="small" />}
+                    color="error"
+                    disabled={busy}
+                    onClick={() => setDeletingGroup({
+                      id: section.groupId,
+                      label: section.title,
+                    })}
+                  />
+                </>
+              ) : null}
+            >
               <Stack spacing={0.75}>
-                {rows.map((item) => {
+                {section.hint ? (
+                  <Typography variant="caption" color="text.secondary" sx={{ px: 0.25, pb: 0.5 }}>
+                    {section.hint}
+                  </Typography>
+                ) : null}
+                {!section.rows.length ? (
+                  <Typography variant="body2" color="text.secondary" sx={{ px: 0.5, py: 1 }}>
+                    No layers in this group yet.
+                  </Typography>
+                ) : null}
+                {section.rows.map((item) => {
                   const checked = selected.has(item.id)
                   return (
                     <EntityCard
@@ -591,6 +668,15 @@ function LayerList() {
         onConfirm={confirmDelete}
       />
       <ConfirmDialog
+        open={Boolean(deletingGroup)}
+        title="Delete This Group?"
+        message={deletingGroup ? `“${deletingGroup.label}” will be removed. Layers in it are not deleted.` : ''}
+        confirmLabel="Delete"
+        busy={busy}
+        onClose={() => { if (!busy) setDeletingGroup(null) }}
+        onConfirm={confirmDeleteGroup}
+      />
+      <ConfirmDialog
         open={bulkDeleteOpen}
         title={`Delete ${selectedCount} Layer${selectedCount === 1 ? '' : 's'}?`}
         message="Selected layers will be removed."
@@ -617,23 +703,6 @@ function LayerList() {
                 <MenuItem value="false">Off</MenuItem>
               </TextField>
             ))}
-            <FormControlLabel
-              control={
-                <Checkbox
-                  size="small"
-                  checked={Boolean(bulkEdit.setGroupName)}
-                  onChange={(event) => setBulkEdit((current) => ({ ...current, setGroupName: event.target.checked }))}
-                />
-              }
-              label="Change group name"
-            />
-            <TextField
-              size="small"
-              label="Group name"
-              value={bulkEdit.groupName}
-              disabled={!bulkEdit.setGroupName}
-              onChange={(event) => setBulkEdit((current) => ({ ...current, groupName: event.target.value }))}
-            />
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -743,6 +812,7 @@ function LayerEditor() {
         ...form,
         gisServerId: toNumber(form.gisServerId),
         code: form.code.trim(),
+        groupName: null,
         sortOrder: toNumber(form.sortOrder) ?? 0,
         defaultOpacity: toNumber(form.defaultOpacity) ?? 1,
         minZoom: toNumber(form.minZoom),
@@ -822,12 +892,19 @@ function ViewDefaultsTab() {
     get('/map/servers').then((rows) => live && setServers(rows || EMPTY_LIST)).catch(() => {})
     get('/map/layers').then((rows) => live && setLayers(rows || EMPTY_LIST)).catch(() => {})
     get('/map/view-defaults')
-      .then((value) => live && setForm(orEmpty(value, EMPTY_VIEW)))
+      .then((value) => {
+        if (!live) return
+        setForm(orEmpty(value, EMPTY_VIEW))
+        setMessage('')
+      })
       .catch((error) => {
         if (!live) return
+        // Fresh install has no saved view — blank form is valid until first save.
         setForm(EMPTY_VIEW)
-        setMessage(error?.message || 'The view defaults could not be loaded.')
-        push(error?.message || 'The view defaults could not be loaded.', 'error')
+        if (error?.code !== 'NOT_FOUND') {
+          setMessage(error?.message || 'The view defaults could not be loaded.')
+          push(error?.message || 'The view defaults could not be loaded.', 'error')
+        }
       })
     return () => {
       live = false
@@ -871,85 +948,112 @@ function ViewDefaultsTab() {
   }
 
   return (
-    <Box
-      sx={{
-        borderRadius: 2,
-        border: 1,
-        borderColor: 'divider',
-        bgcolor: 'background.paper',
-        p: { xs: 1.75, sm: 2.25 },
-        maxWidth: '100%',
-      }}
-    >
-      <Stack spacing={1.75}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 650 }}>
-          Home View
+    <Stack spacing={1.75}>
+      <Stack direction="row" alignItems="baseline" spacing={1} useFlexGap flexWrap="wrap">
+        <Typography variant="subtitle1" sx={{ fontWeight: 650, letterSpacing: '-0.01em' }}>
+          Home view
         </Typography>
-        <Divider />
-        {message ? <Alert severity="error">{message}</Alert> : null}
-        <SectionLabel>Centre And Zoom</SectionLabel>
-        <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
-          {VIEW_NUMBER.map(([name, label]) => (
-            <Field
-              key={name}
-              name={name}
-              label={label}
-              type="number"
-              form={form}
-              errors={errors}
-              onChange={change}
-              slotProps={name === 'centerLat' || name === 'centerLon' ? { input: { startAdornment: locationStartAdornment(locationOwner) } } : undefined}
-              sx={{ flex: { xs: '1 1 100%', sm: '1 1 8rem' }, minWidth: { xs: '100%', sm: '8rem' }, maxWidth: '100%', width: 'auto' }}
-            />
-          ))}
-        </Stack>
-        <SectionLabel>Coordinate system</SectionLabel>
-        <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
-          <Field name="dataCrs" label="Data CRS" form={form} errors={errors} onChange={change} sx={{ width: { xs: '100%', sm: 160 } }} />
-          <Field name="viewCrs" label="Map CRS" form={form} errors={errors} onChange={change} sx={{ width: { xs: '100%', sm: 160 } }} />
-        </Stack>
-        <SectionLabel>Height and depth</SectionLabel>
-        <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }} alignItems="center">
-          <SearchSelect
-            size="small"
-            label="Elevation layer"
-            clearLabel="None"
-            options={layers}
-            value={form.elevationLayerId}
-            onChange={(id) => change('elevationLayerId', id)}
-            getOptionLabel={(layer) => layer.label || layer.code}
-            getOptionValue={(layer) => layer.id}
-            fullWidth={false}
-            sx={{ width: { xs: '100%', sm: 240 } }}
-          />
-          <Field name="elevationAttribute" label="Elevation property" form={form} errors={errors} onChange={change} sx={{ width: { xs: '100%', sm: 180 } }} />
-        </Stack>
-        <Flag name="elevationPositiveUp" label="Positive value is land height" form={form} onChange={change} />
-        <SectionLabel>Default server</SectionLabel>
-        <SearchSelect
-          size="small"
-          label="Default GIS Server"
-          clearLabel="None"
-          options={servers}
-          value={form.defaultGisServerId}
-          onChange={(id) => change('defaultGisServerId', id)}
-          error={Boolean(errors.defaultGisServerId)}
-          helperText={errors.defaultGisServerId || undefined}
-          getOptionLabel={(server) => server.name || server.code}
-          getOptionValue={(server) => server.id}
-          fullWidth={false}
-          sx={{ width: { xs: '100%', sm: 260 } }}
-        />
-        <Divider />
-        <IconAction
-          label={busy ? 'Saving…' : 'Save Home View'}
-          icon={<SaveOutlinedIcon fontSize="small" />}
-          disabled={busy}
-          onClick={save}
-          variant="contained"
-        />
       </Stack>
-    </Box>
+      {message ? <Alert severity="error">{message}</Alert> : null}
+      <Box
+        sx={{
+          border: 1,
+          borderColor: 'divider',
+          borderRadius: 1.5,
+          overflow: 'hidden',
+        }}
+      >
+        <Box sx={{ px: { xs: 1.5, sm: 2 }, py: 1.75 }}>
+          <Stack spacing={1.75}>
+            <Box>
+              <SectionLabel>Centre and zoom</SectionLabel>
+              <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                {VIEW_NUMBER.map(([name, label]) => (
+                  <Field
+                    key={name}
+                    name={name}
+                    label={label}
+                    type="number"
+                    form={form}
+                    errors={errors}
+                    onChange={change}
+                    slotProps={name === 'centerLat' || name === 'centerLon' ? { input: { startAdornment: locationStartAdornment(locationOwner) } } : undefined}
+                    sx={{ flex: { xs: '1 1 calc(50% - 0.5rem)', sm: '1 1 7.5rem' }, minWidth: { xs: 'calc(50% - 0.5rem)', sm: '7.5rem' }, maxWidth: '100%', width: 'auto' }}
+                  />
+                ))}
+              </Stack>
+            </Box>
+            <Divider />
+            <Box>
+              <SectionLabel>Coordinate system</SectionLabel>
+              <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                <Field name="dataCrs" label="Data CRS" form={form} errors={errors} onChange={change} sx={{ width: { xs: '100%', sm: 160 } }} />
+                <Field name="viewCrs" label="Map CRS" form={form} errors={errors} onChange={change} sx={{ width: { xs: '100%', sm: 160 } }} />
+              </Stack>
+            </Box>
+            <Divider />
+            <Box>
+              <SectionLabel>Height and depth</SectionLabel>
+              <Stack spacing={1.25}>
+                <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }} alignItems="flex-start">
+                  <SearchSelect
+                    size="small"
+                    label="Elevation layer"
+                    clearLabel="None"
+                    options={layers}
+                    value={form.elevationLayerId}
+                    onChange={(id) => change('elevationLayerId', id)}
+                    getOptionLabel={(layer) => layer.label || layer.code}
+                    getOptionValue={(layer) => layer.id}
+                    fullWidth={false}
+                    sx={{ width: { xs: '100%', sm: 240 } }}
+                  />
+                  <Field name="elevationAttribute" label="Elevation property" form={form} errors={errors} onChange={change} sx={{ width: { xs: '100%', sm: 180 } }} />
+                </Stack>
+                <Flag name="elevationPositiveUp" label="Positive value is land height" form={form} onChange={change} />
+              </Stack>
+            </Box>
+            <Divider />
+            <Box>
+              <SectionLabel>Default server</SectionLabel>
+              <SearchSelect
+                size="small"
+                label="Default GIS server"
+                clearLabel="None"
+                options={servers}
+                value={form.defaultGisServerId}
+                onChange={(id) => change('defaultGisServerId', id)}
+                error={Boolean(errors.defaultGisServerId)}
+                helperText={errors.defaultGisServerId || undefined}
+                getOptionLabel={(server) => server.name || server.code}
+                getOptionValue={(server) => server.id}
+                fullWidth={false}
+                sx={{ width: { xs: '100%', sm: 280 } }}
+              />
+            </Box>
+          </Stack>
+        </Box>
+        <Box
+          sx={{
+            px: { xs: 1.5, sm: 2 },
+            py: 1.25,
+            borderTop: 1,
+            borderColor: 'divider',
+            bgcolor: 'action.hover',
+            display: 'flex',
+            justifyContent: { xs: 'stretch', sm: 'flex-end' },
+          }}
+        >
+          <IconAction
+            label={busy ? 'Saving…' : 'Save home view'}
+            icon={<SaveOutlinedIcon fontSize="small" />}
+            disabled={busy}
+            onClick={save}
+            variant="contained"
+          />
+        </Box>
+      </Box>
+    </Stack>
   )
 }
 
@@ -957,7 +1061,10 @@ export function MapServersPage() {
   const navigate = useNavigate()
   return (
     <ExerciseLayout actions={<CreateAction label="New Server" onClick={() => navigate('/map/servers/new')} />}>
-      <ServerList />
+      <Stack spacing={3} sx={{ maxWidth: 920 }}>
+        <ServerList />
+        <ViewDefaultsTab />
+      </Stack>
     </ExerciseLayout>
   )
 }
@@ -972,8 +1079,39 @@ export function MapServerEditorPage() {
 
 export function MapLayersPage() {
   const navigate = useNavigate()
+  const [addMenuEl, setAddMenuEl] = useState(null)
   return (
-    <ExerciseLayout actions={<CreateAction label="New Layer" onClick={() => navigate('/map/layers/new')} />}>
+    <ExerciseLayout
+      actions={(
+        <>
+          <CreateAction label="Add" onClick={(event) => setAddMenuEl(event.currentTarget)} />
+          <Menu
+            anchorEl={addMenuEl}
+            open={Boolean(addMenuEl)}
+            onClose={() => setAddMenuEl(null)}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+            transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+          >
+            <MenuItem
+              onClick={() => {
+                setAddMenuEl(null)
+                navigate('/map/layer-groups/new')
+              }}
+            >
+              New Group
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                setAddMenuEl(null)
+                navigate('/map/layers/new')
+              }}
+            >
+              New Layer
+            </MenuItem>
+          </Menu>
+        </>
+      )}
+    >
       <LayerList />
     </ExerciseLayout>
   )
@@ -987,10 +1125,7 @@ export function MapLayerEditorPage() {
   )
 }
 
+/** @deprecated Home view lives under Map Servers. Kept for old bookmarks. */
 export function MapSettingsPage() {
-  return (
-    <ExerciseLayout>
-      <ViewDefaultsTab />
-    </ExerciseLayout>
-  )
+  return <Navigate to="/map/servers" replace />
 }

@@ -1,6 +1,7 @@
 import { FunctionalityCodes, hasFunctionality } from '../auth/functionalityCodes'
 import { canOpenDirectory, canOpenOrbat, isAdminLike } from '../auth/access'
 import { logger } from '../lib/logger'
+import { loadMapOpacity, saveMapOpacity } from '../map/mapOpacity'
 import { marks } from '../theme/swatches'
 import { getIdentity, getRemote, registerSnapshot } from './directoryRemote'
 import { ApiError } from './errors'
@@ -41,7 +42,7 @@ const settings = {
 }
 
 /** Applies backend map catalog defaults into local map settings (never invents layers here). */
-export function applyMapCatalog(mapConfig) {
+export function applyMapCatalog(mapConfig, userId) {
   if (!mapConfig) return
   if (mapConfig.server?.wmsUrl) {
     settings.geoserverUrl = mapConfig.server.wmsUrl
@@ -52,11 +53,30 @@ export function applyMapCatalog(mapConfig) {
   }
   const base = (mapConfig.layers || []).find((layer) => layer.baseLayer)
   if (base?.wmsLayers) settings.wmsLayer = base.wmsLayers
+
+  // Per-user opacity: clear in-memory map, restore saved prefs, then fill catalog gaps only.
+  for (const key of Object.keys(opacity)) delete opacity[key]
+  const saved = userId ? loadMapOpacity(userId) : null
+  if (saved) Object.assign(opacity, saved)
   for (const layer of mapConfig.layers || []) {
-    if (layer.code && layer.defaultOpacity != null) {
+    if (layer.code && layer.defaultOpacity != null && opacity[layer.code] == null) {
       opacity[layer.code] = Number(layer.defaultOpacity)
     }
   }
+  for (const group of mapConfig.groups || []) {
+    const groupId = group?.code ? `group:${group.code}` : null
+    if (groupId && opacity[groupId] == null) opacity[groupId] = 1
+    for (const member of group?.members || []) {
+      if (member?.code && member.defaultOpacity != null && opacity[member.code] == null) {
+        opacity[member.code] = Number(member.defaultOpacity)
+      }
+    }
+  }
+}
+
+function persistOpacity(userId) {
+  if (!userId) return
+  saveMapOpacity(userId, opacity)
 }
 
 function fail(event, fields, message, code) {
@@ -157,7 +177,25 @@ export function setLayerOpacity(userId, layerId, value) {
   requireUser(userId)
   const next = Math.min(1, Math.max(0.15, Number(value) || 1))
   opacity[layerId] = next
+  persistOpacity(userId)
   logger.info('map.opacity', { userId, layerId, opacity: next })
+  return snapshot(userId)
+}
+
+/** Batch opacity updates (group slider → many member ids in one commit). */
+export function setLayerOpacities(userId, entries) {
+  requireUser(userId)
+  const applied = []
+  for (const entry of entries || []) {
+    const layerId = Array.isArray(entry) ? entry[0] : entry?.id
+    const value = Array.isArray(entry) ? entry[1] : entry?.opacity
+    if (layerId == null) continue
+    const next = Math.min(1, Math.max(0.15, Number(value) || 1))
+    opacity[layerId] = next
+    applied.push(layerId)
+  }
+  persistOpacity(userId)
+  logger.info('map.opacity.batch', { userId, count: applied.length })
   return snapshot(userId)
 }
 

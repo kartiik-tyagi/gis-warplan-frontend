@@ -58,6 +58,10 @@ import {
   metadataWithAir,
   validateAirBook,
 } from '../air/airModel'
+import { arsenalFromMetadata, emptyArsenal, promoteAirWeaponsToArsenal } from '../arsenal/arsenalModel'
+import { emptyLandBook, landFromMetadata } from '../land/landModel'
+import { syncLandRollups } from '../land/landPotential'
+import { emptyNavalBook, navalFromMetadata, syncNavalRollups } from '../naval/navalModel'
 
 function Caption({ children }) {
   return (
@@ -164,6 +168,10 @@ export default function OrbatPanel() {
 
   const [nodes, setNodes] = useState(EMPTY_LIST)
   const [airBook, setAirBook] = useState(emptyAirBook)
+  const [landBook, setLandBook] = useState(emptyLandBook)
+  const [navalBook, setNavalBook] = useState(emptyNavalBook)
+  const [arsenalBook, setArsenalBook] = useState(emptyArsenal)
+  const [landUnitTypeOptions, setLandUnitTypeOptions] = useState(EMPTY_LIST)
   const [airViewNodeId, setAirViewNodeId] = useState(null)
   const [selectedId, setSelectedId] = useState(null)
   const [expanded, setExpanded] = useState(() => new Set())
@@ -216,6 +224,9 @@ export default function OrbatPanel() {
       })
       .catch((error) => live && setLoadError(error?.message || 'The sides could not be loaded.'))
     soft(api.listNodeTypes(), (rows) => setNodeTypes(new Map(rows.map((type) => [type.id, type]))))
+    soft(get('/enums/land-unit-type/choices'), (rows) => setLandUnitTypeOptions(
+      (rows || []).map((row) => ({ code: row.code, label: row.label || row.code })),
+    ))
     if (canMark) soft(api.listRoles(), setRoles)
     soft(get('/themes'), (rows) => setThemes(rows.map(asTheme)))
     if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_SCENARIO)) {
@@ -325,13 +336,26 @@ export default function OrbatPanel() {
   const recordKey = `${tab}:${record?.id ?? ''}`
   const recordVersion = `${recordKey}:${record?.version ?? ''}`
   useEffect(() => {
-    setNodes(serverNodes)
-    setAirBook(tab === 'standard' ? airFromMetadata(record?.metadata) : emptyAirBook())
+    const metadata = record?.metadata
+    const air = tab === 'standard' ? airFromMetadata(metadata) : emptyAirBook()
+    const land = tab === 'standard' ? landFromMetadata(metadata) : emptyLandBook()
+    const naval = tab === 'standard' ? navalFromMetadata(metadata) : emptyNavalBook()
+    const { arsenal } = tab === 'standard'
+      ? promoteAirWeaponsToArsenal(metadata)
+      : { arsenal: emptyArsenal() }
+    const synced = tab === 'standard' && nodeTypes.size
+      ? syncNavalRollups(syncLandRollups(serverNodes, land, arsenal, nodeTypes), naval, arsenal, nodeTypes)
+      : serverNodes
+    setNodes(synced)
+    setAirBook(air)
+    setLandBook(land)
+    setNavalBook(naval)
+    setArsenalBook(arsenal.weapons?.length ? arsenal : arsenalFromMetadata(metadata))
     setAirViewNodeId(null)
-    setSelectedId((current) => (serverNodes.some((node) => node.id === current) ? current : indexNodes(serverNodes).roots[0]?.id ?? null))
+    setSelectedId((current) => (synced.some((node) => node.id === current) ? current : indexNodes(synced).roots[0]?.id ?? null))
     setSaveError('')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recordVersion])
+  }, [recordVersion, nodeTypes])
   useEffect(() => {
     setExpanded(new Set(indexNodes(serverNodes).roots.map((root) => root.id)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -350,8 +374,19 @@ export default function OrbatPanel() {
     setAirViewNodeId(id)
   }
 
+  const applyLandSync = useCallback((list) => {
+    if (tab !== 'standard') return list
+    return syncNavalRollups(syncLandRollups(list, landBook, arsenalBook, nodeTypes), navalBook, arsenalBook, nodeTypes)
+  }, [tab, landBook, navalBook, arsenalBook, nodeTypes])
+
   const resetDraft = () => {
-    setNodes(serverNodes)
+    const land = landFromMetadata(record?.metadata)
+    const naval = navalFromMetadata(record?.metadata)
+    const { arsenal } = promoteAirWeaponsToArsenal(record?.metadata)
+    setLandBook(land)
+    setNavalBook(naval)
+    setArsenalBook(arsenal)
+    setNodes(applyLandSync(serverNodes))
     setAirBook(tab === 'standard' ? airFromMetadata(record?.metadata) : emptyAirBook())
     setAirViewNodeId(null)
   }
@@ -382,10 +417,11 @@ export default function OrbatPanel() {
   }
 
   const commitNode = (values) => {
-    if (dialog?.kind === 'edit') setNodes((current) => updateNode(current, dialog.id, values))
-    else {
+    if (dialog?.kind === 'edit') {
+      setNodes((current) => applyLandSync(updateNode(current, dialog.id, values)))
+    } else {
       const result = addChild(nodes, dialog.id, values)
-      setNodes(result.nodes)
+      setNodes(applyLandSync(result.nodes))
       setSelectedId(result.node.id)
       setExpanded((current) => new Set(current).add(dialog.id))
     }
@@ -459,21 +495,21 @@ export default function OrbatPanel() {
 
   const addNode = async ({ name, nodeTypeId }) => {
     const result = addChild(nodes, dialog.id, { name, nodeTypeId, homeSideId: homeSideNumeric })
-    setNodes(result.nodes)
+    setNodes(applyLandSync(result.nodes))
     setSelectedId(result.node.id)
     setExpanded((current) => new Set(current).add(dialog.id))
     setDialog(null)
   }
 
   const renameNode = async ({ name }) => {
-    setNodes((current) => updateNode(current, dialog.id, { name }))
+    setNodes((current) => applyLandSync(updateNode(current, dialog.id, { name })))
     setDialog(null)
   }
 
   const deleteNode = () => {
     const id = dialog.id
     const parentId = index.byId.get(id)?.parentId
-    setNodes((current) => removeSubtree(current, id))
+    setNodes((current) => applyLandSync(removeSubtree(current, id)))
     setSelectedId(parentId || null)
     setDialog(null)
   }
@@ -485,14 +521,14 @@ export default function OrbatPanel() {
       push('That type cannot sit under the chosen parent.', 'warning')
       return
     }
-    setNodes((current) => reparent(current, id, parentId))
+    setNodes((current) => applyLandSync(reparent(current, id, parentId)))
   }
 
   const save = async (metadata, nodeList) => {
     if (!record) return null
     setSaving(true)
     setSaveError('')
-    const savingNodes = nodeList || nodes
+    const savingNodes = applyLandSync(nodeList || nodes)
     try {
       let nextMetadata = metadata
       if (tab === 'standard') {
@@ -872,6 +908,10 @@ export default function OrbatPanel() {
         preset={dialog?.preset}
         presetTypeId={dialog?.presetTypeId}
         iconTheme={pictureTheme}
+        landBook={landBook}
+        arsenalBook={arsenalBook}
+        navalBook={navalBook}
+        landUnitTypeOptions={landUnitTypeOptions}
         onClose={() => setDialog(null)}
         onSubmit={commitNode}
       />

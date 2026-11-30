@@ -1,16 +1,20 @@
-/** Residual map defaults used only when building session fields that are not yet remote. */
+/** Residual defaults used only when the remote map catalog is empty or unavailable. */
 export const phases = []
 
+/** Neutral world home view — not a pre-seeded regional catalog. */
 export const mapView = {
-  latitude: 24.5,
-  longitude: 82,
-  zoom: 5,
-  minZoom: 3,
-  maxZoom: 12,
+  latitude: 0,
+  longitude: 0,
+  zoom: 2,
+  minZoom: 0,
+  maxZoom: 19,
+  dataCrs: 'EPSG:4326',
+  viewCrs: 'EPSG:3857',
 }
 
-export const plannedCenters = [{ id: 'india', name: 'Indian subcontinent', latitude: 24.5, longitude: 82 }]
+export const plannedCenters = []
 
-export const mapService = 'http://127.0.0.1:8080/geoserver/wms'
+/** Empty until an administrator configures a GIS server. */
+export const mapService = ''
 
 export const clockStart = '2026-10-28T06:00:00'

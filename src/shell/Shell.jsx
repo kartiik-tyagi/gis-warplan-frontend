@@ -3,17 +3,37 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { Box } from '@mui/material'
 import { RoleEditorPage, RolesListPage, UserEditorPage, UsersListPage } from '../features/admin/AdminPanels'
 import { EnumEditorPage, EnumListsPage, EnumValuesPage } from '../features/admin/EnumPages'
-import { AirAircraftEditorPage, AirHubPage, AirWeaponEditorPage } from '../features/air/AirPages'
+import { AirAircraftEditorPage, AirHubPage } from '../features/air/AirPages'
+import {
+  AirArsenalWeaponEditorPage,
+  AirCategoryEditorPage,
+  ArsenalCategoryEditorPage,
+  ArsenalHubPage,
+  ArsenalWeaponEditorPage,
+  LandCategoryEditorPage,
+  LandWeaponEditorPage,
+  NavalCategoryEditorPage,
+  NavalWeaponEditorPage,
+} from '../features/arsenal/ArsenalPages'
+import { LandHubPage, LandOperationEditorPage, LandResourceEditorPage } from '../features/land/LandPages'
+import {
+  NavalAircraftEditorPage,
+  NavalHelicopterEditorPage,
+  NavalHubPage,
+  NavalMineEditorPage,
+  NavalSubmarineEditorPage,
+  NavalSurfaceEditorPage,
+  NavalSystemEditorPage,
+} from '../features/naval/NavalPages'
 import { NodeTypeEditorPage, NodeTypesListPage } from '../features/admin/NodeTypePages'
 import { TeamEditorPage, TeamsListPage } from '../features/admin/TeamsPages'
 import { ThemeEditorPage, ThemesListPage } from '../features/admin/ThemesPages'
 import { AuditPage } from '../features/audit/AuditPanel'
 import { IconsPage } from '../features/icons/IconsAdminPanel'
-import { MapLayerEditorPage, MapLayersPage, MapServerEditorPage, MapServersPage, MapSettingsPage } from '../features/map/MapAdminPanel'
+import { MapLayerEditorPage, MapLayersPage, MapServerEditorPage, MapServersPage } from '../features/map/MapAdminPanel'
 import {
   MapImportPage,
   MapLayerGroupEditorPage,
-  MapLayerGroupsPage,
   MapPublishJobDetailPage,
   MapPublishJobsPage,
   MapPublishPage,
@@ -103,11 +123,11 @@ export default function Shell() {
         <Route path="/map/publish/jobs" element={<MapPublishJobsPage />} />
         <Route path="/map/publish/jobs/:id" element={<MapPublishJobDetailPage />} />
         <Route path="/map/import" element={<MapImportPage />} />
-        <Route path="/map/layer-groups" element={<MapLayerGroupsPage />} />
+        <Route path="/map/layer-groups" element={<Navigate to="/map/layers" replace />} />
         <Route path="/map/layer-groups/:id" element={<MapLayerGroupEditorPage />} />
         <Route path="/map/styles" element={<MapStylesPage />} />
-        <Route path="/map/settings" element={<MapSettingsPage />} />
-        <Route path="/map/catalog" element={<MapSettingsPage />} />
+        <Route path="/map/settings" element={<Navigate to="/map/servers" replace />} />
+        <Route path="/map/catalog" element={<Navigate to="/map/servers" replace />} />
         <Route path="/standard/teams" element={<TeamsListPage />} />
         <Route path="/standard/teams/:id" element={<TeamEditorPage />} />
         <Route path="/standard/themes" element={<ThemesListPage />} />
@@ -120,7 +140,25 @@ export default function Shell() {
         <Route path="/standard/enums/:list" element={<EnumValuesPage />} />
         <Route path="/standard/air" element={<AirHubPage />} />
         <Route path="/standard/air/aircraft/:id" element={<AirAircraftEditorPage />} />
-        <Route path="/standard/air/weapons/:id" element={<AirWeaponEditorPage />} />
+        <Route path="/standard/air/categories/:id" element={<AirCategoryEditorPage />} />
+        <Route path="/standard/air/weapons/:id" element={<AirArsenalWeaponEditorPage />} />
+        <Route path="/standard/weapons" element={<ArsenalHubPage />} />
+        <Route path="/standard/weapons/categories/:id" element={<ArsenalCategoryEditorPage />} />
+        <Route path="/standard/weapons/weapons/:id" element={<ArsenalWeaponEditorPage />} />
+        <Route path="/standard/land" element={<LandHubPage />} />
+        <Route path="/standard/land/categories/:id" element={<LandCategoryEditorPage />} />
+        <Route path="/standard/land/weapons/:id" element={<LandWeaponEditorPage />} />
+        <Route path="/standard/land/resources/:id" element={<LandResourceEditorPage />} />
+        <Route path="/standard/land/operations/:id" element={<LandOperationEditorPage />} />
+        <Route path="/standard/naval" element={<NavalHubPage />} />
+        <Route path="/standard/naval/aircraft/:id" element={<NavalAircraftEditorPage />} />
+        <Route path="/standard/naval/helicopters/:id" element={<NavalHelicopterEditorPage />} />
+        <Route path="/standard/naval/surface/:id" element={<NavalSurfaceEditorPage />} />
+        <Route path="/standard/naval/submarines/:id" element={<NavalSubmarineEditorPage />} />
+        <Route path="/standard/naval/systems/:id" element={<NavalSystemEditorPage />} />
+        <Route path="/standard/naval/mines/:id" element={<NavalMineEditorPage />} />
+        <Route path="/standard/naval/categories/:id" element={<NavalCategoryEditorPage />} />
+        <Route path="/standard/naval/weapons/:id" element={<NavalWeaponEditorPage />} />
         <Route path="/records/audit" element={<AuditPage />} />
         <Route path="/records/icons" element={<IconsPage />} />
         <Route path="/access/users" element={<UsersListPage />} />

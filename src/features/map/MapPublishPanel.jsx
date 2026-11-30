@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
   Alert,
   Autocomplete,
@@ -23,6 +23,7 @@ import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
+import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
@@ -449,7 +450,7 @@ export function MapPublishPage() {
                   ) : null}
                   {job.failedItems > 0 ? <Button onClick={retryFailed}>Retry failed</Button> : null}
                   <Button variant="contained" onClick={done}>Done — open map</Button>
-                  <Button onClick={() => navigate('/map/layer-groups')}>Manage groups</Button>
+                  <Button onClick={() => navigate('/map/layers')}>Map Layers</Button>
                 </Stack>
               </Stack>
             ) : null}
@@ -880,68 +881,9 @@ export function MapImportPage() {
   )
 }
 
+/** Groups are managed from Map Layers — no separate tab. */
 export function MapLayerGroupsPage() {
-  const navigate = useNavigate()
-  const push = useToastStore((state) => state.push)
-  const refreshSession = useSessionStore((state) => state.refresh)
-  const [items, setItems] = useState(null)
-
-  const load = useCallback(async () => {
-    try {
-      setItems(await get('/map/layer-groups') || EMPTY_LIST)
-    } catch (error) {
-      setItems(EMPTY_LIST)
-      push(error?.message || 'Could not load groups.', 'error')
-    }
-  }, [push])
-
-  useEffect(() => { load() }, [load])
-
-  const sync = async (id) => {
-    try {
-      await post(`/map/layer-groups/${id}/sync`)
-      push('Synced to GeoServer.', 'success')
-      await load()
-      await refreshSession().catch(() => {})
-    } catch (error) {
-      push(error?.message || 'Sync failed.', 'error')
-    }
-  }
-
-  const remove = async (id) => {
-    try {
-      await del(`/map/layer-groups/${id}`)
-      push('Group deleted.', 'success')
-      await load()
-      await refreshSession().catch(() => {})
-    } catch (error) {
-      push(error?.message || 'Delete failed.', 'error')
-    }
-  }
-
-  if (!items) return <ExerciseLayout><LoadingState label="Loading groups" /></ExerciseLayout>
-
-  return (
-    <ExerciseLayout actions={<CreateAction label="New Group" onClick={() => navigate('/map/layer-groups/new')} />}>
-      <Stack spacing={1}>
-        {!items.length ? <Typography color="text.secondary">No layer groups yet.</Typography> : null}
-        {items.map((item) => (
-          <EntityCard
-            key={item.id}
-            title={item.label || item.code}
-            active={item.active}
-            actions={
-              <>
-                <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => navigate(`/map/layer-groups/${item.id}`)} />
-                <IconAction label="Sync" icon={<RefreshOutlinedIcon fontSize="small" />} onClick={() => sync(item.id)} />
-                <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} color="error" onClick={() => remove(item.id)} />
-              </>
-            }
-          />
-        ))}
-      </Stack>
-    </ExerciseLayout>
-  )
+  return <Navigate to="/map/layers" replace />
 }
 
 export function MapLayerGroupEditorPage() {
@@ -955,9 +897,12 @@ export function MapLayerGroupEditorPage() {
   const [form, setForm] = useState({
     gisServerId: '', code: '', label: '', gsLayerGroupName: '', sortOrder: 100,
     defaultVisible: false, active: true, transparent: true, baseLayer: false,
-    syncToGeoServer: true, members: [],
+    syncToGeoServer: false, members: [],
   })
   const [busy, setBusy] = useState(false)
+  const [ready, setReady] = useState(isNew)
+  const [missing, setMissing] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   useEffect(() => {
     get('/map/layers').then((rows) => setLayers(rows || EMPTY_LIST)).catch(() => setLayers(EMPTY_LIST))
@@ -966,11 +911,19 @@ export function MapLayerGroupEditorPage() {
   useEffect(() => {
     if (isNew) {
       if (servers[0]) setForm((current) => ({ ...current, gisServerId: String(servers[0].id) }))
+      setReady(true)
       return
     }
+    let live = true
+    setReady(false)
     get('/map/layer-groups').then((rows) => {
+      if (!live) return
       const found = (rows || []).find((row) => String(row.id) === String(id))
-      if (!found) return
+      if (!found) {
+        setMissing(true)
+        setReady(true)
+        return
+      }
       setForm({
         gisServerId: String(found.gisServerId),
         code: found.code,
@@ -981,14 +934,20 @@ export function MapLayerGroupEditorPage() {
         active: found.active !== false,
         transparent: found.transparent !== false,
         baseLayer: Boolean(found.baseLayer),
-        syncToGeoServer: true,
+        syncToGeoServer: false,
         members: (found.members || []).map((member) => ({
           mapLayerId: member.mapLayerId,
           sortOrder: member.sortOrder,
           styleName: member.styleName || '',
         })),
       })
+      setReady(true)
+    }).catch(() => {
+      if (!live) return
+      setMissing(true)
+      setReady(true)
     })
+    return () => { live = false }
   }, [id, isNew, servers])
 
   const save = async () => {
@@ -1004,9 +963,24 @@ export function MapLayerGroupEditorPage() {
       else await put(`/map/layer-groups/${id}`, body)
       push('Group saved.', 'success')
       await refreshSession().catch(() => {})
-      navigate('/map/layer-groups')
+      navigate('/map/layers')
     } catch (error) {
       push(error?.message || 'Could not save group.', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async () => {
+    setBusy(true)
+    try {
+      await del(`/map/layer-groups/${id}`)
+      push('Group deleted.', 'success')
+      await refreshSession().catch(() => {})
+      navigate('/map/layers', { replace: true })
+    } catch (error) {
+      push(error?.message || 'The group could not be deleted.', 'error')
+      setConfirmDelete(false)
     } finally {
       setBusy(false)
     }
@@ -1023,10 +997,31 @@ export function MapLayerGroupEditorPage() {
     })
   }
 
+  if (!ready) {
+    return (
+      <ExerciseLayout>
+        <LoadingState label="Opening group" />
+      </ExerciseLayout>
+    )
+  }
+
+  if (missing) {
+    return (
+      <ExerciseLayout>
+        <Stack spacing={2}>
+          <Typography variant="body2" color="text.secondary">This group is no longer available.</Typography>
+          <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/map/layers')} />
+        </Stack>
+      </ExerciseLayout>
+    )
+  }
+
   return (
     <ExerciseLayout>
       <Stack spacing={1.5}>
-        <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/map/layer-groups')} />
+        <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
+          <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/map/layers')} disabled={busy} />
+        </Box>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
           <SearchSelect
             size="small"
@@ -1060,7 +1055,27 @@ export function MapLayerGroupEditorPage() {
             />
           ))}
         </Box>
-        <IconAction label={busy ? 'Saving…' : 'Save group'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy || !form.code || !form.label} onClick={save} />
+        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+          <IconAction label={busy ? 'Saving…' : isNew ? 'Create Group' : 'Save Group'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy || !form.code || !form.label} onClick={save} />
+          {!isNew ? (
+            <IconAction
+              label="Delete"
+              icon={<DeleteOutlinedIcon fontSize="small" />}
+              color="error"
+              disabled={busy}
+              onClick={() => setConfirmDelete(true)}
+            />
+          ) : null}
+        </Stack>
+        <ConfirmDialog
+          open={confirmDelete}
+          title="Delete This Group?"
+          message="Delete this group? Layers in it are not deleted."
+          confirmLabel="Delete"
+          busy={busy}
+          onClose={() => { if (!busy) setConfirmDelete(false) }}
+          onConfirm={remove}
+        />
       </Stack>
     </ExerciseLayout>
   )

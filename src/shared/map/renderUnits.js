@@ -14,11 +14,19 @@ export function renderUnitsFromFilters(filters) {
   for (const filter of filters || []) {
     if (isGroupFilter(filter)) {
       const members = filter.members || []
-      // Partial member selection → one TileWMS per visible leaf layer.
-      // Whole group on → one TileWMS for the GeoServer layer group name.
-      if (filter.renderMode === 'members' || (members.length && members.some((member) => !member.visible) && members.some((member) => member.visible))) {
+      const mixed = members.length
+        && members.some((member) => member.visible)
+        && members.some((member) => !member.visible)
+      // Partial selection, or whole group on with no GeoServer group WMS name → member tiles.
+      const useMembers = filter.renderMode === 'members'
+        || mixed
+        || (filter.visible && !String(filter.layers || '').trim() && members.length)
+      if (useMembers) {
         for (const member of members) {
-          if (!member.visible) continue
+          const on = filter.renderMode === 'members' || mixed
+            ? Boolean(member.visible)
+            : Boolean(filter.visible)
+          if (!on || !member.layers) continue
           units.push({
             id: member.id,
             label: member.label,

@@ -223,14 +223,40 @@ export function hasCompat(air, aircraftId, weaponId) {
 }
 
 export function validateAirBook(air) {
+  const aircraftIds = new Set((air.aircraft || []).map((row) => String(row.id)))
+  const weaponIds = new Set((air.weapons || []).map((row) => String(row.id)))
+  const aircraftNames = new Set()
+  ;(air.aircraft || []).forEach((row) => {
+    if (!row.name?.trim()) throw new Error('Aircraft name is required.')
+    const key = String(row.name).trim().toLowerCase()
+    if (aircraftNames.has(key)) throw new Error(`Duplicate aircraft name: ${row.name}`)
+    aircraftNames.add(key)
+  })
+
   assertHoldingsCoverAllotments(air.holdings.aircraft, air.aircraftAllotments, 'Aircraft')
   assertHoldingsCoverAllotments(air.holdings.weapons, air.weaponAllotments, 'Weapons')
+
+  ;(air.holdings.aircraft || []).forEach((row) => {
+    if (!aircraftIds.has(String(row.typeId))) throw new Error('Aircraft holding references an unknown aircraft type.')
+  })
+  ;(air.holdings.weapons || []).forEach((row) => {
+    if (weaponIds.size && !weaponIds.has(String(row.typeId))) {
+      throw new Error('Weapon holding references an unknown weapon.')
+    }
+  })
+
+  const configKeys = new Set()
   ;(air.configs || []).forEach((row) => {
+    if (!aircraftIds.has(String(row.aircraftId))) throw new Error('Weapon config references an unknown aircraft.')
+    if (weaponIds.size && !weaponIds.has(String(row.weaponId))) throw new Error('Weapon config references an unknown weapon.')
     if (!hasCompat(air, row.aircraftId, row.weaponId)) {
       throw new Error('Weapon config requires a compatibility row for that aircraft and weapon.')
     }
     asQty(row.quantity, 'Config quantity')
     if (Number(row.quantity) < 1) throw new Error('Config quantity must be at least 1.')
+    const key = `${row.aircraftId}:${row.weaponId}`
+    if (configKeys.has(key)) throw new Error('The same weapon cannot be configured twice on one aircraft.')
+    configKeys.add(key)
   })
   return air
 }

@@ -56,7 +56,7 @@ export async function loadWorkbench(userId) {
     userFromEntity(row, { roles: roleRows, sides: sideRows }),
   ).map((user) => ({ ...user, protected: user.name === 'APEX' }))
 
-  applyMapCatalog(mapConfig)
+  applyMapCatalog(mapConfig, userId)
 
   setRemote({
     users,

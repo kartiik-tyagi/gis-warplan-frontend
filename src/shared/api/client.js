@@ -143,7 +143,8 @@ const sessionSchema = z.object({
   sections: z.array(z.object({ id: z.string(), kicker: z.string(), label: z.string(), icon: z.string() })),
   resources: z.array(z.object({ id: z.string(), name: z.string(), detail: z.string(), status: z.string() })),
   plans: z.array(z.object({ id: z.string(), name: z.string(), detail: z.string(), status: z.string() })),
-  filters: z.array(filterSchema).min(1),
+  // Empty when map catalog is not configured yet (fresh install — no map seed).
+  filters: z.array(filterSchema),
   phases: z.array(z.object({ id: z.string(), label: z.string(), filterIds: z.array(z.string()) })).default([]),
   canSelectScenario: z.boolean(),
   canSelectGame: z.boolean(),
@@ -157,12 +158,13 @@ const sessionSchema = z.object({
     dataCrs: z.string().optional(),
     viewCrs: z.string().optional(),
   }),
+  // Empty until map home centers are configured (fresh install has none).
   plannedCenters: z.array(z.object({
     id: z.string(),
     name: z.string(),
     latitude: z.number(),
     longitude: z.number(),
-  })).min(1),
+  })),
   mapService: z.string(),
   clockStart: z.string(),
   applicationName: z.string().min(1),
@@ -215,7 +217,9 @@ export async function getLoginContext() {
 function validate(session) {
   const parsed = sessionSchema.safeParse(session)
   if (!parsed.success) {
-    logger.error('session.invalid', { issues: parsed.error.issues.slice(0, 3).map((issue) => `${issue.path.join('.')}: ${issue.message}`) })
+    logger.error('session.invalid', {
+      issues: parsed.error.issues.slice(0, 5).map((issue) => `${issue.path.join('.')}: ${issue.message}`),
+    })
     throw new ApiError('The user profile could not be read.', 'VALIDATION')
   }
   setIdentity({ userId: parsed.data.profile.id, functionalities: parsed.data.functionalities })
@@ -379,6 +383,7 @@ export {
   setAlertMuted,
   setFlag,
   setLayerOpacity,
+  setLayerOpacities,
   setPlanView,
   setReplayPlaying,
   setScenarioPlaying,
