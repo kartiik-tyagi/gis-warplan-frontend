@@ -14,8 +14,8 @@ import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
-import SportsEsportsOutlinedIcon from '@mui/icons-material/SportsEsportsOutlined'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
+import { DiceIcon } from '../../shared/ui/exerciseIcons'
 import { del, get, post, put } from '../../shared/api/http'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
@@ -34,9 +34,24 @@ import { ScenarioAttachment, uploadAttachment } from './ScenarioAttachment'
 
 const EMPTY = {
   name: '',
+  dateTime: '',
   generalIdea: '',
   openingNarrative: '',
   specialIdea: '',
+}
+
+function toLocalInput(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 16)
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+function fromLocalInput(value) {
+  if (!value) return null
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 19)
 }
 
 function ScenarioList() {
@@ -140,7 +155,7 @@ function ScenarioList() {
                 <>
                   <IconAction label="Preview" icon={<VisibilityOutlinedIcon fontSize="small" />} onClick={() => navigate(`/exercise/scenarios/${item.id}/preview`)} />
                   <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => navigate(`/exercise/scenarios/${item.id}`)} />
-                  <IconAction label="Manage Games" icon={<SportsEsportsOutlinedIcon fontSize="small" />} onClick={() => navigate(`/exercise/games?scenarioId=${item.id}`)} />
+                  <IconAction label="Manage Games" icon={<DiceIcon fontSize="small" />} onClick={() => navigate(`/exercise/games?scenarioId=${item.id}`)} />
                   {item.active ? (
                     <IconAction label={activatingId === item.id ? 'Deactivating…' : 'Deactivate'} icon={<BlockOutlinedIcon fontSize="small" />} disabled={activatingId != null} onClick={() => deactivate(item)} />
                   ) : (
@@ -206,6 +221,12 @@ function ScenarioPreview() {
         {row.active ? <Chip color="success" label="Active Exercise" /> : null}
       </Stack>
 
+      {row.dateTime ? (
+        <Typography variant="body2" color="text.secondary">
+          Scenario Date and Time: {new Date(row.dateTime).toLocaleString()}
+        </Typography>
+      ) : null}
+
       {[
         ['General Idea', row.generalIdea],
         ['Opening Narrative', row.openingNarrative],
@@ -222,7 +243,7 @@ function ScenarioPreview() {
         <IconAction label="Back To List" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/exercise/scenarios')} />
         <IconAction
           label="Manage Games"
-          icon={<SportsEsportsOutlinedIcon fontSize="small" />}
+          icon={<DiceIcon fontSize="small" />}
           onClick={() => navigate(`/exercise/games?scenarioId=${id}`)}
         />
         <IconAction
@@ -269,6 +290,7 @@ function ScenarioEditor() {
         if (!live) return
         setForm({
           name: row.name || '',
+          dateTime: row.dateTime || '',
           generalIdea: row.generalIdea || '',
           openingNarrative: row.openingNarrative || '',
           specialIdea: row.specialIdea || '',
@@ -295,6 +317,7 @@ function ScenarioEditor() {
     setMessage('')
     const body = {
       name: form.name.trim(),
+      dateTime: fromLocalInput(form.dateTime),
       generalIdea: form.generalIdea || null,
       openingNarrative: form.openingNarrative || null,
       specialIdea: form.specialIdea || null,
@@ -370,6 +393,20 @@ function ScenarioEditor() {
         />
         {active ? <Chip color="success" label="Active Exercise" /> : null}
       </Stack>
+
+      <TextField
+        type="datetime-local"
+        label="Scenario Date and Time"
+        value={form.dateTime ? toLocalInput(form.dateTime) : ''}
+        onChange={(event) => change('dateTime', event.target.value)}
+        error={Boolean(errors.dateTime)}
+        helperText={errors.dateTime || undefined}
+        fullWidth
+        slotProps={{
+          inputLabel: { shrink: true },
+          htmlInput: { placeholder: '' },
+        }}
+      />
 
       <CollapsibleField title="General Idea" defaultOpen={false} error={Boolean(errors.generalIdea)}>
         <RichTextEditor

@@ -333,6 +333,9 @@ export function MapPublishPage() {
                   Add files
                   <input hidden multiple type="file" accept=".zip,.geojson,.json,.tif,.tiff,.dt0,.dt1,.dt2,.dted" onChange={(event) => onFiles(event.target.files)} />
                 </Button>
+                <Typography variant="caption" color="text.secondary">
+                  Allowed types: ZIP, GeoJSON, JSON, TIF, TIFF, DT0, DT1, DT2, DTED. Max size: 100 MB per file.
+                </Typography>
                 <Typography variant="body2" color="text.secondary">{items.length} file(s) selected</Typography>
                 <Button variant="contained" disabled={!items.length || !serverId} onClick={() => setStep(1)}>Next</Button>
               </Stack>

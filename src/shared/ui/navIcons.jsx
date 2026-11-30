@@ -18,13 +18,14 @@ import CropSquareOutlinedIcon from '@mui/icons-material/CropSquareOutlined'
 import TimelineOutlinedIcon from '@mui/icons-material/TimelineOutlined'
 import ToggleOnOutlinedIcon from '@mui/icons-material/ToggleOnOutlined'
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined'
-import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
 import AnchorOutlinedIcon from '@mui/icons-material/AnchorOutlined'
 import FlightOutlinedIcon from '@mui/icons-material/FlightOutlined'
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined'
 import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined'
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined'
 import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined'
+import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlineOutlined'
+import { ChakravyuIcon, DiceIcon } from './exerciseIcons'
 
 const ICONS = {
   layers: LayersOutlinedIcon,
@@ -52,7 +53,13 @@ const ICONS = {
   themes: PaletteOutlinedIcon,
   flags: ToggleOnOutlinedIcon,
   shield: ShieldOutlinedIcon,
-  flag: FlagOutlinedIcon,
+  flag: ChakravyuIcon,
+  chakravyu: ChakravyuIcon,
+  scenario: ChakravyuIcon,
+  dice: DiceIcon,
+  game: DiceIcon,
+  messenger: ChatBubbleOutlineIcon,
+  chat: ChatBubbleOutlineIcon,
   anchor: AnchorOutlinedIcon,
   flight: FlightOutlinedIcon,
   orbat: AccountTreeOutlinedIcon,

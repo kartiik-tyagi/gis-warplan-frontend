@@ -14,6 +14,7 @@ import {
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import CloseIcon from '@mui/icons-material/Close'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import MenuIcon from '@mui/icons-material/Menu'
 import { useSections } from '../../features/session/useSections'
@@ -114,12 +115,12 @@ function PopupMenuGroups({ sections, sectionId, onSelect }) {
           sx={{
             width: 'fit-content',
             maxWidth: '100%',
-            minHeight: 32,
+            minHeight: 34,
             py: 0.5,
             px: 0.75,
             borderRadius: 1,
-            typography: 'overline',
-            letterSpacing: '0.08em',
+            fontSize: 14,
+            lineHeight: '18px',
             fontWeight: 600,
             color: 'text.secondary',
           }}
@@ -129,7 +130,7 @@ function PopupMenuGroups({ sections, sectionId, onSelect }) {
           </ListItemIcon>
           <ListItemText
             primary={group.header}
-            slotProps={{ primary: { variant: 'overline', sx: { letterSpacing: '0.08em', fontWeight: 600 } } }}
+            slotProps={{ primary: { sx: { fontSize: 14, lineHeight: '18px', fontWeight: 600 } } }}
           />
         </ListItemButton>
         </Box>
@@ -143,7 +144,7 @@ function PopupMenuGroups({ sections, sectionId, onSelect }) {
                 sx={{ width: 'fit-content', maxWidth: 'calc(100% - 16px)', mx: 1, my: 0.25, pl: 1.5, borderRadius: 1, fontSize: 14, lineHeight: '18px', minHeight: 34 }}
               >
                 <ListItemIcon sx={{ color: section.id === sectionId ? 'primary.main' : 'text.secondary' }}>
-                  <NavIcon name={section.icon} />
+                  <EditOutlinedIcon fontSize="small" />
                 </ListItemIcon>
                 {section.label}
               </MenuItem>

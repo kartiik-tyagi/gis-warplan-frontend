@@ -51,10 +51,10 @@ export function navigationForFunctionalities(functionalities) {
 export function sectionsForFunctionalities(functionalities) {
   const sections = []
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_SCENARIO)) {
-    sections.push({ id: 'scenario', kicker: 'Exercise', label: 'Scenario Management', icon: 'flag' })
+    sections.push({ id: 'scenario', kicker: 'Exercise', label: 'Scenario Management', icon: 'chakravyu' })
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_GAME)) {
-    sections.push({ id: 'game', kicker: 'Exercise', label: 'Game Management', icon: 'control' })
+    sections.push({ id: 'game', kicker: 'Exercise', label: 'Game Management', icon: 'dice' })
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_MAP)) {
     sections.push({ id: 'map-servers', kicker: 'Map', label: 'Map Servers', icon: 'settings' })
@@ -117,6 +117,7 @@ export const SECTION_ROUTE = Object.freeze({
   users: '/access/users',
   roles: '/access/roles',
   icons: '/records/icons',
+  messenger: '/demo/messenger',
 })
 
 const SECTION_TITLE = Object.freeze({
@@ -139,6 +140,7 @@ const SECTION_TITLE = Object.freeze({
   users: 'Users',
   roles: 'Roles',
   icons: 'Assets',
+  messenger: 'Internal Messenger',
 })
 
 /** The work-window section for a path, or null when the map is showing on its own. */

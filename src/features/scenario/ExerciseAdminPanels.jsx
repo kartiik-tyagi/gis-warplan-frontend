@@ -27,6 +27,7 @@ import { useSessionStore } from '../session/useSessionStore'
 
 const EMPTY_SCENARIO = {
   name: '',
+  dateTime: '',
   generalIdea: '',
   openingNarrative: '',
   specialIdea: '',
@@ -279,14 +280,28 @@ export function ScenarioAdminPanel() {
       empty={EMPTY_SCENARIO}
       toBody={(form) => ({
         name: form.name.trim(),
+        dateTime: fromLocalInput(form.dateTime),
         generalIdea: form.generalIdea || null,
         openingNarrative: form.openingNarrative || null,
         specialIdea: form.specialIdea || null,
       })}
       primary={(item) => item.name}
-      secondary={(item) => clip(item.generalIdea)}
+      secondary={(item) => item.dateTime ? new Date(item.dateTime).toLocaleString() : clip(item.generalIdea)}
       extraFields={({ form, errors, change }) => (
         <>
+          <TextField
+            size="small"
+            type="datetime-local"
+            label="Scenario Date and Time"
+            value={form.dateTime ? toLocalInput(form.dateTime) : ''}
+            onChange={(event) => change('dateTime', event.target.value)}
+            error={Boolean(errors.dateTime)}
+            helperText={errors.dateTime || undefined}
+            slotProps={{
+              inputLabel: { shrink: true },
+              htmlInput: { placeholder: '' },
+            }}
+          />
           <TextField
             size="small"
             label="General Idea"

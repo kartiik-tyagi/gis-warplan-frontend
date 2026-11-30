@@ -1,12 +1,19 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { SECTION_PANEL, SECTION_ROUTE, sectionFromPath } from '../../shared/auth/access'
 import { EMPTY_LIST } from '../../shared/lib/empty'
+import { DEMO_SECTIONS, useDemoUiStore } from '../demo/useDemoUiStore'
 import { useChromeBus } from './useChromeBus'
 import { useSessionStore } from './useSessionStore'
 
 export function useSections() {
-  const sections = useSessionStore((state) => state.session?.sections ?? EMPTY_LIST)
+  const baseSections = useSessionStore((state) => state.session?.sections ?? EMPTY_LIST)
+  const demoEnabled = useDemoUiStore((state) => state.enabled)
+  const openMessenger = useDemoUiStore((state) => state.openMessenger)
+  const sections = useMemo(
+    () => (demoEnabled ? [...baseSections, ...DEMO_SECTIONS] : baseSections),
+    [baseSections, demoEnabled],
+  )
   const openPanel = useChromeBus((state) => state.open)
   const dismissDock = useChromeBus((state) => state.dismissDock)
   const navigate = useNavigate()
@@ -20,6 +27,9 @@ export function useSections() {
       : null
 
   const select = (id) => {
+    if (id === 'messenger') {
+      openMessenger()
+    }
     const route = SECTION_ROUTE[id]
     if (route) {
       setDockSection(null)

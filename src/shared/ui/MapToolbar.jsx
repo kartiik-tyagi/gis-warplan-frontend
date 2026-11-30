@@ -3,13 +3,14 @@ import { Box, Button, Divider, IconButton, Tooltip, useMediaQuery } from '@mui/m
 import { useTheme } from '@mui/material/styles'
 import CloseIcon from '@mui/icons-material/Close'
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined'
+import { useDemoUiStore } from '../../features/demo/useDemoUiStore'
 import { useNavigation } from '../../features/directory/useNavigation'
 import { NavIcon } from './navIcons'
 
 const GROUP_ICON = {
   tools: 'layers',
   plan: 'plan',
-  game: 'control',
+  game: 'dice',
   admin: 'settings',
 }
 
@@ -41,6 +42,7 @@ function ToolButton({ item, selected, onSelect, placement }) {
 
 export function MapToolbar({ orientation = 'horizontal', activeId, onSelect, onHide }) {
   const groups = useNavigation()
+  const demoEnabled = useDemoUiStore((state) => state.enabled)
   const theme = useTheme()
   const compact = useMediaQuery(theme.breakpoints.down('md'))
   const vertical = orientation === 'vertical'
@@ -123,7 +125,13 @@ export function MapToolbar({ orientation = 'horizontal', activeId, onSelect, onH
             )}
             {open
               ? group.items.map((item) => (
-                  <ToolButton key={item.id} item={item} selected={activeId === item.id} onSelect={onSelect} placement={placement} />
+                  <ToolButton
+                    key={item.id}
+                    item={item}
+                    selected={item.id === 'demo-ui' ? demoEnabled : activeId === item.id}
+                    onSelect={onSelect}
+                    placement={placement}
+                  />
                 ))
               : null}
           </Box>

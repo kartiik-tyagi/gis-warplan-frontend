@@ -8,7 +8,9 @@ import { del, httpBlob } from '../../shared/api/http'
 import { IconAction } from '../../shared/ui/IconAction'
 
 const ACCEPT = '.txt,.doc,.docx,.pdf,.jpg,.jpeg,.png,.gif,.webp'
+const ACCEPT_LABEL = 'TXT, DOC, DOCX, PDF, JPG, JPEG, PNG, GIF, WEBP'
 const MAX_BYTES = 50 * 1024 * 1024
+const MAX_LABEL = '50 MB'
 
 function extensionOf(name) {
   const parts = String(name || '').toLowerCase().split('.')
@@ -172,7 +174,7 @@ export function ScenarioAttachment({
     if (!file) return
 
     if (file.size > MAX_BYTES) {
-      setError('The file is larger than 50 MB.')
+      setError(`The file is larger than ${MAX_LABEL}.`)
       return
     }
 
@@ -249,9 +251,16 @@ export function ScenarioAttachment({
         p: 2,
       }}
     >
-      <Typography variant="subtitle2" sx={{ mb: 1.5 }}>
+      <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
         Attachment
       </Typography>
+      {!disabled ? (
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+          Allowed types: {ACCEPT_LABEL}. Max size: {MAX_LABEL}.
+        </Typography>
+      ) : (
+        <Box sx={{ mb: 1.5 }} />
+      )}
 
       <input ref={inputRef} type="file" accept={ACCEPT} hidden onChange={onFile} />
 

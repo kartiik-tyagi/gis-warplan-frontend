@@ -88,7 +88,8 @@ export function SearchSelect({
     stringify: (option) => (option.__action ? '' : labelOf(option)),
   })
 
-  const canClear = disableClearable ?? (required && !clearLabel)
+  // Keep clear (X) unless the caller disables it, or the field is required without an empty choice.
+  const clearDisabled = disableClearable ?? (required && !clearLabel)
   const [open, setOpen] = useState(false)
   const shown = !multiple && selected && !selected.__empty && !selected.__action ? labelOf(selected) : ''
   const [inputValue, setInputValue] = useState(shown)
@@ -118,7 +119,7 @@ export function SearchSelect({
       open={open}
       onOpen={() => setOpen(true)}
       onClose={() => setOpen(false)}
-      disableClearable={canClear}
+      disableClearable={clearDisabled}
       disableCloseOnSelect={multiple}
       blurOnSelect={!multiple}
       autoHighlight
@@ -135,7 +136,7 @@ export function SearchSelect({
         const filtered = filter(items.filter((option) => !option.__action), state)
         return actionItem ? [actionItem, ...filtered] : filtered
       }}
-      onChange={(_, next) => {
+      onChange={(_, next, reason) => {
         if (next?.__action) {
           setOpen(false)
           setInputValue(shown)
@@ -148,8 +149,12 @@ export function SearchSelect({
           return
         }
         setOpen(false)
-        if (!next || next.__empty) onChange?.('')
-        else if (!next.__orphan) onChange?.(valueOf(next))
+        if (reason === 'clear' || !next || next.__empty) {
+          setInputValue('')
+          onChange?.('')
+        } else if (!next.__orphan) {
+          onChange?.(valueOf(next))
+        }
       }}
       renderOption={(props, option, state) => {
         const { key, ...rest } = props

@@ -14,8 +14,9 @@ import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { del, get, post, put } from '../../shared/api/http'
-import { loadMoonPhases } from '../../shared/api/moonPhases'
+import { loadMoonPhases, moonPhaseOf } from '../../shared/api/moonPhases'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { logger } from '../../shared/lib/logger'
@@ -25,6 +26,7 @@ import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { RichTextEditor } from '../../shared/ui/richtext/RichTextEditor'
+import { RichTextView } from '../../shared/ui/richtext/RichTextView'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
 import { ExerciseLayout } from './ExerciseLayout'
@@ -202,6 +204,7 @@ function GameList() {
               active={Boolean(item.active)}
               actions={
                 <>
+                  <IconAction label="Preview" icon={<VisibilityOutlinedIcon fontSize="small" />} onClick={() => navigate(`/exercise/games/${item.id}/preview`)} />
                   <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => navigate(`/exercise/games/${item.id}`)} />
                   {item.active ? (
                     <IconAction label={activatingId === item.id ? 'Deactivating…' : 'Deactivate'} icon={<BlockOutlinedIcon fontSize="small" />} disabled={activatingId != null} onClick={(event) => deactivate(event, item)} />
@@ -238,6 +241,97 @@ function GameList() {
           }
         }}
       />
+    </Stack>
+  )
+}
+
+function GamePreview() {
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const push = useToastStore((state) => state.push)
+  const [row, setRow] = useState(null)
+  const [phases, setPhases] = useState(EMPTY_LIST)
+
+  useEffect(() => {
+    let live = true
+    loadMoonPhases()
+      .then((rows) => {
+        if (live) setPhases(rows)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
+
+  useEffect(() => {
+    let live = true
+    get(`/games/${id}`)
+      .then((data) => {
+        if (live) setRow(data)
+      })
+      .catch((error) => {
+        if (!live) return
+        push(error?.message || 'Game not found.', 'error')
+        navigate('/exercise/games', { replace: true })
+      })
+    return () => {
+      live = false
+    }
+  }, [id, navigate, push])
+
+  if (!row) return <LoadingState label="Opening game" />
+
+  const moonPhase = moonPhaseOf(phases, row.moonphases)
+  const scenarioQuery = row.scenarioId ? `?scenarioId=${row.scenarioId}` : ''
+
+  return (
+    <Stack spacing={2.5}>
+      <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+        <Typography variant="h5" sx={{ flex: 1, fontWeight: 600, color: 'text.primary' }}>
+          {row.name}
+        </Typography>
+        {row.active ? <Chip color="success" label="Active" /> : null}
+      </Stack>
+
+      <Stack spacing={1}>
+        {row.dateTime ? (
+          <Typography variant="body2" color="text.secondary">
+            Date and Time: {new Date(row.dateTime).toLocaleString()}
+          </Typography>
+        ) : null}
+        {row.sunrise || row.sunset ? (
+          <Typography variant="body2" color="text.secondary">
+            {[row.sunrise ? `Sunrise ${String(row.sunrise).slice(0, 5)}` : null, row.sunset ? `Sunset ${String(row.sunset).slice(0, 5)}` : null]
+              .filter(Boolean)
+              .join(' · ')}
+          </Typography>
+        ) : null}
+        {moonPhase ? (
+          <Typography variant="body2" color="text.secondary">
+            Moon Phase: {moonPhase.label}
+          </Typography>
+        ) : null}
+      </Stack>
+
+      <Box>
+        <Typography variant="subtitle2" sx={{ mb: 1 }}>Description</Typography>
+        <RichTextView html={row.description} />
+      </Box>
+
+      <Stack direction="row" spacing={1} justifyContent="flex-end" useFlexGap flexWrap="wrap">
+        <IconAction
+          label="Back To List"
+          icon={<ArrowBackIcon fontSize="small" />}
+          onClick={() => navigate(`/exercise/games${scenarioQuery}`)}
+        />
+        <IconAction
+          label="Edit"
+          icon={<EditOutlinedIcon fontSize="small" />}
+          onClick={() => navigate(`/exercise/games/${id}`)}
+          variant="contained"
+        />
+      </Stack>
     </Stack>
   )
 }
@@ -545,6 +639,14 @@ export function GameListPage() {
       }
     >
       <GameList />
+    </ExerciseLayout>
+  )
+}
+
+export function GamePreviewPage() {
+  return (
+    <ExerciseLayout>
+      <GamePreview />
     </ExerciseLayout>
   )
 }

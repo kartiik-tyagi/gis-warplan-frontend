@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useDemoUiStore } from '../demo/useDemoUiStore'
 import { useChromeBus } from './useChromeBus'
 import { useSessionStore } from './useSessionStore'
 
@@ -23,6 +24,11 @@ export function useChrome() {
   const select = (id) => {
     if (id === 'extent') {
       requestExtent()
+      return
+    }
+    if (id === 'demo-ui') {
+      const state = useDemoUiStore.getState()
+      state.setEnabled(!state.enabled)
       return
     }
     clearPin()

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Map from 'ol/Map'
 import View from 'ol/View'
 import TileLayer from 'ol/layer/Tile'
@@ -6,9 +6,21 @@ import TileWMS from 'ol/source/TileWMS'
 import Zoom from 'ol/control/Zoom'
 import ScaleLine from 'ol/control/ScaleLine'
 import { fromLonLat, toLonLat } from 'ol/proj'
-import { Box } from '@mui/material'
+import { Box, Typography } from '@mui/material'
 import 'ol/ol.css'
 import { useLocationPick } from '../shared/map/useLocationPick'
+
+/** OpenLayers default screen DPI (25.4 / 0.28). */
+const MAP_DPI = 25.4 / 0.28
+const INCHES_PER_METER = 39.37
+
+function formatScaleRatio(resolution, projection) {
+  if (resolution == null || !Number.isFinite(resolution) || resolution <= 0) return ''
+  const metersPerUnit = projection?.getMetersPerUnit?.() ?? 1
+  const denominator = Math.round(resolution * metersPerUnit * INCHES_PER_METER * MAP_DPI)
+  if (!Number.isFinite(denominator) || denominator <= 0) return ''
+  return `1:${denominator.toLocaleString('en-US')}`
+}
 
 function createTileLayer(serviceUrl, filter) {
   if (!serviceUrl || !filter?.layers) return null
@@ -93,6 +105,7 @@ export default function SituationMap({ view, serviceUrl, layers, resetToken, onP
   const onViewRef = useRef(onView)
   const onMapRef = useRef(onMap)
   const skipReset = useRef(true)
+  const [scaleRatio, setScaleRatio] = useState('')
   viewRef.current = view
   layersRef.current = layers
   serviceRef.current = serviceUrl
@@ -140,9 +153,11 @@ export default function SituationMap({ view, serviceUrl, layers, resetToken, onP
     const publishZoom = () => {
       const mapView = map.getView()
       const zoom = mapView.getZoom()
+      const resolution = mapView.getResolution() ?? null
       const rounded = zoom == null ? null : Math.round(zoom * 10) / 10
-      onViewRef.current?.({ zoom: rounded, resolution: mapView.getResolution() ?? null })
+      onViewRef.current?.({ zoom: rounded, resolution })
       if (rounded != null) onZoomRef.current?.(rounded)
+      if (showControls) setScaleRatio(formatScaleRatio(resolution, mapView.getProjection()))
     }
     map.getView().on('change:resolution', publishZoom)
     publishZoom()
@@ -155,6 +170,7 @@ export default function SituationMap({ view, serviceUrl, layers, resetToken, onP
       onMapRef.current?.(null)
       map.setTarget(null)
       mapRef.current = null
+      setScaleRatio('')
     }
   }, [serviceUrl, showControls])
 
@@ -210,12 +226,23 @@ export default function SituationMap({ view, serviceUrl, layers, resetToken, onP
   }, [focusKey])
 
   return (
-    <Box
-      ref={targetRef}
-      className="situation-map"
-      role="application"
-      aria-label={label}
-      sx={{ position: 'absolute', inset: 0, bgcolor: 'background.default' }}
-    />
+    <Box sx={{ position: 'absolute', inset: 0 }}>
+      <Box
+        ref={targetRef}
+        className="situation-map"
+        role="application"
+        aria-label={label}
+        sx={{ position: 'absolute', inset: 0, bgcolor: 'background.default' }}
+      />
+      {showControls && scaleRatio ? (
+        <Typography
+          component="div"
+          className="situation-map-scale-ratio"
+          aria-label={`Map scale ${scaleRatio}`}
+        >
+          {scaleRatio}
+        </Typography>
+      ) : null}
+    </Box>
   )
 }

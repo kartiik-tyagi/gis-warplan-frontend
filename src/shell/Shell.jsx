@@ -20,7 +20,9 @@ import {
   MapStylesPage,
 } from '../features/map/MapPublishPanel'
 import LoginPage from '../features/login/LoginPage'
-import { GameEditorPage, GameListPage } from '../features/scenario/GamePages'
+import { DemoChrome } from '../features/demo/DemoChrome'
+import { MessengerPage } from '../features/demo/MessengerPage'
+import { GameEditorPage, GameListPage, GamePreviewPage } from '../features/scenario/GamePages'
 import { ScenarioEditorPage, ScenarioListPage, ScenarioPreviewPage } from '../features/scenario/ScenarioPages'
 import { useChrome } from '../features/session/useChrome'
 import { useSessionStore } from '../features/session/useSessionStore'
@@ -75,6 +77,7 @@ function Workspace() {
     <Box sx={{ height: '100%', minHeight: 0 }}>
       <Frame />
       <WorkWindow />
+      <DemoChrome />
     </Box>
   )
 }
@@ -90,6 +93,7 @@ export default function Shell() {
         <Route path="/exercise/scenarios/:id/preview" element={<ScenarioPreviewPage />} />
         <Route path="/exercise/scenarios/:id" element={<ScenarioEditorPage />} />
         <Route path="/exercise/games" element={<GameListPage />} />
+        <Route path="/exercise/games/:id/preview" element={<GamePreviewPage />} />
         <Route path="/exercise/games/:id" element={<GameEditorPage />} />
         <Route path="/map/servers" element={<MapServersPage />} />
         <Route path="/map/servers/:id" element={<MapServerEditorPage />} />
@@ -123,6 +127,7 @@ export default function Shell() {
         <Route path="/access/users/:id" element={<UserEditorPage />} />
         <Route path="/access/roles" element={<RolesListPage />} />
         <Route path="/access/roles/:id" element={<RoleEditorPage />} />
+        <Route path="/demo/messenger" element={<MessengerPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
