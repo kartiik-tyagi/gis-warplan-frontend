@@ -127,7 +127,7 @@ export default function SituationMap({ view, serviceUrl, layers, resetToken, onP
       target: targetRef.current,
       layers: [],
       controls: showControls
-        ? [new Zoom(), new ScaleLine({ units: 'metric', bar: true, steps: 4, text: false, minWidth: 100 })]
+        ? [new Zoom(), new ScaleLine({ units: 'metric', bar: true, steps: 4, text: true, minWidth: 100 })]
         : [],
       view: new View({
         center: fromLonLat([Number(home.longitude) || 0, Number(home.latitude) || 0]),

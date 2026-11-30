@@ -29,7 +29,7 @@ export function EntityCard({
         cursor: onClick ? 'pointer' : 'default',
       }}
     >
-      <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0, height: oneLine ? 40 : undefined }}>
+      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0, height: oneLine ? 40 : undefined }}>
         {leading || null}
         <Typography
           variant="subtitle2"

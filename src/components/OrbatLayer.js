@@ -156,7 +156,9 @@ export function OrbatLayer({ map }) {
           ? symbol.image
           : new Circle({ radius: 6, fill: new Fill({ color: colour }), stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 2 }) }),
         text: new Text({
-          text: node.short_name || node.name,
+          text: node.airAllotted
+            ? `${node.short_name || node.name} · ${node.airAllotted}`
+            : (node.short_name || node.name),
           offsetY: symbol ? symbol.offsetY : -12,
           font: '12px Roboto',
           fill: new Fill({ color: viewerTheme.palette.text.primary }),

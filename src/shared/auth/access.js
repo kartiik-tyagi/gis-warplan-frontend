@@ -75,6 +75,9 @@ export function sectionsForFunctionalities(functionalities) {
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_ENUMS)) {
     sections.push({ id: 'enums', kicker: 'Standard Data', label: 'Enum Management', icon: 'table' })
   }
+  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_STANDARD_ORBAT)) {
+    sections.push({ id: 'air', kicker: 'Standard Data', label: 'Air', icon: 'orbat' })
+  }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_THEMES)) {
     sections.push({ id: 'themes', kicker: 'Standard Data', label: 'Themes', icon: 'themes' })
   }
@@ -109,6 +112,7 @@ export const SECTION_ROUTE = Object.freeze({
   themes: '/standard/themes',
   'node-types': '/standard/node-types',
   enums: '/standard/enums',
+  air: '/standard/air',
   audit: '/records/audit',
   users: '/access/users',
   roles: '/access/roles',
@@ -131,6 +135,7 @@ const SECTION_TITLE = Object.freeze({
   themes: 'Themes',
   'node-types': 'Node Types',
   enums: 'Enum Management',
+  air: 'Air Standard Data',
   audit: 'Audit',
   users: 'Users',
   roles: 'Roles',
