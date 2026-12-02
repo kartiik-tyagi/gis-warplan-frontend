@@ -4,6 +4,7 @@ import { PanelBody } from './workbench/Panels'
 
 const TITLES = {
   filters: 'Map Filters',
+  draw: 'Drawing Tools',
   orbat: 'ORBAT',
   'scenario-admin': 'Scenario Management',
   'game-admin': 'Game',

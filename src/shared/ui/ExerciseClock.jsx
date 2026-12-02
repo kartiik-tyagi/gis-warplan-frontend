@@ -14,8 +14,8 @@ export function ExerciseClock() {
     return () => window.clearInterval(timer)
   }, [status, tick])
 
-  const full = dayjs(epochMs).format('DD MMM YYYY HH:mm:ss')
-  const short = dayjs(epochMs).format('DD MMM HH:mm:ss')
+  const full = dayjs(epochMs).format('DD/MM/YYYY HH:mm [hrs]')
+  const short = dayjs(epochMs).format('DD/MM/YYYY HH:mm [hrs]')
 
   return (
     <Tooltip title={`Exercise time ${full}`}>

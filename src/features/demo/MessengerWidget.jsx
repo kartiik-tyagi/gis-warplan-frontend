@@ -22,6 +22,7 @@ import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
 import SendIcon from '@mui/icons-material/Send'
 import { useNavigate } from 'react-router-dom'
+import { formatDateTime } from '../../shared/lib/formatDateTime'
 import { scrollbarSx } from '../../shared/ui/scrollbar'
 import {
   fetchMessengerMessages,
@@ -92,11 +93,7 @@ function AvatarMark({ person, size = 32 }) {
 }
 
 function formatClock(at) {
-  try {
-    return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  } catch {
-    return ''
-  }
+  return formatDateTime(at, '')
 }
 
 function DockHeader({ title, unread, onToggle, collapsed, onClose, onOpenFull, leading }) {
@@ -325,13 +322,13 @@ export function MessengerWidget() {
           }
         />
 
-        <Box sx={{ px: 1.25, py: 0.5, borderBottom: 1, borderColor: 'divider', bgcolor: 'grey.50', color: 'text.secondary' }}>
+        <Box sx={{ px: 1.25, py: 0.5, borderBottom: 1, borderColor: 'divider', bgcolor: 'action.hover', color: 'text.secondary' }}>
           <Typography variant="caption" noWrap sx={{ display: 'block', color: 'text.secondary' }}>
             {active?.people?.map((person) => person.name).join(', ') || 'Internal team'}
           </Typography>
         </Box>
 
-        <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', px: 1.25, py: 1, bgcolor: 'grey.100', ...scrollbarSx }}>
+        <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', px: 1.25, py: 1, bgcolor: 'background.default', ...scrollbarSx }}>
           <Stack spacing={0.85}>
             {messages.map((message) => {
               const mine = message.senderId === roster?.me?.id || message.senderId === 'me'
@@ -345,7 +342,7 @@ export function MessengerWidget() {
                       px: 1,
                       py: 0.65,
                       borderRadius: 1.5,
-                      bgcolor: mine ? 'primary.main' : '#fff',
+                      bgcolor: mine ? 'primary.main' : 'background.paper',
                       color: mine ? 'primary.contrastText' : 'text.primary',
                       border: mine ? 0 : '1px solid',
                       borderColor: 'divider',
@@ -395,7 +392,7 @@ export function MessengerWidget() {
               border: 1,
               borderColor: 'divider',
               borderRadius: 5,
-              bgcolor: '#fff',
+              bgcolor: 'background.default',
               color: 'text.primary',
             }}
           />

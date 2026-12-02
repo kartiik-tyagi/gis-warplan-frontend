@@ -25,6 +25,7 @@ import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined'
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined'
 import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined'
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlineOutlined'
+import GamesIcon from '@mui/icons-material/Games'
 import { ChakravyuIcon, DiceIcon } from './exerciseIcons'
 
 const ICONS = {
@@ -43,6 +44,7 @@ const ICONS = {
   sessions: FiberManualRecordOutlinedIcon,
   playback: PlayCircleOutlinedIcon,
   simulation: SpeedOutlinedIcon,
+  games: GamesIcon,
   stream: SensorsOutlinedIcon,
   zones: CropSquareOutlinedIcon,
   routes: TimelineOutlinedIcon,

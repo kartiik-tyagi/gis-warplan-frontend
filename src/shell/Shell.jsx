@@ -43,6 +43,7 @@ import LoginPage from '../features/login/LoginPage'
 import { DemoChrome } from '../features/demo/DemoChrome'
 import { MessengerPage } from '../features/demo/MessengerPage'
 import { GameEditorPage, GameListPage, GamePreviewPage } from '../features/scenario/GamePages'
+import { NationalTerrainEditorPage, NationalTerrainPage, RmExecutiveDirectivesEditorPage, RmExecutiveDirectivesPage } from '../features/scenario/ExercisePlaceholderPages'
 import { ScenarioEditorPage, ScenarioListPage, ScenarioPreviewPage } from '../features/scenario/ScenarioPages'
 import { useChrome } from '../features/session/useChrome'
 import { useSessionStore } from '../features/session/useSessionStore'
@@ -112,9 +113,13 @@ export default function Shell() {
         <Route path="/exercise/scenarios" element={<ScenarioListPage />} />
         <Route path="/exercise/scenarios/:id/preview" element={<ScenarioPreviewPage />} />
         <Route path="/exercise/scenarios/:id" element={<ScenarioEditorPage />} />
+        <Route path="/exercise/rm-executive-directives" element={<RmExecutiveDirectivesPage />} />
+        <Route path="/exercise/rm-executive-directives/:id" element={<RmExecutiveDirectivesEditorPage />} />
         <Route path="/exercise/games" element={<GameListPage />} />
         <Route path="/exercise/games/:id/preview" element={<GamePreviewPage />} />
         <Route path="/exercise/games/:id" element={<GameEditorPage />} />
+        <Route path="/exercise/national-terrain" element={<NationalTerrainPage />} />
+        <Route path="/exercise/national-terrain/:id" element={<NationalTerrainEditorPage />} />
         <Route path="/map/servers" element={<MapServersPage />} />
         <Route path="/map/servers/:id" element={<MapServerEditorPage />} />
         <Route path="/map/layers" element={<MapLayersPage />} />

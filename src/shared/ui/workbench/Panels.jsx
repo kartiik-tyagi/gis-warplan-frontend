@@ -4,6 +4,7 @@ import { canOpenOrbat } from '../../auth/access'
 import OrbatPanel from '../../../features/orbat/OrbatPanel'
 import { ScenarioAdminPanel, GameAdminPanel } from '../../../features/scenario/ExerciseAdminPanels'
 import { FilterList } from '../FilterList'
+import { DrawToolsPanel } from './DrawToolsPanel'
 
 function Caption({ children }) {
   return (
@@ -15,6 +16,7 @@ function Caption({ children }) {
 
 export function PanelBody({ panel }) {
   if (panel === 'filters') return <FilterList />
+  if (panel === 'draw') return <DrawToolsPanel />
   if (panel === 'orbat') return <OrbatGate />
   if (panel === 'scenario-admin') return <ScenarioAdminPanel />
   if (panel === 'game-admin') return <GameAdminPanel />

@@ -18,6 +18,7 @@ import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { del, get, post, put } from '../../shared/api/http'
 import { loadMoonPhases } from '../../shared/api/moonPhases'
 import { EMPTY_LIST } from '../../shared/lib/empty'
+import { formatDateTime } from '../../shared/lib/formatDateTime'
 import { logger } from '../../shared/lib/logger'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { IconAction } from '../../shared/ui/IconAction'
@@ -286,7 +287,7 @@ export function ScenarioAdminPanel() {
         specialIdea: form.specialIdea || null,
       })}
       primary={(item) => item.name}
-      secondary={(item) => item.dateTime ? new Date(item.dateTime).toLocaleString() : clip(item.generalIdea)}
+      secondary={(item) => item.dateTime ? formatDateTime(item.dateTime) : clip(item.generalIdea)}
       extraFields={({ form, errors, change }) => (
         <>
           <TextField
@@ -410,7 +411,7 @@ export function GameAdminPanel() {
           metadata: null,
         })}
         primary={(item) => item.name}
-        secondary={(item) => item.dateTime ? new Date(item.dateTime).toLocaleString() : clip(item.description)}
+        secondary={(item) => item.dateTime ? formatDateTime(item.dateTime) : clip(item.description)}
         disabledNote="Choose a scenario to manage its games."
         extraFields={({ form, errors, change, selected }) => (
           <>

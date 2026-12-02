@@ -26,6 +26,7 @@ import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { RichTextEditor } from '../../shared/ui/richtext/RichTextEditor'
+import { formatDateTime } from '../../shared/lib/formatDateTime'
 import { RichTextView } from '../../shared/ui/richtext/RichTextView'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
@@ -223,7 +224,7 @@ function ScenarioPreview() {
 
       {row.dateTime ? (
         <Typography variant="body2" color="text.secondary">
-          Scenario Date and Time: {new Date(row.dateTime).toLocaleString()}
+          Scenario Date and Time: {formatDateTime(row.dateTime)}
         </Typography>
       ) : null}
 

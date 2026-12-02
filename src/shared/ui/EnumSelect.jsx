@@ -30,7 +30,8 @@ export function EnumSelect({
   id,
 }) {
   const fieldId = id || `enum-${String(label || 'field').toLowerCase().replace(/\s+/g, '-')}`
-  const current = value ?? ''
+  const matched = options.find((option) => String(getOptionValue(option) ?? '') === String(value ?? ''))
+  const current = matched !== undefined ? getOptionValue(matched) : ''
   return (
     <FormControl size={size} fullWidth={fullWidth} required={required} disabled={disabled}>
       <InputLabel id={`${fieldId}-label`}>{label}</InputLabel>

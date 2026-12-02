@@ -16,6 +16,7 @@ import {
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlineOutlined'
 import SendIcon from '@mui/icons-material/Send'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
+import { formatDateTime } from '../../shared/lib/formatDateTime'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { scrollbarSx } from '../../shared/ui/scrollbar'
 import { IconAction } from '../../shared/ui/IconAction'
@@ -210,7 +211,7 @@ function MessengerWorkspace() {
             overflow: 'auto',
             px: 2,
             py: 1.5,
-            bgcolor: 'grey.100',
+            bgcolor: 'background.default',
             ...scrollbarSx,
           }}
         >
@@ -227,7 +228,7 @@ function MessengerWorkspace() {
                       px: 1.5,
                       py: 1,
                       borderRadius: 2,
-                      bgcolor: mine ? 'primary.main' : '#fff',
+                      bgcolor: mine ? 'primary.main' : 'background.paper',
                       color: mine ? 'primary.contrastText' : 'text.primary',
                       border: mine ? 0 : '1px solid',
                       borderColor: 'divider',
@@ -243,7 +244,7 @@ function MessengerWorkspace() {
                       {message.text}
                     </Typography>
                     <Typography sx={{ display: 'block', mt: 0.5, opacity: 0.75, textAlign: 'right', fontSize: 11, color: 'inherit' }}>
-                      {new Date(message.at).toLocaleString()}
+                      {formatDateTime(message.at)}
                     </Typography>
                   </Box>
                 </Stack>
@@ -277,7 +278,7 @@ function MessengerWorkspace() {
               border: 1,
               borderColor: 'divider',
               borderRadius: 2,
-              bgcolor: '#fff',
+              bgcolor: 'background.default',
               color: 'text.primary',
               fontSize: 14,
             }}

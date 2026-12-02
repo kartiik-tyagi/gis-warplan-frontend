@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
 import { Box, Checkbox, FormControlLabel, Typography } from '@mui/material'
+import { useDemoUiStore } from '../../features/demo/useDemoUiStore'
 import { useSessionStore } from '../../features/session/useSessionStore'
 import { SHOW_TOPBAR_APPLICATION_ICON } from '../brand'
+import { AlertsMenu } from './AlertsMenu'
 import { BrandMark } from './BrandMark'
 import { ScenarioContext } from './ScenarioContext'
 import { UserMenu } from './UserMenu'
@@ -27,6 +29,7 @@ export function TopBar({ menu, leading, trailing, menuOpen, onMenuOpenChange, fl
   const applicationName = useSessionStore((state) => state.session?.applicationName || '')
   const logoUrl = useSessionStore((state) => state.session?.logoUrl || '')
   const faviconUrl = useSessionStore((state) => state.session?.faviconUrl || '')
+  const demoEnabled = useDemoUiStore((state) => state.enabled)
 
   useEffect(() => {
     if (applicationName) document.title = applicationName
@@ -76,6 +79,7 @@ export function TopBar({ menu, leading, trailing, menuOpen, onMenuOpenChange, fl
       </Box>
       <Box sx={{ flex: { xs: 1, lg: 0 } }} />
       {trailing}
+      {demoEnabled ? <AlertsMenu /> : null}
       <UserMenu open={menuOpen} onOpenChange={onMenuOpenChange} />
     </Box>
   )

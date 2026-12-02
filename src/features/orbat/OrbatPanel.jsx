@@ -2,13 +2,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Alert,
   Box,
+  Button,
   Chip,
   Dialog,
+  DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   Menu,
   MenuItem,
   Stack,
+  Switch,
   Tab,
   Tabs,
   Typography,
@@ -47,6 +51,7 @@ import { createAppTheme } from '../../shared/theme/createAppTheme'
 import { IconField } from '../../shared/ui/IconPicker'
 import { SideIconColorField, SIDE_ICON_COLOR_FALLBACK } from '../../shared/ui/SideIconColorField'
 import { OrbatTree } from './OrbatTree'
+import { OrbatViewPanel } from './OrbatViewPanel'
 import { addChild, descendantIds, indexNodes, nodesOf, removeSubtree, reparent, sameNodes, updateNode } from './orbatDoc'
 import { AirAllotmentPanel } from '../air/AirAllotmentPanel'
 import {
@@ -186,7 +191,13 @@ export default function OrbatPanel() {
   const dirty = Boolean(record) && (!sameNodes(nodes, serverNodes) || airDirty)
   const status = statusOf(record)
   const canRevise = tab === 'playing' && (canPlaying || canAlliance) && Boolean(record)
-  const editable = tab === 'standard' ? canStandard && Boolean(record) : canRevise && status !== 'finalized'
+  const canEdit = tab === 'standard' ? canStandard && Boolean(record) : canRevise && status !== 'finalized'
+  const [editMode, setEditMode] = useState(false)
+  const editable = canEdit && editMode
+
+  useEffect(() => {
+    setEditMode(false)
+  }, [tab, sideId, orbatId])
 
   const sidesById = useMemo(() => new Map((sides || []).map((side) => [side.id, side])), [sides])
   const countrySides = useMemo(() => (sides || []).filter((side) => side.kind === 'country'), [sides])
@@ -603,12 +614,39 @@ export default function OrbatPanel() {
     setDialog(null)
   }
 
-  const toggleHold = async (id) => {
+  const depthOf = useCallback((nodeId) => {
+    let depth = 0
+    let current = index.byId.get(nodeId)
+    const seen = new Set()
+    while (current?.parentId && !seen.has(current.id)) {
+      seen.add(current.id)
+      depth += 1
+      current = index.byId.get(current.parentId)
+    }
+    return depth
+  }, [index])
+
+  const levelPeerIds = useCallback((nodeId) => {
+    const targetDepth = depthOf(nodeId)
+    return nodes
+      .filter((item) => item.sourceNodeId && depthOf(item.id) === targetDepth)
+      .map((item) => item.id)
+  }, [nodes, depthOf])
+
+  const toggleHold = (id) => {
     const node = index.byId.get(id)
     if (!node?.sourceNodeId || tab !== 'playing' || !editable) return
-    const next = updateNode(nodes, id, { participationHeld: !node.participationHeld })
-    setNodes(next)
     setMenu(null)
+    setDialog({ kind: 'hold', id, held: !node.participationHeld })
+  }
+
+  const applyHold = async (scope) => {
+    if (dialog?.kind !== 'hold') return
+    const { id, held } = dialog
+    const targetIds = scope === 'all' ? new Set(levelPeerIds(id)) : new Set([id])
+    const next = nodes.map((item) => (targetIds.has(item.id) ? { ...item, participationHeld: held } : item))
+    setNodes(next)
+    setDialog(null)
     await save(record?.metadata, next)
   }
 
@@ -717,18 +755,19 @@ export default function OrbatPanel() {
 
   return (
     <Stack spacing={1.5}>
-      {showStandard && showPlaying ? (
-        <Tabs
-          value={tab}
-          onChange={(_, value) => guard(() => setTab(value))}
-          variant="fullWidth"
-          sx={{ minHeight: 36, '& .MuiTab-root': { minHeight: 36, textTransform: 'none' } }}
-        >
-          <Tab value="standard" label="Standard" />
-          <Tab value="playing" label="Playing" />
-        </Tabs>
-      ) : null}
+      <Tabs
+        value={tab}
+        onChange={(_, value) => guard(() => setTab(value))}
+        variant="fullWidth"
+        sx={{ minHeight: 36, '& .MuiTab-root': { minHeight: 36, textTransform: 'none' } }}
+      >
+        <Tab value="view" label="View ORBAT" />
+        {showStandard ? <Tab value="standard" label="Standard" /> : null}
+        {showPlaying ? <Tab value="playing" label="Playing" /> : null}
+      </Tabs>
 
+      {tab === 'view' ? <OrbatViewPanel /> : (
+      <>
       {tab === 'standard' ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <SearchSelect
@@ -809,6 +848,23 @@ export default function OrbatPanel() {
           {tab === 'playing' ? <Chip size="small" label={status} color={status === 'finalized' ? 'success' : 'default'} /> : null}
           {dirty ? <Chip size="small" label="Unsaved" color="warning" /> : null}
           <Box sx={{ flex: 1 }} />
+          {canEdit ? (
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  checked={editMode}
+                  disabled={saving}
+                  onChange={(_, checked) => {
+                    if (checked) setEditMode(true)
+                    else guard(() => setEditMode(false))
+                  }}
+                />
+              }
+              label="Edit"
+              sx={{ ml: 0, mr: 0.5, gap: 0.25, '& .MuiFormControlLabel-label': { fontSize: 12, fontWeight: 600, lineHeight: 1 } }}
+            />
+          ) : null}
           {editable ? (
             <>
               <IconAction label="Discard" icon={<UndoIcon fontSize="small" />} disabled={!dirty || saving} onClick={resetDraft} />
@@ -833,7 +889,7 @@ export default function OrbatPanel() {
         <Caption>
           {tab === 'standard'
             ? !countrySides.length
-              ? 'No country sides yet. Open Users and sides to add a side first.'
+              ? 'No sides yet. Open Users and sides to add a side first.'
               : standard === null
                 ? 'This side has no standard ORBAT yet.'
                 : 'Choose a side.'
@@ -961,6 +1017,25 @@ export default function OrbatPanel() {
         onAllotAir={(id) => openAirAllotment(id)}
       />
       <ForceDialog open={dialog?.kind === 'force'} themes={themes} onClose={() => setDialog(null)} onSubmit={createForce} />
+      <Dialog open={dialog?.kind === 'hold'} onClose={saving ? undefined : () => setDialog(null)} fullWidth maxWidth="xs">
+        <DialogTitle>{dialog?.held ? 'Deactivate User' : 'Activate User'}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            {dialog?.held
+              ? `Deactivate only ${index.byId.get(dialog?.id)?.name || 'this user'}, or deactivate all ${dialog?.id ? levelPeerIds(dialog.id).length : 0} users at this level?`
+              : `Activate only ${index.byId.get(dialog?.id)?.name || 'this user'}, or activate all ${dialog?.id ? levelPeerIds(dialog.id).length : 0} users at this level?`}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDialog(null)} disabled={saving}>Cancel</Button>
+          <Button variant="outlined" onClick={() => applyHold('one')} disabled={saving}>
+            {dialog?.held ? 'Deactivate Selected' : 'Activate Selected'}
+          </Button>
+          <Button variant="contained" color={dialog?.held ? 'warning' : 'primary'} onClick={() => applyHold('all')} disabled={saving}>
+            {dialog?.held ? 'Deactivate All at Level' : 'Activate All at Level'}
+          </Button>
+        </DialogActions>
+      </Dialog>
       <PlayingSideDialog
         open={dialog?.kind === 'playing-side'}
         sides={freeCountries}
@@ -1012,6 +1087,8 @@ export default function OrbatPanel() {
           next?.run()
         }}
       />
+      </>
+      )}
     </Stack>
   )
 }

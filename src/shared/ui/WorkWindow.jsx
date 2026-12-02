@@ -179,9 +179,10 @@ export function WorkWindow() {
           '&:active': { cursor: 'grabbing' },
         }}
       >
-        <DragIndicatorIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+        <DragIndicatorIcon fontSize="small" sx={{ color: 'text.secondary', flexShrink: 0 }} />
         <SectionSwitcher currentId={section.id} title={section.title} />
-        <IconButton aria-label="Close" size="small" onClick={() => navigate('/')}>
+        <Box sx={{ flex: 1 }} />
+        <IconButton aria-label="Close" size="small" onClick={() => navigate('/')} sx={{ flexShrink: 0 }}>
           <CloseIcon fontSize="small" />
         </IconButton>
       </Box>

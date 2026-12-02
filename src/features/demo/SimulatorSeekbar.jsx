@@ -26,6 +26,7 @@ import StopIcon from '@mui/icons-material/Stop'
 import { DEMO_DOCK_BOTTOM } from './demoLayout'
 import { DRY_RUN_SPEEDS, fetchSimulatorTimeline, STEP_UNITS } from './mockApi'
 import { useDemoUiStore } from './useDemoUiStore'
+import { formatDateTime } from '../../shared/lib/formatDateTime'
 
 const barSx = {
   position: 'fixed',
@@ -53,18 +54,7 @@ const toggleSx = {
 }
 
 function formatSimTime(ms) {
-  if (ms == null) return '—'
-  try {
-    return new Date(ms).toLocaleString([], {
-      month: 'short',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
+  return formatDateTime(ms)
 }
 
 function toLocalInput(ms) {

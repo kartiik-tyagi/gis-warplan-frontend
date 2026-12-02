@@ -31,12 +31,17 @@ export function OrbatLayer({ map }) {
       layers: [layer],
       filter: (feature) => membersOf(feature).length === 1 && useOrbatPicture.getState().editable,
     })
+    const baseHandleDown = translate.handleDownEvent.bind(translate)
+    translate.handleDownEvent = (event) => {
+      if (event.originalEvent?.button !== 0) return false
+      return baseHandleDown(event)
+    }
     map.addLayer(layer)
     map.addInteraction(translate)
 
     let armed = false
-    const onDown = () => {
-      armed = true
+    const onDown = (event) => {
+      armed = event.button === 0
     }
     const onClick = (event) => {
       if (!armed) return

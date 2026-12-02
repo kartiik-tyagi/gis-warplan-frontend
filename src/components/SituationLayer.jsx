@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Box, Paper, Typography } from '@mui/material'
+import { Box, Chip, Divider, Paper, Stack, Typography } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import Feature from 'ol/Feature'
 import Point from 'ol/geom/Point'
@@ -48,47 +48,107 @@ function samePlace(items) {
   return items.every((item) => Number(item.latitude).toFixed(4) === firstLat && Number(item.longitude).toFixed(4) === firstLon)
 }
 
+function HoverRow({ label, value }) {
+  if (!value) return null
+  return (
+    <Stack direction="row" spacing={1} justifyContent="space-between" alignItems="baseline">
+      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, flexShrink: 0 }}>
+        {label}
+      </Typography>
+      <Typography variant="caption" color="text.primary" sx={{ textAlign: 'right', wordBreak: 'break-word' }}>
+        {value}
+      </Typography>
+    </Stack>
+  )
+}
+
 function HoverCard() {
   const hover = useSituation((state) => state.hover)
   if (!hover?.items?.length) return null
   const items = hover.items
   const single = items.length === 1 ? items[0] : null
+  const accent = single?.colour || 'primary.main'
   return (
     <Paper
-      elevation={6}
+      elevation={8}
       sx={{
         position: 'fixed',
         left: hover.x + 14,
         top: hover.y + 14,
         zIndex: 1400,
-        px: 1.25,
-        py: 0.75,
-        maxWidth: 280,
+        minWidth: 220,
+        maxWidth: 300,
         pointerEvents: 'none',
         bgcolor: 'background.paper',
         color: 'text.primary',
+        border: 1,
+        borderColor: 'divider',
+        borderRadius: 2,
+        overflow: 'hidden',
       }}
     >
+      <Box sx={{ height: 4, bgcolor: accent }} />
       {single ? (
-        <Box>
-          <Typography variant="body2">{single.name}</Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{single.typeName || 'Node'}</Typography>
-          {single.code ? <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{single.code}</Typography> : null}
-          {single.locationName ? <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{single.locationName}</Typography> : null}
-          {single.homeSideName ? <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{single.homeSideName}</Typography> : null}
-          {single.parentName ? <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Under {single.parentName}</Typography> : null}
-          {single.orbatName ? <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{single.orbatName}</Typography> : null}
+        <Box sx={{ px: 1.5, py: 1.25 }}>
+          <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" sx={{ mb: 0.75 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
+              {single.name}
+            </Typography>
+            <Chip
+              size="small"
+              label={single.typeName || 'Node'}
+              color="primary"
+              variant="outlined"
+              sx={{ height: 20, fontSize: 10, fontWeight: 700, '& .MuiChip-label': { px: 0.75 } }}
+            />
+          </Stack>
+          {(single.code || single.locationName || single.homeSideName || single.parentName || single.orbatName) ? (
+            <>
+              <Divider sx={{ mb: 0.75 }} />
+              <Stack spacing={0.4}>
+                <HoverRow label="Code" value={single.code} />
+                <HoverRow label="Location" value={single.locationName} />
+                <HoverRow label="Side" value={single.homeSideName} />
+                <HoverRow label="Parent" value={single.parentName} />
+                <HoverRow label="ORBAT" value={single.orbatName} />
+              </Stack>
+            </>
+          ) : null}
         </Box>
       ) : (
-        <Box>
-          <Typography variant="body2">{items.length} at this place</Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+        <Box sx={{ px: 1.5, py: 1.25 }}>
+          <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" sx={{ mb: 0.5 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+              {items.length} Units
+            </Typography>
+            <Chip
+              size="small"
+              label={samePlace(items) ? 'Co-located' : 'Cluster'}
+              color="primary"
+              sx={{ height: 20, fontSize: 10, fontWeight: 700, '& .MuiChip-label': { px: 0.75 } }}
+            />
+          </Stack>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>
             {samePlace(items) ? 'They share one position.' : 'Zoom in to separate them.'}
           </Typography>
-          {items.slice(0, 6).map((item) => (
-            <Typography key={item.id} variant="caption" sx={{ display: 'block' }}>{item.name} · {item.typeName || 'Node'}</Typography>
-          ))}
-          {items.length > 6 ? <Typography variant="caption" color="text.secondary">and {items.length - 6} more</Typography> : null}
+          <Divider sx={{ mb: 0.75 }} />
+          <Stack spacing={0.4}>
+            {items.slice(0, 6).map((item) => (
+              <Stack key={item.id} direction="row" spacing={1} justifyContent="space-between" alignItems="center">
+                <Typography variant="caption" sx={{ fontWeight: 600 }} noWrap>
+                  {item.name}
+                </Typography>
+                <Typography variant="caption" color="text.secondary" noWrap>
+                  {item.typeName || 'Node'}
+                </Typography>
+              </Stack>
+            ))}
+            {items.length > 6 ? (
+              <Typography variant="caption" color="primary.main" sx={{ fontWeight: 600, pt: 0.25 }}>
+                +{items.length - 6} more
+              </Typography>
+            ) : null}
+          </Stack>
         </Box>
       )}
     </Paper>
@@ -105,6 +165,7 @@ function detailOf(feature) {
     homeSideName: feature.get('homeSideName') || '',
     parentName: feature.get('parentName') || '',
     orbatName: feature.get('orbatName') || '',
+    colour: feature.get('colour') || '',
     latitude: feature.get('latitude'),
     longitude: feature.get('longitude'),
   }

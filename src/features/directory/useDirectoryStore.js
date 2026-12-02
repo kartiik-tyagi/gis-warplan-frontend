@@ -23,6 +23,7 @@ export const useDirectoryStore = create((set, get) => ({
   symbolId: 'friendly-infantry',
   pending: null,
   measure: '',
+  measureDurationSec: 5,
   selectedId: null,
   entityOpen: false,
   graphicQuery: { layer: '', phase: '' },
@@ -78,6 +79,10 @@ export const useDirectoryStore = create((set, get) => ({
   },
   setMeasure(measure) {
     set({ measure })
+  },
+  setMeasureDurationSec(sec) {
+    const parsed = Number(sec)
+    set({ measureDurationSec: Number.isFinite(parsed) && parsed >= 0 ? parsed : 5 })
   },
   select(id, entityOpen = false) {
     set({ selectedId: id, entityOpen })

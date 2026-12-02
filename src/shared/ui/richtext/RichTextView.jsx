@@ -15,14 +15,16 @@ export function RichTextView({ html, sx, empty = '—' }) {
       className="rich-text-view"
       sx={{
         color: 'text.primary',
-        fontSize: '0.95rem',
+        fontFamily: 'Arial, sans-serif',
+        fontSize: '14px',
         lineHeight: 1.65,
         '& p': { m: 0, mb: 1 },
         '& p:last-child': { mb: 0 },
         '& h2, & h3': { m: 0, mb: 1, fontWeight: 600 },
         '& h2': { fontSize: '1.15rem' },
         '& h3': { fontSize: '1.05rem' },
-        '& ul, & ol': { m: 0, mb: 1, pl: 2.5 },
+        '& ul': { m: 0, mb: 1, pl: 2.5, listStyleType: 'disc' },
+        '& ol': { m: 0, mb: 1, pl: 2.5, listStyleType: 'decimal' },
         '& strong': { fontWeight: 700 },
         '& em': { fontStyle: 'italic' },
         '& u': { textDecoration: 'underline' },

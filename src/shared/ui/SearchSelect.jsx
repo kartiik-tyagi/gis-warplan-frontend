@@ -56,13 +56,13 @@ export function SearchSelect({
   'aria-label': ariaLabel,
 }) {
   const labelOf = (option) => {
-    if (!option || option.__empty) return clearLabel || ''
+    if (option == null || option.__empty) return clearLabel || ''
     if (option.__action) return action?.label || ''
     if (option.__orphan) return String(option.raw ?? '')
     return getOptionLabel(option) ?? ''
   }
   const valueOf = (option) => {
-    if (!option || option.__empty) return ''
+    if (option == null || option.__empty) return ''
     if (option.__action) return '__action'
     if (option.__orphan) return option.raw
     return getOptionValue(option)
@@ -109,6 +109,7 @@ export function SearchSelect({
         onInputChange: (_, next, reason) => {
           if (reason === 'input') setInputValue(next)
           else if (reason === 'clear') setInputValue('')
+          else if (reason === 'reset') setInputValue(next)
           else if (!open) setInputValue(shown)
         },
       })}
@@ -144,15 +145,16 @@ export function SearchSelect({
           return
         }
         if (multiple) {
-          const picked = (next || []).filter((option) => !option.__empty && !option.__orphan && !option.__action)
+          const picked = (next || []).filter((option) => option != null && !option.__empty && !option.__action)
           onChange?.(picked.map(valueOf))
           return
         }
         setOpen(false)
-        if (reason === 'clear' || !next || next.__empty) {
+        if (reason === 'clear' || next == null || next === '' || next.__empty) {
           setInputValue('')
           onChange?.('')
         } else if (!next.__orphan) {
+          setInputValue(labelOf(next))
           onChange?.(valueOf(next))
         }
       }}
@@ -215,7 +217,7 @@ export function SearchSelect({
           {...params}
           label={hiddenLabel ? undefined : label}
           hiddenLabel={hiddenLabel}
-          required={required}
+          required={multiple ? (required && selected.length === 0) : required}
           error={error}
           helperText={helperText}
           placeholder={placeholder ?? ''}

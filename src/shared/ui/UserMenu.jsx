@@ -70,7 +70,7 @@ export function UserMenu({ open = false, onOpenChange, buttonRef }) {
 
   return (
     <>
-      <IconButton ref={ref} aria-label={`${profile.title} profile`} onClick={(event) => setAnchor(event.currentTarget)}>
+      <IconButton ref={ref} aria-label={`${profile.title} profile`} onClick={(event) => setAnchor(event.currentTarget)} sx={{ p: 0.5 }}>
         <Avatar src={profile.avatarUrl} alt="" variant="rounded" sx={{ width: 36, height: 36 }} />
       </IconButton>
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={close} slotProps={{ paper: { sx: { maxHeight: 480 } } }}>

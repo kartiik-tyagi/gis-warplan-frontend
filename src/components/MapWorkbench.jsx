@@ -227,26 +227,77 @@ export function MapWorkbench({ map }) {
       rectangle: 'Circle',
     }
     if (drawing[tool]) {
+      const isMeasure = tool === 'measure-line' || tool === 'measure-area'
+      const measureSource = isMeasure ? new VectorSource() : null
+      const measureLayer = isMeasure
+        ? new VectorLayer({
+            source: measureSource,
+            zIndex: 25,
+            style: (feature) =>
+              new Style({
+                stroke: new Stroke({ color: marks.objective, width: 2.5, lineDash: [6, 4] }),
+                fill: new Fill({ color: withAlpha(marks.objective, 0.18) }),
+                text: feature.get('measureLabel')
+                  ? new Text({
+                      text: feature.get('measureLabel'),
+                      font: '700 13px Roboto, sans-serif',
+                      fill: new Fill({ color: marks.halo }),
+                      stroke: new Stroke({ color: marks.outline, width: 3.5 }),
+                    })
+                  : undefined,
+              }),
+          })
+        : null
+      if (measureLayer) map.addLayer(measureLayer)
+
+      let measureTimer = null
+      const clearMeasureTimer = () => {
+        if (measureTimer != null) {
+          window.clearTimeout(measureTimer)
+          measureTimer = null
+        }
+      }
+
       const draw = new Draw({
-        source: new VectorSource(),
+        source: measureSource || new VectorSource(),
         type: drawing[tool],
         freehand: tool === 'freehand',
         geometryFunction: tool === 'rectangle' ? createBox() : undefined,
         condition: () => !useLocationPick.getState().armed && !locationPickedJustNow(),
       })
+      if (isMeasure) {
+        draw.on('drawstart', () => {
+          clearMeasureTimer()
+          measureSource.clear()
+          setMeasure('')
+        })
+      }
       draw.on('drawend', (event) => {
         const geometry = readGeometry(tool, event.feature.getGeometry())
-        if (tool === 'measure-line' || tool === 'measure-area') {
+        if (isMeasure) {
           const geom = event.feature.getGeometry()
           const value = tool === 'measure-line' ? getLength(geom) : getArea(geom)
           const text = tool === 'measure-line' ? `${(value / 1000).toFixed(2)} km` : `${(value / 1e6).toFixed(2)} km²`
+          event.feature.set('measureLabel', text)
           setMeasure(text)
+          clearMeasureTimer()
+          const durationSec = useDirectoryStore.getState().measureDurationSec ?? 5
+          if (durationSec > 0) {
+            measureTimer = window.setTimeout(() => {
+              measureSource.clear()
+              setMeasure('')
+              measureTimer = null
+            }, durationSec * 1000)
+          }
           return
         }
         if (surface === 'planning') setPending({ surface, shapeType: tool, geometry, stampId, symbolId })
         else setPending({ surface: 'picture', featureType: tool === 'unit' ? 'unit' : tool === 'route' ? 'route' : 'zone', geometry, curved })
       })
       track(draw)
+      if (measureLayer) {
+        interactions.push({ __layer: measureLayer, __cleanup: clearMeasureTimer })
+      }
     } else if (tool === 'edit') {
       const modify = new Modify({
         source,
@@ -277,7 +328,11 @@ export function MapWorkbench({ map }) {
     }
 
     return () => {
-      for (const interaction of interactions) map.removeInteraction(interaction)
+      for (const interaction of interactions) {
+        if (interaction.__cleanup) interaction.__cleanup()
+        if (interaction.__layer) map.removeLayer(interaction.__layer)
+        else map.removeInteraction(interaction)
+      }
       map.removeLayer(layer)
     }
   }, [map, revision, surface, tool, curved, stampId, symbolId, userId, graphicQuery])

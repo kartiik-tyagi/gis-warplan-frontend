@@ -17,6 +17,7 @@ import NavigateNextIcon from '@mui/icons-material/NavigateNext'
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
 import { get } from '../../shared/api/http'
 import { EMPTY_LIST } from '../../shared/lib/empty'
+import { formatDateTime } from '../../shared/lib/formatDateTime'
 import { logger } from '../../shared/lib/logger'
 import { IconAction } from '../../shared/ui/IconAction'
 import { LoadingState } from '../../shared/ui/LoadingState'
@@ -29,9 +30,7 @@ const FILTER_FIELDS = [['userId', 'User ID', true], ['action', 'Action'], ['enti
 const SIZES = [25, 50, 100]
 
 function formatTime(value) {
-  if (!value) return '-'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
+  return formatDateTime(value, '-')
 }
 
 function LogRow({ item }) {

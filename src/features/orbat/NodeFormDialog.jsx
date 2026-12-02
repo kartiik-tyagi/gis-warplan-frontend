@@ -11,7 +11,7 @@ import { allowedChildren, fieldsOf, typeCode } from './nodeRules'
 import { computeUnitPotentialBreakdown } from '../land/landPotential'
 import { submarinePotentialOf, surfacePotentialOf } from '../naval/navalModel'
 
-const DERIVED_KEYS = new Set(['potential', 'rollup_a_vehicles', 'rollup_b_vehicles'])
+const ROLLUP_KEYS = new Set(['rollup_a_vehicles', 'rollup_b_vehicles'])
 
 function emptyValues(type, preset) {
   const values = { name: preset?.name || '', nodeTypeId: type?.id ?? preset?.nodeTypeId ?? '' }
@@ -169,7 +169,10 @@ export function NodeFormDialog({
               label={latitude.label}
               value={values.latitude ?? ''}
               onChange={(event) => setField('latitude', event.target.value)}
-              slotProps={{ input: { startAdornment: locationStartAdornment(locationOwner) } }}
+              slotProps={{
+                input: { startAdornment: locationStartAdornment(locationOwner) },
+                htmlInput: { step: 'any' },
+              }}
             />
           ) : null}
           {longitude ? (
@@ -180,7 +183,10 @@ export function NodeFormDialog({
               label={longitude.label}
               value={values.longitude ?? ''}
               onChange={(event) => setField('longitude', event.target.value)}
-              slotProps={{ input: { startAdornment: locationStartAdornment(locationOwner) } }}
+              slotProps={{
+                input: { startAdornment: locationStartAdornment(locationOwner) },
+                htmlInput: { step: 'any' },
+              }}
             />
           ) : null}
           {otherFields.map((field) => {
@@ -245,19 +251,25 @@ export function NodeFormDialog({
                 />
               )
             }
-            const derived = DERIVED_KEYS.has(field.key)
+            const autoPotential = field.key === 'potential' && (Boolean(landBreakdown) || navalPotential != null)
+            const rollupOnly = ROLLUP_KEYS.has(field.key)
+            const derived = autoPotential || rollupOnly
             let displayValue = values[field.key] ?? ''
             if (field.key === 'potential' && landBreakdown) displayValue = landBreakdown.total
             if (field.key === 'potential' && navalPotential != null) displayValue = navalPotential
+            if (rollupOnly && displayValue === '') displayValue = 0
             return (
               <TextField
                 key={field.key}
-                required={field.required}
+                required={derived ? false : field.required}
                 size="small"
                 type={field.type === 'number' ? 'number' : 'text'}
                 label={field.label}
                 value={displayValue}
-                InputProps={derived ? { readOnly: true } : undefined}
+                slotProps={{
+                  ...(derived ? { input: { readOnly: true } } : {}),
+                  ...(field.type === 'number' ? { htmlInput: { step: 'any' } } : {}),
+                }}
                 onChange={derived ? undefined : (event) => setField(field.key, event.target.value)}
               />
             )

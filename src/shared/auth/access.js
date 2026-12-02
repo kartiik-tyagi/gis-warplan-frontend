@@ -52,9 +52,11 @@ export function sectionsForFunctionalities(functionalities) {
   const sections = []
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_SCENARIO)) {
     sections.push({ id: 'scenario', kicker: 'Exercise', label: 'Scenario Management', icon: 'chakravyu' })
+    sections.push({ id: 'rm-executive-directives', kicker: 'Exercise', label: 'RM Executive Directives', icon: 'plans' })
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_GAME)) {
     sections.push({ id: 'game', kicker: 'Exercise', label: 'Game Management', icon: 'dice' })
+    sections.push({ id: 'national-terrain', kicker: 'Exercise', label: 'National and Military Aim', icon: 'layers' })
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_MAP)) {
     sections.push({ id: 'map-servers', kicker: 'Map', label: 'Map Servers', icon: 'settings' })
@@ -99,7 +101,9 @@ export function sectionsForFunctionalities(functionalities) {
 /** Application-menu sections that open in the work window over the map. */
 export const SECTION_ROUTE = Object.freeze({
   scenario: '/exercise/scenarios',
+  'rm-executive-directives': '/exercise/rm-executive-directives',
   game: '/exercise/games',
+  'national-terrain': '/exercise/national-terrain',
   'map-servers': '/map/servers',
   'map-layers': '/map/layers',
   'map-publish': '/map/publish',
@@ -124,7 +128,9 @@ export const SECTION_ROUTE = Object.freeze({
 
 const SECTION_TITLE = Object.freeze({
   scenario: 'Scenario Management',
+  'rm-executive-directives': 'RM Executive Directives',
   game: 'Game Management',
+  'national-terrain': 'National and Military Aim',
   'map-servers': 'Map Servers',
   'map-layers': 'Map Layers',
   'map-publish': 'Publish Layers',

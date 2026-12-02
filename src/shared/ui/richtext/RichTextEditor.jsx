@@ -1,15 +1,61 @@
 import { useEffect } from 'react'
-import { Box, Divider, IconButton, Stack, Tooltip, Typography } from '@mui/material'
+import { Box, Divider, IconButton, MenuItem, Select, Stack, Tooltip, Typography } from '@mui/material'
 import FormatBoldIcon from '@mui/icons-material/FormatBold'
 import FormatItalicIcon from '@mui/icons-material/FormatItalic'
 import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted'
 import FormatListNumberedIcon from '@mui/icons-material/FormatListNumbered'
 import FormatUnderlinedIcon from '@mui/icons-material/FormatUnderlined'
 import TitleIcon from '@mui/icons-material/Title'
+import { Mark, mergeAttributes } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import Underline from '@tiptap/extension-underline'
+
+const DEFAULT_FONT = 'Arial'
+const FONT_FAMILIES = [
+  'Arial',
+  'Roboto',
+  'Times New Roman',
+  'Georgia',
+  'Verdana',
+  'Tahoma',
+  'Courier New',
+]
+const FONT_SIZES = ['12px', '14px', '16px', '18px', '20px', '24px', '28px', '32px']
+
+/** Lightweight inline textStyle mark for font-family and font-size. */
+const TextStyle = Mark.create({
+  name: 'textStyle',
+
+  addAttributes() {
+    return {
+      fontFamily: {
+        default: null,
+        parseHTML: (el) => el.style.fontFamily?.replace(/['"]/g, '').split(',')[0]?.trim() || null,
+        renderHTML: (attrs) => (attrs.fontFamily ? { style: `font-family: ${attrs.fontFamily}` } : {}),
+      },
+      fontSize: {
+        default: null,
+        parseHTML: (el) => el.style.fontSize || null,
+        renderHTML: (attrs) => (attrs.fontSize ? { style: `font-size: ${attrs.fontSize}` } : {}),
+      },
+    }
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: 'span',
+        getAttrs: (el) => (el.style?.fontFamily || el.style?.fontSize ? {} : false),
+      },
+    ]
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['span', mergeAttributes(HTMLAttributes), 0]
+  },
+})
 
 function Tool({ title, active, disabled, onClick, children }) {
   return (
@@ -39,6 +85,7 @@ export function RichTextEditor({ label, value, onChange, placeholder, error, hel
     extensions: [
       StarterKit.configure({ heading: { levels: [2, 3] } }),
       Underline,
+      TextStyle,
       Placeholder.configure({ placeholder: placeholder || 'Write here…' }),
     ],
     content: value || '',
@@ -62,6 +109,16 @@ export function RichTextEditor({ label, value, onChange, placeholder, error, hel
     editor.commands.setContent(next, false)
   }, [editor, value])
 
+  const currentAttrs = editor?.getAttributes('textStyle') || {}
+  const activeFont = currentAttrs.fontFamily || DEFAULT_FONT
+  const activeSize = currentAttrs.fontSize || '14px'
+
+  const applyTextStyle = (patch) => {
+    if (!editor) return
+    const merged = { ...currentAttrs, ...patch }
+    editor.chain().focus().setMark('textStyle', merged).run()
+  }
+
   return (
     <Box
       sx={{
@@ -77,7 +134,46 @@ export function RichTextEditor({ label, value, onChange, placeholder, error, hel
           {label}
         </Typography>
       ) : null}
-      <Stack direction="row" spacing={0.25} useFlexGap sx={{ px: 0.75, py: 0.5, flexWrap: 'wrap', alignItems: 'center' }}>
+      <Stack direction="row" spacing={0.5} useFlexGap sx={{ px: 0.75, py: 0.5, flexWrap: 'wrap', alignItems: 'center' }}>
+        <Select
+          size="small"
+          aria-label="Font family"
+          disabled={!editor}
+          value={FONT_FAMILIES.includes(activeFont) ? activeFont : DEFAULT_FONT}
+          onChange={(event) => applyTextStyle({ fontFamily: event.target.value })}
+          sx={{
+            height: 28,
+            minWidth: 118,
+            fontSize: 12,
+            '& .MuiSelect-select': { py: 0.25, px: 1 },
+          }}
+        >
+          {FONT_FAMILIES.map((font) => (
+            <MenuItem key={font} value={font} sx={{ fontFamily: font, fontSize: 13 }}>
+              {font}
+            </MenuItem>
+          ))}
+        </Select>
+        <Select
+          size="small"
+          aria-label="Font size"
+          disabled={!editor}
+          value={FONT_SIZES.includes(activeSize) ? activeSize : '14px'}
+          onChange={(event) => applyTextStyle({ fontSize: event.target.value })}
+          sx={{
+            height: 28,
+            minWidth: 70,
+            fontSize: 12,
+            '& .MuiSelect-select': { py: 0.25, px: 1 },
+          }}
+        >
+          {FONT_SIZES.map((size) => (
+            <MenuItem key={size} value={size} sx={{ fontSize: 13 }}>
+              {size.replace('px', '')}
+            </MenuItem>
+          ))}
+        </Select>
+        <Divider orientation="vertical" flexItem sx={{ mx: 0.25 }} />
         <Tool title="Heading" active={editor?.isActive('heading')} disabled={!editor} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>
           <TitleIcon fontSize="small" />
         </Tool>
@@ -90,7 +186,7 @@ export function RichTextEditor({ label, value, onChange, placeholder, error, hel
         <Tool title="Underline" active={editor?.isActive('underline')} disabled={!editor} onClick={() => editor.chain().focus().toggleUnderline().run()}>
           <FormatUnderlinedIcon fontSize="small" />
         </Tool>
-        <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
+        <Divider orientation="vertical" flexItem sx={{ mx: 0.25 }} />
         <Tool title="Bullet List" active={editor?.isActive('bulletList')} disabled={!editor} onClick={() => editor.chain().focus().toggleBulletList().run()}>
           <FormatListBulletedIcon fontSize="small" />
         </Tool>
@@ -106,13 +202,15 @@ export function RichTextEditor({ label, value, onChange, placeholder, error, hel
           '& .ProseMirror': {
             minHeight,
             color: 'text.primary',
-            fontFamily: 'inherit',
-            fontSize: '0.95rem',
+            fontFamily: `${DEFAULT_FONT}, sans-serif`,
+            fontSize: '14px',
             lineHeight: 1.65,
             '& p': { m: 0, mb: 1 },
             '& p:last-child': { mb: 0 },
             '& h2': { m: 0, mb: 1, fontSize: '1.15rem', fontWeight: 600 },
-            '& ul, & ol': { m: 0, mb: 1, pl: 2.5 },
+            '& ul': { m: 0, mb: 1, pl: 2.5, listStyleType: 'disc' },
+            '& ol': { m: 0, mb: 1, pl: 2.5, listStyleType: 'decimal' },
+            '& li': { display: 'list-item' },
             '& strong': { fontWeight: 700 },
             '&.ProseMirror-focused': { outline: 'none' },
             '& p.is-editor-empty:first-of-type::before': {

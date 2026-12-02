@@ -74,3 +74,9 @@ body,
   color: #111;
   text-shadow: -1px 0 #fff, 0 1px #fff, 1px 0 #fff, 0 -1px #fff;
 }
+
+.situation-map .ol-scale-text {
+  font-weight: 700;
+  color: #111;
+  text-shadow: -1px 0 #fff, 0 1px #fff, 1px 0 #fff, 0 -1px #fff;
+}

@@ -279,7 +279,7 @@ export function PlayingSideDialog({
             getOptionValue={(side) => side.id}
           />
         ) : (
-          <Typography variant="body2" color="text.secondary">Every country side is already playing in this game.</Typography>
+          <Typography variant="body2" color="text.secondary">Every side is already playing in this game.</Typography>
         )
       ) : (
         <>
@@ -304,7 +304,7 @@ export function PlayingSideDialog({
             onChange={setMembers}
             getOptionLabel={(side) => side.name}
             getOptionValue={(side) => side.id}
-            noOptionsText="Every country side is already playing in this game."
+            noOptionsText="Every side is already playing in this game."
           />
         </>
       )}

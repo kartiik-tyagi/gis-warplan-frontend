@@ -2,10 +2,40 @@ import { useState } from 'react'
 import { Box, Button, Divider, IconButton, Tooltip, useMediaQuery } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import CloseIcon from '@mui/icons-material/Close'
+import CropSquareOutlinedIcon from '@mui/icons-material/CropSquareOutlined'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import GestureOutlinedIcon from '@mui/icons-material/GestureOutlined'
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined'
+import NearMeOutlinedIcon from '@mui/icons-material/NearMeOutlined'
+import NorthEastOutlinedIcon from '@mui/icons-material/NorthEastOutlined'
+import PanoramaFishEyeIcon from '@mui/icons-material/PanoramaFishEye'
+import PentagonOutlinedIcon from '@mui/icons-material/PentagonOutlined'
+import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined'
+import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
+import SquareFootOutlinedIcon from '@mui/icons-material/SquareFootOutlined'
+import StraightenOutlinedIcon from '@mui/icons-material/StraightenOutlined'
+import TimelineOutlinedIcon from '@mui/icons-material/TimelineOutlined'
 import { useDemoUiStore } from '../../features/demo/useDemoUiStore'
+import { useDirectoryStore } from '../../features/directory/useDirectoryStore'
 import { useNavigation } from '../../features/directory/useNavigation'
 import { NavIcon } from './navIcons'
+
+const DRAW_ITEMS = [
+  { id: 'select', label: 'Select', icon: NearMeOutlinedIcon },
+  { id: 'edit', label: 'Edit Shape', icon: EditOutlinedIcon },
+  { id: 'measure-line', label: 'Measure Distance', icon: StraightenOutlinedIcon },
+  { id: 'measure-area', label: 'Measure Area', icon: SquareFootOutlinedIcon },
+  { id: 'point', label: 'Point', icon: PlaceOutlinedIcon },
+  { id: 'route', label: 'Route', icon: TimelineOutlinedIcon },
+  { id: 'zone', label: 'Area / Zone', icon: PentagonOutlinedIcon },
+  { id: 'line', label: 'Line', icon: StraightenOutlinedIcon },
+  { id: 'arrow', label: 'Arrow', icon: NorthEastOutlinedIcon },
+  { id: 'polygon', label: 'Polygon', icon: PentagonOutlinedIcon },
+  { id: 'rectangle', label: 'Rectangle', icon: CropSquareOutlinedIcon },
+  { id: 'circle', label: 'Circle', icon: RadioButtonUncheckedIcon },
+  { id: 'ellipse', label: 'Ellipse', icon: PanoramaFishEyeIcon },
+  { id: 'freehand', label: 'Freehand', icon: GestureOutlinedIcon },
+]
 
 const GROUP_ICON = {
   tools: 'layers',
@@ -33,6 +63,7 @@ function ToolButton({ item, selected, onSelect, placement }) {
         aria-pressed={selected}
         color={selected ? 'primary' : 'default'}
         onClick={() => onSelect(item.id)}
+        sx={{ width: 32, height: 32 }}
       >
         <NavIcon name={item.icon} />
       </IconButton>
@@ -43,10 +74,12 @@ function ToolButton({ item, selected, onSelect, placement }) {
 export function MapToolbar({ orientation = 'horizontal', activeId, onSelect, onHide }) {
   const groups = useNavigation()
   const demoEnabled = useDemoUiStore((state) => state.enabled)
+  const drawTool = useDirectoryStore((state) => state.tool)
+  const setDrawTool = useDirectoryStore((state) => state.setTool)
   const theme = useTheme()
   const compact = useMediaQuery(theme.breakpoints.down('md'))
   const vertical = orientation === 'vertical'
-  const [openGroups, setOpenGroups] = useState(['tools', 'admin'])
+  const [openGroups, setOpenGroups] = useState(['tools', 'draw-bar', 'admin'])
   const placement = vertical ? 'right' : 'bottom'
 
   const toggle = (id) => {
@@ -114,10 +147,14 @@ export function MapToolbar({ orientation = 'horizontal', activeId, onSelect, onH
                   flexShrink: 0,
                   textTransform: 'none',
                   minWidth: 0,
+                  height: 32,
                   px: 0.75,
+                  py: 0,
+                  display: 'inline-flex',
+                  alignItems: 'center',
                   color: open ? 'text.primary' : 'text.secondary',
                   justifyContent: 'flex-start',
-                  lineHeight: 1.2,
+                  lineHeight: 1,
                 }}
               >
                 {group.label}
@@ -137,6 +174,72 @@ export function MapToolbar({ orientation = 'horizontal', activeId, onSelect, onH
           </Box>
         )
       })}
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: vertical ? 'column' : 'row',
+          alignItems: vertical ? 'stretch' : 'center',
+          flexShrink: 0,
+          minWidth: 0,
+        }}
+      >
+        <Divider orientation={vertical ? 'horizontal' : 'vertical'} flexItem sx={{ mx: vertical ? 0.5 : 0.25, my: vertical ? 0.25 : 0.75 }} />
+        {vertical || compact ? (
+          <Tooltip title="Draw & Measure" placement={placement}>
+            <IconButton
+              size="small"
+              aria-label="Draw & Measure"
+              aria-expanded={openGroups.includes('draw-bar')}
+              color={openGroups.includes('draw-bar') ? 'primary' : 'default'}
+              onClick={() => toggle('draw-bar')}
+              sx={{ width: 32, height: 32 }}
+            >
+              <GestureOutlinedIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        ) : (
+          <Button
+            size="small"
+            aria-expanded={openGroups.includes('draw-bar')}
+            onClick={() => toggle('draw-bar')}
+            sx={{
+              flexShrink: 0,
+              textTransform: 'none',
+              minWidth: 0,
+              height: 32,
+              px: 0.75,
+              py: 0,
+              display: 'inline-flex',
+              alignItems: 'center',
+              color: openGroups.includes('draw-bar') ? 'text.primary' : 'text.secondary',
+              justifyContent: 'flex-start',
+              lineHeight: 1,
+            }}
+          >
+            Draw
+          </Button>
+        )}
+        {openGroups.includes('draw-bar')
+          ? DRAW_ITEMS.map((item) => {
+              const Icon = item.icon
+              const selected = drawTool === item.id
+              return (
+                <Tooltip key={item.id} title={item.label} placement={placement}>
+                  <IconButton
+                    size="small"
+                    aria-label={item.label}
+                    aria-pressed={selected}
+                    color={selected ? 'primary' : 'default'}
+                    onClick={() => setDrawTool(selected && item.id !== 'select' ? 'select' : item.id)}
+                    sx={{ width: 32, height: 32 }}
+                  >
+                    <Icon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              )
+            })
+          : null}
+      </Box>
     </Box>
   )
 }

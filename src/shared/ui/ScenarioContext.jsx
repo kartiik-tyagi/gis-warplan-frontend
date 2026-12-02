@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { formatDateTime } from '../lib/formatDateTime'
 import {
   Alert,
   Box,
@@ -248,7 +249,7 @@ export function ScenarioContext() {
             {game?.dateTime ? (
               <Fact compact label="Game Time" icon={<AccessTimeOutlinedIcon fontSize="small" />}>
                 <Typography noWrap sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 15, lineHeight: '20px', fontWeight: 700 }}>
-                  {new Date(game.dateTime).toLocaleString()}
+                  {formatDateTime(game.dateTime)}
                 </Typography>
               </Fact>
             ) : null}
