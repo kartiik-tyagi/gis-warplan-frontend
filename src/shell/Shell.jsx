@@ -29,6 +29,7 @@ import { NodeTypeEditorPage, NodeTypesListPage } from '../features/admin/NodeTyp
 import { TeamEditorPage, TeamsListPage } from '../features/admin/TeamsPages'
 import { ThemeEditorPage, ThemesListPage } from '../features/admin/ThemesPages'
 import { AuditPage } from '../features/audit/AuditPanel'
+import { FileEditorPage } from '../features/fileEditor/FileEditorPage'
 import { IconsPage } from '../features/icons/IconsAdminPanel'
 import { MapLayerEditorPage, MapLayersPage, MapServerEditorPage, MapServersPage } from '../features/map/MapAdminPanel'
 import {
@@ -110,6 +111,7 @@ export default function Shell() {
       <Route path="/login" element={session ? <Navigate to="/" replace /> : <LoginPage />} />
       <Route element={session ? <Workspace /> : <Navigate to="/login" replace />}>
         <Route path="/" element={null} />
+        <Route path="/tools/file-editor" element={<FileEditorPage />} />
         <Route path="/exercise/scenarios" element={<ScenarioListPage />} />
         <Route path="/exercise/scenarios/:id/preview" element={<ScenarioPreviewPage />} />
         <Route path="/exercise/scenarios/:id" element={<ScenarioEditorPage />} />

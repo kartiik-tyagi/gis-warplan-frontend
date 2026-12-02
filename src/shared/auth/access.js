@@ -95,6 +95,9 @@ export function sectionsForFunctionalities(functionalities) {
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_ICONS)) {
     sections.push({ id: 'icons', kicker: 'Records', label: 'Assets', icon: 'table' })
   }
+  if (hasFunctionality(functionalities, FunctionalityCodes.MAP_VIEW)) {
+    sections.push({ id: 'file-editor', kicker: 'Tools', label: 'File Editor', icon: 'file-editor' })
+  }
   return sections
 }
 
@@ -123,6 +126,7 @@ export const SECTION_ROUTE = Object.freeze({
   users: '/access/users',
   roles: '/access/roles',
   icons: '/records/icons',
+  'file-editor': '/tools/file-editor',
   messenger: '/demo/messenger',
 })
 
@@ -150,6 +154,7 @@ const SECTION_TITLE = Object.freeze({
   users: 'Users',
   roles: 'Roles',
   icons: 'Assets',
+  'file-editor': 'File Editor',
   messenger: 'Internal Messenger',
 })
 

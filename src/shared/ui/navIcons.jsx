@@ -26,6 +26,7 @@ import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined'
 import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined'
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlineOutlined'
 import GamesIcon from '@mui/icons-material/Games'
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
 import { ChakravyuIcon, DiceIcon } from './exerciseIcons'
 
 const ICONS = {
@@ -65,6 +66,7 @@ const ICONS = {
   anchor: AnchorOutlinedIcon,
   flight: FlightOutlinedIcon,
   orbat: AccountTreeOutlinedIcon,
+  'file-editor': DescriptionOutlinedIcon,
 }
 
 export function NavIcon({ name }) {
