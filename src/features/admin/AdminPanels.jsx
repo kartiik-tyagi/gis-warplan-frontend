@@ -23,7 +23,11 @@ import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { LoadingState } from '../../shared/ui/LoadingState'
+import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
+import { listEnumChoices } from '../../shared/api/enumChoices'
+import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
+import { useSessionStore } from '../session/useSessionStore'
 import { useToastStore } from '../feedback/useToastStore'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { asTheme, selectableThemes } from './themeChoices'
@@ -409,16 +413,21 @@ function RoleEditor() {
   const [catalog, setCatalog] = useState(EMPTY_LIST)
   const [name, setName] = useState('')
   const [functionalityIds, setFunctionalityIds] = useState([])
+  const [lrvTypeCodes, setLrvTypeCodes] = useState([])
+  const [lrvTypes, setLrvTypes] = useState(EMPTY_LIST)
   const [busy, setBusy] = useState(false)
+  const session = useSessionStore((state) => state.session)
+  const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
   const [removing, setRemoving] = useState(false)
 
   useEffect(() => {
     let live = true
     setReady(false)
-    Promise.all([get('/roles'), get('/functionalities')])
-      .then(([roleRows, functionalityRows]) => {
+    Promise.all([get('/roles'), get('/functionalities'), listEnumChoices('lrv-type')])
+      .then(([roleRows, functionalityRows, typeRows]) => {
         if (!live) return
         setCatalog(functionalityRows || EMPTY_LIST)
+        setLrvTypes(typeRows || EMPTY_LIST)
         if (isNew) {
           setReady(true)
           return
@@ -428,6 +437,7 @@ function RoleEditor() {
         if (found) {
           setName(found.name || '')
           setFunctionalityIds(found.functionalityIds || [])
+          setLrvTypeCodes(found.lrvTypeCodes || [])
         }
         setReady(true)
       })
@@ -448,7 +458,7 @@ function RoleEditor() {
     }
     setBusy(true)
     try {
-      const created = await post('/roles', { name: name.trim(), description: '', functionalityIds })
+      const created = await post('/roles', { name: name.trim(), description: '', functionalityIds, lrvTypeCodes })
       push('Role created.', 'success')
       navigate('/access/roles', { replace: true })
     } catch (error) {
@@ -462,7 +472,7 @@ function RoleEditor() {
     if (!role || !name.trim()) return
     setBusy(true)
     try {
-      await put(`/roles/${role.id}`, { name: name.trim(), description: role.description || '', functionalityIds })
+      await put(`/roles/${role.id}`, { name: name.trim(), description: role.description || '', functionalityIds, lrvTypeCodes })
       push('Role saved.', 'success')
       navigate('/access/roles')
     } catch (error) {
@@ -511,6 +521,18 @@ function RoleEditor() {
         onChange={setFunctionalityIds}
         getOptionLabel={(item) => item.name}
         getOptionValue={(item) => item.id}
+      />
+      <EnumChoiceField
+        listKey="lrv-type"
+        multiple
+        label="LRV types"
+        options={lrvTypes}
+        value={lrvTypeCodes}
+        onChange={setLrvTypeCodes}
+        canAdd={canAddEnum}
+        onAdded={(created) => setLrvTypes((current) => (
+          current.some((row) => row.code === created.code) ? current : [...current, created]
+        ))}
       />
       <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
         <IconAction

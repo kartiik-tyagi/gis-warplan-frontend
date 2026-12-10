@@ -1,5 +1,26 @@
 import { create } from 'zustand'
 
+/** At most four decimal places. */
+export function roundCoordinate(value) {
+  if (value === '' || value == null) return null
+  const number = Number(value)
+  if (!Number.isFinite(number)) return null
+  return Math.round(number * 1e4) / 1e4
+}
+
+/** Keep a typed coordinate from growing past four decimal places. */
+export function clampCoordinateText(raw) {
+  const text = String(raw ?? '')
+  if (text === '' || text === '-' || text === '.' || text === '-.') return text
+  const negative = text.startsWith('-')
+  const body = negative ? text.slice(1) : text
+  const dot = body.indexOf('.')
+  if (dot < 0) return `${negative ? '-' : ''}${body.replace(/[^\d]/g, '')}`
+  const whole = body.slice(0, dot).replace(/[^\d]/g, '')
+  const frac = body.slice(dot + 1).replace(/[^\d]/g, '').slice(0, 4)
+  return `${negative ? '-' : ''}${whole}.${frac}`
+}
+
 let pickedAt = 0
 
 /** True for a moment after a map click filled a form, so other map clicks do not also place a node. */
@@ -25,8 +46,8 @@ export const useLocationPick = create((set, get) => ({
       armed: false,
       point: {
         owner: state.owner,
-        latitude: Math.round(latitude * 1e4) / 1e4,
-        longitude: Math.round(longitude * 1e4) / 1e4,
+        latitude: roundCoordinate(latitude),
+        longitude: roundCoordinate(longitude),
       },
       token: state.token + 1,
     }))

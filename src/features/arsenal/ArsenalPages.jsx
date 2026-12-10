@@ -10,6 +10,7 @@ import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { EntityCard } from '../../shared/ui/EntityCard'
+import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
 import { EnumSelect } from '../../shared/ui/EnumSelect'
 import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
@@ -20,7 +21,10 @@ import { EMPTY_LIST } from '../../shared/lib/empty'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { useToastStore } from '../feedback/useToastStore'
-import { listEnumChoices, loadArsenalBook, saveArsenalBook } from './arsenalApi'
+import { loadArsenalBook, saveArsenalBook } from './arsenalApi'
+import { listEnumChoices } from '../../shared/api/enumChoices'
+import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
+import { useSessionStore } from '../session/useSessionStore'
 import { loadLandBook } from '../land/landApi'
 import { loadAirBook } from '../air/airApi'
 import {
@@ -105,6 +109,8 @@ export function ServiceArsenalList({ sideId, service, kind, canEdit, onOpen }) {
 }
 
 function CategoryEditor({ service, homePath }) {
+  const session = useSessionStore((state) => state.session)
+  const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
   const { id } = useParams()
   const [searchParams] = useSearchParams()
   const sideId = searchParams.get('sideId') || ''
@@ -124,7 +130,7 @@ function CategoryEditor({ service, homePath }) {
       try {
         const [loaded, armChoices] = await Promise.all([
           loadArsenalBook(sideId),
-          listEnumChoices('land-arm-type'),
+          listEnumChoices('land-arm-type', sideId),
         ])
         if (!live) return
         setOrbat(loaded.orbat)
@@ -205,22 +211,23 @@ function CategoryEditor({ service, homePath }) {
     }
   }
 
-  const ArmControl = isShortEnum(arms) ? EnumSelect : SearchSelect
-
   return (
     <ExerciseLayout>
       <EditorColumn>
         <StickyBack onClick={() => navigate(`${homePath}?tab=categories&sideId=${sideId}`)} disabled={busy} />
         <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
         {locked === 'LAND' ? (
-          <ArmControl
-            size="small"
+          <EnumChoiceField
+            listKey="land-arm-type"
             label="Arm type"
             options={arms}
             value={draft.armType || ''}
             onChange={(code) => set('armType', code)}
-            getOptionLabel={(row) => row.label}
-            getOptionValue={(row) => row.code}
+            canAdd={canAddEnum}
+            sideId={sideId}
+            onAdded={(created) => setArms((current) => (
+              current.some((row) => row.code === created.code) ? current : [...current, created]
+            ))}
           />
         ) : null}
         <Stack direction="row" spacing={1}>
@@ -233,6 +240,8 @@ function CategoryEditor({ service, homePath }) {
 }
 
 function WeaponEditor({ service, homePath }) {
+  const session = useSessionStore((state) => state.session)
+  const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
   const { id } = useParams()
   const [searchParams] = useSearchParams()
   const sideId = searchParams.get('sideId') || ''
@@ -254,7 +263,7 @@ function WeaponEditor({ service, homePath }) {
       try {
         const [loaded, armChoices] = await Promise.all([
           loadArsenalBook(sideId),
-          listEnumChoices('land-arm-type'),
+          listEnumChoices('land-arm-type', sideId),
         ])
         if (!live) return
         setOrbat(loaded.orbat)
@@ -378,7 +387,6 @@ function WeaponEditor({ service, homePath }) {
     }
   }
 
-  const ArmControl = isShortEnum(arms) ? EnumSelect : SearchSelect
   const CategoryControl = isShortEnum(categories) ? EnumSelect : SearchSelect
 
   return (
@@ -399,14 +407,17 @@ function WeaponEditor({ service, homePath }) {
         {locked === 'LAND' || locked === 'NAVAL' ? (
           <>
             {locked === 'LAND' ? (
-              <ArmControl
-                size="small"
+              <EnumChoiceField
+                listKey="land-arm-type"
                 label="Arm type"
                 options={arms}
                 value={draft.armType || ''}
                 onChange={(code) => set('armType', code)}
-                getOptionLabel={(row) => row.label}
-                getOptionValue={(row) => row.code}
+                canAdd={canAddEnum}
+                sideId={sideId}
+                onAdded={(created) => setArms((current) => (
+                  current.some((row) => row.code === created.code) ? current : [...current, created]
+                ))}
               />
             ) : null}
             <TextField

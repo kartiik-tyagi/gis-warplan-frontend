@@ -15,8 +15,6 @@ import {
   MenuItem,
   Select,
   Stack,
-  Tab,
-  Tabs,
   Tooltip,
   Typography,
   useTheme,
@@ -35,6 +33,7 @@ import FullscreenOutlinedIcon from '@mui/icons-material/FullscreenOutlined';
 import FullscreenExitOutlinedIcon from '@mui/icons-material/FullscreenExitOutlined';
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined';
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined';
+import { PagedTabBar } from '../../shared/ui/PagedTabBar';
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined';
 import HelpOutlineOutlinedIcon from '@mui/icons-material/HelpOutlineOutlined';
@@ -679,50 +678,38 @@ export function FileEditorPage() {
         <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', height: '100%' }}>
           {/* Tabs */}
           {tabs.length > 0 && (
-            <Box sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: 'background.default' }}>
-              <Tabs
-                value={activePath || false}
-                onChange={(_, val) => setActivePath(val)}
-                variant="scrollable"
-                scrollButtons="auto"
-                sx={{ minHeight: 36 }}
-              >
-                {tabs.map((tab) => {
+            <Box sx={{ bgcolor: 'background.default' }}>
+              <PagedTabBar
+                height={36}
+                value={activePath || ''}
+                onChange={setActivePath}
+                tabs={tabs.map((tab) => {
                   const dirty = isDirty(tab);
-                  return (
-                    <Tab
-                      key={tab.path}
-                      value={tab.path}
-                      sx={{ minHeight: 36, py: 0.5, px: 1.25, textTransform: 'none' }}
-                      label={
-                        <Stack direction="row" alignItems="center" spacing={0.75}>
-                          <Typography variant="body2" sx={{ fontSize: 12.5 }} fontWeight={dirty ? 700 : 500}>
-                            {tab.name}
-                            {dirty ? ' *' : ''}
-                          </Typography>
-                          <Box
-                            component="span"
-                            role="button"
-                            aria-label={`Close ${tab.name}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              requestCloseTab(tab.path);
-                            }}
-                            sx={{
-                              display: 'inline-flex',
-                              p: 0.25,
-                              borderRadius: 0.5,
-                              '&:hover': { bgcolor: 'action.hover' },
-                            }}
-                          >
-                            <CloseOutlinedIcon sx={{ fontSize: 14 }} />
-                          </Box>
-                        </Stack>
-                      }
-                    />
-                  );
+                  return {
+                    id: tab.path,
+                    label: `${tab.name}${dirty ? ' *' : ''}`,
+                    end: (
+                      <Box
+                        component="span"
+                        role="button"
+                        aria-label={`Close ${tab.name}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          requestCloseTab(tab.path);
+                        }}
+                        sx={{
+                          display: 'inline-flex',
+                          p: 0.25,
+                          borderRadius: 0.5,
+                          '&:hover': { bgcolor: 'action.hover' },
+                        }}
+                      >
+                        <CloseOutlinedIcon sx={{ fontSize: 14 }} />
+                      </Box>
+                    ),
+                  };
                 })}
-              </Tabs>
+              />
             </Box>
           )}
 

@@ -28,7 +28,8 @@ import { CollapsibleField } from '../../shared/ui/CollapsibleField'
 import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
-import { locationStartAdornment, useSharedMapPick } from '../../shared/map/PickOnMap'
+import { LocationFields } from '../../shared/map/LocationFields'
+import { roundCoordinate } from '../../shared/map/useLocationPick'
 import { del, get, post, put } from '../../shared/api/http'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
@@ -56,6 +57,7 @@ const LAYER_TEXT = [['code', 'Code'], ['label', 'Label'], ['wmsLayers', 'WMS lay
 const LAYER_NUMBER = [['sortOrder', 'Sort order'], ['defaultOpacity', 'Default opacity (0-1)'], ['minZoom', 'Min zoom'], ['maxZoom', 'Max zoom']]
 const LAYER_FLAGS = [['transparent', 'Transparent'], ['baseLayer', 'Base layer'], ['defaultVisible', 'Visible by default'], ['active', 'Active']]
 const VIEW_NUMBER = [['centerLat', 'Latitude'], ['centerLon', 'Longitude'], ['zoom', 'Zoom'], ['minZoom', 'Min Zoom'], ['maxZoom', 'Max Zoom']]
+const VIEW_ZOOM = [['zoom', 'Zoom'], ['minZoom', 'Min Zoom'], ['maxZoom', 'Max Zoom']]
 
 const toNumber = (value) => (value === '' || value === null || value === undefined || Number.isNaN(Number(value)) ? null : Number(value))
 const orEmpty = (record, fallback) => {
@@ -976,9 +978,6 @@ function ViewDefaultsTab() {
   const [busy, setBusy] = useState(false)
   const [layers, setLayers] = useState(EMPTY_LIST)
   const [servers, setServers] = useState(EMPTY_LIST)
-  const locationOwner = useSharedMapPick((point) => setForm((current) => (
-    current ? { ...current, centerLat: point.latitude, centerLon: point.longitude } : current
-  )))
 
   useEffect(() => {
     let live = true
@@ -1014,6 +1013,8 @@ function ViewDefaultsTab() {
     try {
       const body = { ...form }
       VIEW_NUMBER.forEach(([name]) => { body[name] = toNumber(form[name]) })
+      body.centerLat = roundCoordinate(body.centerLat)
+      body.centerLon = roundCoordinate(body.centerLon)
       body.defaultGisServerId = toNumber(form.defaultGisServerId)
       body.elevationLayerId = toNumber(form.elevationLayerId)
       body.elevationPositiveUp = Boolean(form.elevationPositiveUp)
@@ -1059,9 +1060,20 @@ function ViewDefaultsTab() {
         <Box sx={{ px: { xs: 1.5, sm: 2 }, py: 1.75 }}>
           <Stack spacing={1.75}>
             <Box>
-              <SectionLabel>Centre and zoom</SectionLabel>
+              <LocationFields
+                latitude={form.centerLat}
+                longitude={form.centerLon}
+                latitudeError={errors.centerLat}
+                longitudeError={errors.centerLon}
+                onLatitude={(value) => change('centerLat', value)}
+                onLongitude={(value) => change('centerLon', value)}
+              />
+            </Box>
+            <Divider />
+            <Box>
+              <SectionLabel>Zoom</SectionLabel>
               <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                {VIEW_NUMBER.map(([name, label]) => (
+                {VIEW_ZOOM.map(([name, label]) => (
                   <Field
                     key={name}
                     name={name}
@@ -1070,7 +1082,6 @@ function ViewDefaultsTab() {
                     form={form}
                     errors={errors}
                     onChange={change}
-                    slotProps={name === 'centerLat' || name === 'centerLon' ? { input: { startAdornment: locationStartAdornment(locationOwner) } } : undefined}
                     sx={{ flex: { xs: '1 1 calc(50% - 0.5rem)', sm: '1 1 7.5rem' }, minWidth: { xs: 'calc(50% - 0.5rem)', sm: '7.5rem' }, maxWidth: '100%', width: 'auto' }}
                   />
                 ))}

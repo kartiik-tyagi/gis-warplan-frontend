@@ -1,4 +1,5 @@
-import { Alert, Box, Stack, Tab, Tabs, Typography } from '@mui/material'
+import { Alert, Box, Stack, Typography } from '@mui/material'
+import { PagedTabBar } from './PagedTabBar'
 import { SearchSelect } from './SearchSelect'
 import { EnumSelect } from './EnumSelect'
 import { isShortEnum } from './stdForm'
@@ -40,18 +41,11 @@ export function StandardDataHub({
           <Typography variant="body2" color="text.secondary">Choose a side.</Typography>
         ) : (
           <>
-            <Tabs
+            <PagedTabBar
+              tabs={tabs}
               value={tabs.some((item) => item.id === tab) ? tab : tabs[0]?.id}
-              onChange={(_, next) => onTabChange(next)}
-              variant="scrollable"
-              allowScrollButtonsMobile
-              sx={{
-                minHeight: 40,
-                '& .MuiTab-root': { minHeight: 40, textTransform: 'none', px: 1.25 },
-              }}
-            >
-              {tabs.map((item) => <Tab key={item.id} value={item.id} label={item.label} />)}
-            </Tabs>
+              onChange={onTabChange}
+            />
             {children}
           </>
         )}

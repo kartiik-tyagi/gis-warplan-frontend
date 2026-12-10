@@ -5,8 +5,6 @@ import {
   Chip,
   Divider,
   Stack,
-  Tab,
-  Tabs,
   TextField,
   Typography,
 } from '@mui/material'
@@ -20,6 +18,7 @@ import { EMPTY_LIST } from '../../shared/lib/empty'
 import { formatDateTime } from '../../shared/lib/formatDateTime'
 import { logger } from '../../shared/lib/logger'
 import { IconAction } from '../../shared/ui/IconAction'
+import { PagedTabBar } from '../../shared/ui/PagedTabBar'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
@@ -116,20 +115,16 @@ export function AuditPanel() {
 
   return (
     <Stack spacing={1.5}>
-      <Tabs
+      <PagedTabBar
+        height={36}
+        tabs={[{ id: 'logs', label: 'Logs' }, { id: 'sessions', label: 'Sessions' }]}
         value={tab}
-        onChange={(_, value) => {
+        onChange={(value) => {
           setTab(value)
           setPage(0)
           setData(null)
         }}
-        variant="scrollable"
-        allowScrollButtonsMobile
-        sx={{ minHeight: 36, '& .MuiTab-root': { minHeight: 36, textTransform: 'none' } }}
-      >
-        <Tab value="logs" label="Logs" />
-        <Tab value="sessions" label="Sessions" />
-      </Tabs>
+      />
 
       <Stack
         component="form"

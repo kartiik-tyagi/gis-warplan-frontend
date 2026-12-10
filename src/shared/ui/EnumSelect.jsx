@@ -28,6 +28,8 @@ export function EnumSelect({
   fullWidth = true,
   clearLabel,
   id,
+  onCreate,
+  createLabel = 'Add…',
 }) {
   const fieldId = id || `enum-${String(label || 'field').toLowerCase().replace(/\s+/g, '-')}`
   const matched = options.find((option) => String(getOptionValue(option) ?? '') === String(value ?? ''))
@@ -40,7 +42,13 @@ export function EnumSelect({
         id={fieldId}
         label={label}
         value={current}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          if (event.target.value === '__add__') {
+            onCreate?.()
+            return
+          }
+          onChange(event.target.value)
+        }}
       >
         {clearLabel && !required ? (
           <MenuItem value="">
@@ -55,6 +63,7 @@ export function EnumSelect({
             </MenuItem>
           )
         })}
+        {onCreate ? <MenuItem value="__add__">{createLabel}</MenuItem> : null}
       </Select>
     </FormControl>
   )

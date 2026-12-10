@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField } from '@mui/material'
+import { Dialog, DialogActions, DialogContent, DialogTitle, FormControl, InputLabel, MenuItem, Select, Stack, TextField } from '@mui/material'
 import CheckIcon from '@mui/icons-material/Check'
 import CloseIcon from '@mui/icons-material/Close'
 import { IconField } from '../../shared/ui/IconPicker'
 import { IconAction } from '../../shared/ui/IconAction'
+import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
-import { locationStartAdornment, useSharedMapPick } from '../../shared/map/PickOnMap'
-import { useLocationPick } from '../../shared/map/useLocationPick'
-import { allowedChildren, fieldsOf, typeCode } from './nodeRules'
+import { LocationFields } from '../../shared/map/LocationFields'
+import { roundCoordinate, useLocationPick } from '../../shared/map/useLocationPick'
+import { allowedChildren, fieldsOf, parentsForType, typeCode } from './nodeRules'
 import { computeUnitPotentialBreakdown } from '../land/landPotential'
 import { submarinePotentialOf, surfacePotentialOf } from '../naval/navalModel'
 
@@ -35,12 +36,23 @@ export function NodeFormDialog({
   arsenalBook,
   navalBook,
   landUnitTypeOptions = [],
+  canAddEnum = false,
+  sideId = null,
+  nodes = [],
+  chooseParent = false,
+  suggestedParentId = null,
+  onLandUnitTypeAdded,
   onClose,
   onSubmit,
 }) {
   const parentType = types.find((type) => String(type.id) === String(parent?.nodeTypeId)) || null
-  const choices = useMemo(() => (initial ? types.filter((type) => String(type.id) === String(initial.nodeTypeId)) : allowedChildren(types, parentType)), [types, parentType, initial])
+  const choices = useMemo(() => {
+    if (initial) return types.filter((type) => String(type.id) === String(initial.nodeTypeId))
+    if (chooseParent && presetTypeId) return types.filter((type) => String(type.id) === String(presetTypeId))
+    return allowedChildren(types, parentType)
+  }, [types, parentType, initial, chooseParent, presetTypeId])
   const [typeId, setTypeId] = useState('')
+  const [parentChoice, setParentChoice] = useState('')
   const [iconPath, setIconPath] = useState('')
   const [values, setValues] = useState({ name: '' })
   const [busy, setBusy] = useState(false)
@@ -57,23 +69,52 @@ export function NodeFormDialog({
     setTypeId(startId === '' ? '' : String(startId))
     setIconPath(initial?.iconPath || start?.iconPath || '')
     const next = emptyValues(start, initial || preset)
-    if (!initial && parent && start?.code === 'GOC') {
-      next.formation_type = typeCode(parent).toLowerCase()
-      next.formation_id = parent.id
+    if (chooseParent && start) {
+      const options = parentsForType(start, nodes, types)
+      const suggested = options.some((node) => node.id === suggestedParentId)
+        ? suggestedParentId
+        : (options.length === 1 ? options[0].id : '')
+      setParentChoice(suggested || '')
+      const chosen = options.find((node) => node.id === suggested)
+      if (start.code === 'GOC' && chosen) {
+        const chosenType = types.find((item) => String(item.id) === String(chosen.nodeTypeId))
+        next.formation_type = typeCode(chosenType).toLowerCase()
+        next.formation_id = chosen.id
+      }
+    } else {
+      setParentChoice('')
+      if (!initial && parent && start?.code === 'GOC') {
+        next.formation_type = typeCode(parent).toLowerCase()
+        next.formation_id = parent.id
+      }
     }
     setValues(next)
     setError('')
-  }, [open, initial, preset, presetTypeId, parent, choices, types])
+  }, [open, initial, preset, presetTypeId, parent, choices, types, chooseParent, nodes, suggestedParentId])
 
   const setField = (key, value) => setValues((current) => ({ ...current, [key]: value }))
   const picking = useLocationPick((state) => state.armed)
-  const locationOwner = useSharedMapPick((point) => setValues((current) => ({
-    ...current,
-    latitude: point.latitude,
-    longitude: point.longitude,
-  })))
+  const parentOptions = useMemo(
+    () => (chooseParent ? parentsForType(type, nodes, types) : []),
+    [chooseParent, type, nodes, types],
+  )
+  const pickParent = (id) => {
+    setParentChoice(id)
+    if (type?.code !== 'GOC') return
+    const chosen = nodes.find((node) => node.id === id)
+    const chosenType = types.find((item) => String(item.id) === String(chosen?.nodeTypeId))
+    setValues((current) => ({
+      ...current,
+      formation_type: typeCode(chosenType).toLowerCase(),
+      formation_id: id,
+    }))
+  }
 
   const submit = async () => {
+    if (chooseParent && !parentChoice) {
+      setError('Choose a parent.')
+      return
+    }
     if (!type) {
       setError('Choose a node type.')
       return
@@ -85,7 +126,9 @@ export function NodeFormDialog({
     const node = { ...values, name: String(values.name).trim(), nodeTypeId: type.id, iconPath: iconPath || null }
     fieldsOf(type).forEach((field) => {
       const raw = node[field.key]
-      if (field.type === 'number') node[field.key] = raw === '' || raw == null ? null : Number(raw)
+      if (field.key === 'latitude' || field.key === 'longitude') {
+        node[field.key] = raw === '' || raw == null ? null : roundCoordinate(raw)
+      } else if (field.type === 'number') node[field.key] = raw === '' || raw == null ? null : Number(raw)
       else if (raw === '') node[field.key] = null
     })
     if (type.code === 'LAND_UNIT') {
@@ -97,7 +140,7 @@ export function NodeFormDialog({
     setBusy(true)
     setError('')
     try {
-      await onSubmit(node)
+      await onSubmit(node, chooseParent ? parentChoice : undefined)
     } catch (failure) {
       setError(failure?.message || 'The node could not be saved.')
     } finally {
@@ -142,14 +185,35 @@ export function NodeFormDialog({
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <Stack spacing={1.25} sx={{ pt: 1 }}>
-          {choices.length ? null : <TextField error size="small" value="This node has no type yet, so nothing can be added under it. Edit it and choose a type first." slotProps={{ input: { readOnly: true } }} />}
+          {choices.length || chooseParent ? null : <TextField error size="small" value="This node has no type yet, so nothing can be added under it. Edit it and choose a type first." slotProps={{ input: { readOnly: true } }} />}
+          {chooseParent ? (
+            <FormControl size="small" required fullWidth>
+              <InputLabel id="orbat-parent-label">Parent</InputLabel>
+              <Select
+                labelId="orbat-parent-label"
+                label="Parent"
+                value={parentOptions.some((node) => node.id === parentChoice) ? parentChoice : ''}
+                onChange={(event) => pickParent(event.target.value)}
+                MenuProps={{
+                  sx: { zIndex: (muiTheme) => muiTheme.zIndex.modal + 2 },
+                  slotProps: { paper: { sx: { maxHeight: 280 } } },
+                }}
+              >
+                {parentOptions.map((node) => {
+                  const named = types.find((item) => String(item.id) === String(node.nodeTypeId))
+                  const label = named?.name ? `${node.name} · ${named.name}` : node.name
+                  return <MenuItem key={node.id} value={node.id}>{label}</MenuItem>
+                })}
+              </Select>
+            </FormControl>
+          ) : null}
           <SearchSelect
             required
             size="small"
             label="Node Type"
             options={choices}
             value={choices.some((item) => String(item.id) === String(typeId)) ? typeId : ''}
-            disabled={Boolean(initial?.nodeTypeId) || !choices.length}
+            disabled={Boolean(initial?.nodeTypeId) || chooseParent || !choices.length}
             onChange={(id) => {
               const next = types.find((item) => String(item.id) === String(id))
               setTypeId(id)
@@ -161,47 +225,29 @@ export function NodeFormDialog({
           />
           <IconField label="Icon" value={iconPath} onChange={setIconPath} theme={iconTheme} />
           <TextField required size="small" label="Name" value={values.name || ''} onChange={(event) => setField('name', event.target.value)} />
-          {latitude ? (
-            <TextField
-              required={latitude.required}
-              size="small"
-              type="number"
-              label={latitude.label}
-              value={values.latitude ?? ''}
-              onChange={(event) => setField('latitude', event.target.value)}
-              slotProps={{
-                input: { startAdornment: locationStartAdornment(locationOwner) },
-                htmlInput: { step: 'any' },
-              }}
-            />
-          ) : null}
-          {longitude ? (
-            <TextField
-              required={longitude.required}
-              size="small"
-              type="number"
-              label={longitude.label}
-              value={values.longitude ?? ''}
-              onChange={(event) => setField('longitude', event.target.value)}
-              slotProps={{
-                input: { startAdornment: locationStartAdornment(locationOwner) },
-                htmlInput: { step: 'any' },
-              }}
+          {latitude || longitude ? (
+            <LocationFields
+              required={Boolean(latitude?.required || longitude?.required)}
+              latitude={latitude ? values.latitude ?? '' : undefined}
+              longitude={longitude ? values.longitude ?? '' : undefined}
+              onLatitude={(value) => setField('latitude', value)}
+              onLongitude={(value) => setField('longitude', value)}
             />
           ) : null}
           {otherFields.map((field) => {
-            if (field.key === 'land_unit_type' && landUnitTypeOptions.length) {
+            if (field.key === 'land_unit_type') {
               return (
-                <SearchSelect
+                <EnumChoiceField
                   key={field.key}
+                  listKey="land-unit-type"
                   required={field.required}
-                  size="small"
                   label={field.label}
                   options={landUnitTypeOptions}
                   value={values[field.key] ?? ''}
                   onChange={(code) => setField(field.key, code)}
-                  getOptionLabel={(row) => row.label || row.code}
-                  getOptionValue={(row) => row.code}
+                  canAdd={canAddEnum}
+                  sideId={sideId}
+                  onAdded={onLandUnitTypeAdded}
                 />
               )
             }

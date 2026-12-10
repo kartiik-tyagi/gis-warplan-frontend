@@ -33,15 +33,3 @@ export async function saveLandBook(sideId, land, orbat) {
   })
   return { orbat: saved, land: landFromMetadata(saved.metadata) }
 }
-
-export async function listEnumChoices(listKey, fallback = []) {
-  try {
-    const rows = await get(`/enums/${listKey}/choices`)
-    if (rows?.length) {
-      return rows.map((row) => ({ code: row.code, label: row.label || row.code }))
-    }
-  } catch {
-    /* use fallback */
-  }
-  return fallback
-}

@@ -5,42 +5,6 @@
 
 export const AIRBASE_CODE = 'AIRBASE'
 
-/** Temporary choice lists until enum seeds are used everywhere. Codes mirror planned enum keys. */
-export const AIRCRAFT_CATEGORIES = Object.freeze([
-  { code: 'FIGHTER', label: 'Fighter' },
-  { code: 'BOMBER', label: 'Bomber' },
-  { code: 'TRANSPORT', label: 'Transport' },
-  { code: 'HELICOPTER', label: 'Helicopter' },
-  { code: 'AWACS', label: 'AWACS' },
-  { code: 'UAV', label: 'UAV' },
-  { code: 'TRAINER', label: 'Trainer' },
-  { code: 'OTHER', label: 'Other' },
-])
-
-export const AIRCRAFT_SUB_TYPES = Object.freeze([
-  { code: 'MULTIROLE', label: 'Multirole' },
-  { code: 'INTERCEPTOR', label: 'Interceptor' },
-  { code: 'STRIKE', label: 'Strike' },
-  { code: 'ATTACK', label: 'Attack' },
-  { code: 'RECONNAISSANCE', label: 'Reconnaissance' },
-  { code: 'TANKER', label: 'Tanker' },
-  { code: 'UTILITY', label: 'Utility' },
-  { code: 'OTHER', label: 'Other' },
-])
-
-export const AIRCRAFT_ROLES = Object.freeze([
-  { code: 'INTERCEPT', label: 'Intercept' },
-  { code: 'CAP', label: 'CAP' },
-  { code: 'CAS', label: 'CAS' },
-  { code: 'BAI', label: 'Battlefield air interdiction' },
-  { code: 'SEAD', label: 'SEAD' },
-  { code: 'STRIKE', label: 'Deep strike' },
-  { code: 'ESCORT', label: 'Escort' },
-  { code: 'TRANSPORT', label: 'Transport' },
-  { code: 'RECONNAISSANCE', label: 'Reconnaissance' },
-  { code: 'OTHER', label: 'Other' },
-])
-
 export function emptyAirBook() {
   return {
     aircraft: [],

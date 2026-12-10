@@ -45,3 +45,18 @@ export function childAllowed(typesById, node, parent) {
   const parentType = typeById(typesById, parent?.nodeTypeId)
   return canSitUnder(type, typeCode(parentType))
 }
+
+function typeOfNode(types, node) {
+  return types.find((type) => String(type.id) === String(node?.nodeTypeId)) || null
+}
+
+/** Nodes already in the tree that this type is allowed to sit under. */
+export function parentsForType(type, nodes, types) {
+  if (!type) return []
+  return (nodes || []).filter((node) => canSitUnder(type, typeCode(typeOfNode(types, node))))
+}
+
+/** Types that have at least one legal parent in the current tree. */
+export function placeableTypes(types, nodes) {
+  return (types || []).filter((type) => parentsForType(type, nodes, types).length > 0)
+}

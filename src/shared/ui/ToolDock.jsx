@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Box, useMediaQuery } from '@mui/material'
+import { create } from 'zustand'
 import { useTheme } from '@mui/material/styles'
 import { useLocationPick } from '../map/useLocationPick'
 import { ToolPanel } from './ToolPanel'
@@ -49,6 +50,8 @@ function writeSpan(key, value) {
 }
 
 /** Saved dock side. `end` is the right edge and the default. */
+export const useDockPlacement = create(() => ({ edge: 'end' }))
+
 export function readDockEdge() {
   try {
     const value = localStorage.getItem(EDGE_KEY)
@@ -65,7 +68,10 @@ export function writeDockEdge(edge) {
   } catch {
     /* storage unavailable */
   }
+  useDockPlacement.setState({ edge })
 }
+
+useDockPlacement.setState({ edge: readDockEdge() })
 
 /** Every dock in this layout can be dragged wider or taller. The size is kept for the session. */
 export function ToolDock({ panel, onClose, edge = 'end', onEdgeChange, sx }) {

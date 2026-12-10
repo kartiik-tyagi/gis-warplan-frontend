@@ -15,13 +15,14 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
-import { EnumSelect } from '../../shared/ui/EnumSelect'
+import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
 import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
 import { QtyMatrix } from '../../shared/ui/QtyMatrix'
 import { StandardDataHub } from '../../shared/ui/StandardDataHub'
 import { StickyBack } from '../../shared/ui/StickyBack'
-import { isShortEnum, numOrEmpty, parseNum } from '../../shared/ui/stdForm'
+import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
+import { listEnumChoices } from '../../shared/api/enumChoices'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { get } from '../../shared/api/http'
 import { EMPTY_LIST } from '../../shared/lib/empty'
@@ -30,14 +31,11 @@ import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { useToastStore } from '../feedback/useToastStore'
 import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
 import { useSessionStore } from '../session/useSessionStore'
-import { listEnumChoices, loadAirBook, saveAirBook } from './airApi'
+import { loadAirBook, saveAirBook } from './airApi'
 import { loadArsenalBook } from '../arsenal/arsenalApi'
 import { ServiceArsenalList } from '../arsenal/ArsenalPages'
 import { airWeaponsFromBooks } from '../arsenal/arsenalModel'
 import {
-  AIRCRAFT_CATEGORIES,
-  AIRCRAFT_ROLES,
-  AIRCRAFT_SUB_TYPES,
   allottedQty,
   emptyAirBook,
   remainingPool,
@@ -487,11 +485,13 @@ function AircraftEditor() {
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
   const creating = id === 'new'
+  const session = useSessionStore((state) => state.session)
+  const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
   const [orbat, setOrbat] = useState(null)
   const [air, setAir] = useState(emptyAirBook())
-  const [categories, setCategories] = useState(AIRCRAFT_CATEGORIES)
-  const [subTypes, setSubTypes] = useState(AIRCRAFT_SUB_TYPES)
-  const [roles, setRoles] = useState(AIRCRAFT_ROLES)
+  const [categories, setCategories] = useState(EMPTY_LIST)
+  const [subTypes, setSubTypes] = useState(EMPTY_LIST)
+  const [roles, setRoles] = useState(EMPTY_LIST)
   const [draft, setDraft] = useState(null)
   const [busy, setBusy] = useState(false)
 
@@ -501,9 +501,9 @@ function AircraftEditor() {
       try {
         const [loaded, cats, subs, roleRows] = await Promise.all([
           loadAirBook(sideId),
-          listEnumChoices('aircraft-category', AIRCRAFT_CATEGORIES),
-          listEnumChoices('aircraft-sub-type', AIRCRAFT_SUB_TYPES),
-          listEnumChoices('aircraft-role', AIRCRAFT_ROLES),
+          listEnumChoices('aircraft-category', sideId),
+          listEnumChoices('aircraft-sub-type', sideId),
+          listEnumChoices('aircraft-role', sideId),
         ])
         if (!live) return
         setOrbat(loaded.orbat)
@@ -514,7 +514,7 @@ function AircraftEditor() {
         const existing = loaded.air.aircraft.find((row) => String(row.id) === String(id))
         const base = existing || {
           id: uid('ac'),
-          category: cats[0]?.code || 'FIGHTER',
+          category: cats[0]?.code || '',
           sub_type: '',
           name: '',
           short_name: '',
@@ -605,8 +605,9 @@ function AircraftEditor() {
     }
   }
 
-  const CategoryControl = isShortEnum(categories) ? EnumSelect : SearchSelect
-  const SubTypeControl = isShortEnum(subTypes) ? EnumSelect : SearchSelect
+  const remember = (setter) => (created) => {
+    setter((current) => (current.some((row) => row.code === created.code) ? current : [...current, created]))
+  }
 
   return (
     <ExerciseLayout>
@@ -617,36 +618,39 @@ function AircraftEditor() {
           <TextField size="small" label="Short name" value={draft.short_name || ''} onChange={(e) => set('short_name', e.target.value)} />
         </FormGrid>
         <FormGrid>
-          <CategoryControl
+          <EnumChoiceField
+            listKey="aircraft-category"
             required
-            size="small"
             label="Category"
             options={categories}
             value={draft.category || ''}
             onChange={(code) => set('category', code)}
-            getOptionLabel={(row) => row.label}
-            getOptionValue={(row) => row.code}
+            canAdd={canAddEnum}
+            sideId={sideId}
+            onAdded={remember(setCategories)}
           />
-          <SubTypeControl
-            size="small"
+          <EnumChoiceField
+            listKey="aircraft-sub-type"
             label="Sub type"
             clearLabel="None"
             options={subTypes}
             value={draft.sub_type || ''}
             onChange={(code) => set('sub_type', code)}
-            getOptionLabel={(row) => row.label}
-            getOptionValue={(row) => row.code}
+            canAdd={canAddEnum}
+            sideId={sideId}
+            onAdded={remember(setSubTypes)}
           />
         </FormGrid>
-        <SearchSelect
+        <EnumChoiceField
+          listKey="aircraft-role"
           multiple
-          size="small"
           label="Roles"
           options={roles}
           value={Array.isArray(draft.roles) ? draft.roles : []}
           onChange={(codes) => set('roles', Array.isArray(codes) ? codes : [])}
-          getOptionLabel={(row) => row.label}
-          getOptionValue={(row) => row.code}
+          canAdd={canAddEnum}
+          sideId={sideId}
+          onAdded={remember(setRoles)}
         />
         <FormGrid>
           <TextField size="small" type="number" label="Min flying speed" value={numOrEmpty(draft.min_flying_speed)} onChange={(e) => set('min_flying_speed', e.target.value)} />
@@ -680,3 +684,4 @@ export function AirHubPage() {
 export function AirAircraftEditorPage() {
   return <AircraftEditor />
 }
+

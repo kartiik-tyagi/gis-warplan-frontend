@@ -8,7 +8,7 @@ import Cluster from 'ol/source/Cluster'
 import Translate from 'ol/interaction/Translate'
 import { fromLonLat, toLonLat } from 'ol/proj'
 import { Circle, Fill, Stroke, Style, Text } from 'ol/style'
-import { useOrbatPicture } from '../features/orbat/useOrbatPicture'
+import { ORBAT_TYPE_DRAG, useOrbatPicture } from '../features/orbat/useOrbatPicture'
 import { locationPickedJustNow, useLocationPick } from '../shared/map/useLocationPick'
 import { CLUSTER_DISTANCE, CLUSTER_MIN_DISTANCE, cachedIcon, finite, loadIcon, mapSymbol, membersOf, zoomUntilOneSeparates } from './orbatMarkers'
 
@@ -89,15 +89,41 @@ export function OrbatLayer({ map }) {
       useOrbatPicture.getState().showHover({ x: event.originalEvent.clientX, y: event.originalEvent.clientY, nodeIds })
     }
     const onContext = (event) => {
+      if (!useOrbatPicture.getState().active) return
       event.preventDefault()
-      const nodeIds = atEvent(event)
-      const [longitude, latitude] = toLonLat(map.getEventCoordinate(event))
-      useOrbatPicture.getState().openMenu({ x: event.clientX, y: event.clientY, longitude, latitude, nodeIds })
+    }
+    const acceptsType = (event) => {
+      const types = event.dataTransfer?.types ? [...event.dataTransfer.types] : []
+      return types.includes(ORBAT_TYPE_DRAG) || types.includes('text/plain')
+    }
+    const onDragOver = (event) => {
+      if (!useOrbatPicture.getState().editable || !acceptsType(event)) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'copy'
+    }
+    const droppedTypeId = (event) => {
+      const typed = event.dataTransfer?.getData(ORBAT_TYPE_DRAG)
+      if (typed) return typed
+      const plain = event.dataTransfer?.getData('text/plain') || ''
+      return plain.startsWith('orbat-type:') ? plain.slice('orbat-type:'.length) : ''
+    }
+    const onDrop = (event) => {
+      if (!useOrbatPicture.getState().editable) return
+      const typeId = droppedTypeId(event)
+      if (!typeId) return
+      event.preventDefault()
+      const coordinate = map.getEventCoordinate(event)
+      if (!coordinate) return
+      const [longitude, latitude] = toLonLat(coordinate)
+      useOrbatPicture.getState().requestDrop(typeId, longitude, latitude)
     }
     const onLeave = () => useOrbatPicture.getState().clearHover()
+    const viewport = map.getViewport()
     map.getViewport().addEventListener('pointerdown', onDown)
     map.getViewport().addEventListener('pointerleave', onLeave)
     map.getViewport().addEventListener('contextmenu', onContext)
+    viewport.addEventListener('dragover', onDragOver)
+    viewport.addEventListener('drop', onDrop)
     map.on('singleclick', onClick)
     map.on('pointermove', onMove)
     translate.on('translateend', onEnd)
@@ -109,6 +135,8 @@ export function OrbatLayer({ map }) {
       map.getViewport().removeEventListener('pointerdown', onDown)
       map.getViewport().removeEventListener('pointerleave', onLeave)
       map.getViewport().removeEventListener('contextmenu', onContext)
+      viewport.removeEventListener('dragover', onDragOver)
+      viewport.removeEventListener('drop', onDrop)
       map.un('pointermove', onMove)
       map.un('singleclick', onClick)
       map.removeInteraction(translate)

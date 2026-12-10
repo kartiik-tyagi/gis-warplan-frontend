@@ -1,5 +1,8 @@
 import { create } from 'zustand'
 
+/** Drag payload for a catalogue type dropped onto the map. */
+export const ORBAT_TYPE_DRAG = 'application/x-orbat-type'
+
 /** The ORBAT draft the map draws. The panel publishes it and clears it on close. */
 export const useOrbatPicture = create((set) => ({
   active: false,
@@ -30,6 +33,10 @@ export const useOrbatPicture = create((set) => ({
     place: { longitude, latitude, nodeTypeId: state.placeTypeId, parentId: state.parentId },
     placeToken: state.placeToken + 1,
     placeTypeId: null,
+  })),
+  requestDrop: (nodeTypeId, longitude, latitude) => set((state) => ({
+    place: { longitude, latitude, nodeTypeId, chooseParent: true },
+    placeToken: state.placeToken + 1,
   })),
   requestMove: (id, longitude, latitude) => set((state) => ({
     move: { id, longitude, latitude },

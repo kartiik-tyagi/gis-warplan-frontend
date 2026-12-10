@@ -4,8 +4,6 @@ import {
   Box,
   Button,
   Stack,
-  Tab,
-  Tabs,
   TextField,
   Typography,
 } from '@mui/material'
@@ -31,6 +29,7 @@ import { LoadingState } from '../../shared/ui/LoadingState'
 import { IconPreview, forgetIconPreview, invalidateIconLabels } from '../../shared/ui/IconPicker'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
+import { PagedTabBar } from '../../shared/ui/PagedTabBar'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { IconStudio } from './IconStudio'
 
@@ -242,9 +241,11 @@ export function IconsAdminPanel() {
         </Stack>
       </Box>
       {error ? <Alert severity="error">{error}</Alert> : null}
-      <Tabs value={section} onChange={(_event, value) => { setSection(value); setChosen(null) }}>
-        {SECTIONS.map((item) => <Tab key={item.id} value={item.id} label={item.label} />)}
-      </Tabs>
+      <PagedTabBar
+        tabs={SECTIONS}
+        value={section}
+        onChange={(value) => { setSection(value); setChosen(null) }}
+      />
       {section === 'application' ? (
         <Stack spacing={1.5}>
           {SLOTS.map((slot) => (

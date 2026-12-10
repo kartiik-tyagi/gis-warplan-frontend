@@ -17,7 +17,6 @@ import {
 import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 import CheckOutlinedIcon from '@mui/icons-material/CheckOutlined'
-import ClearOutlinedIcon from '@mui/icons-material/ClearOutlined'
 import CloseIcon from '@mui/icons-material/Close'
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
@@ -280,11 +279,15 @@ export function IconPicker({ open, value = '', onClose, onSelect, theme = null }
         ) : null}
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 1.5, justifyContent: 'space-between' }}>
-        <Typography variant="body2" noWrap sx={{ minWidth: 0 }}>{chosenFile ? (chosenFile.label || fileNameOf(chosen)) : 'Nothing chosen'}</Typography>
-        <Stack direction="row" spacing={1}>
+        <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+          <Typography variant="body2" noWrap sx={{ minWidth: 0 }}>{chosenFile ? (chosenFile.label || fileNameOf(chosen)) : 'Nothing chosen'}</Typography>
           {value ? (
-            <IconAction label="Clear" icon={<ClearOutlinedIcon fontSize="small" />} onClick={() => onSelect('')} />
+            <Button size="small" color="inherit" onClick={() => onSelect('')} sx={{ textTransform: 'none', flexShrink: 0 }}>
+              Remove
+            </Button>
           ) : null}
+        </Stack>
+        <Stack direction="row" spacing={1}>
           <IconAction label="Cancel" icon={<CloseIcon fontSize="small" />} onClick={onClose} />
           <IconAction
             label="Use icon"

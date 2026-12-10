@@ -56,8 +56,9 @@ function TreeRow({ node, depth, ctx }) {
         onDoubleClick={() => kids.length && ctx.toggle(node.id)}
         onContextMenu={(event) => {
           event.preventDefault()
+          event.stopPropagation()
           ctx.onSelect(node.id)
-          ctx.onContextMenu({ x: event.clientX, y: event.clientY }, node.id)
+          ctx.onContextMenu?.({ x: event.clientX, y: event.clientY }, node.id)
         }}
         onDragStart={(event) => {
           event.dataTransfer.setData('text/plain', node.id)
@@ -130,8 +131,8 @@ function TreeRow({ node, depth, ctx }) {
 }
 
 /**
- * Hierarchical ORBAT tree (no extra dependency): expand/collapse, select, context menu, drag to reparent,
- * keyboard (arrows, Enter/F2 rename, Delete, Insert/+ add child, Shift+F10 menu).
+ * Hierarchical ORBAT tree (no extra dependency): expand/collapse, select, drag to reparent,
+ * keyboard (arrows, F2 edit, Delete, Insert/+ add child, Shift+F10 menu).
  */
 export function OrbatTree({ nodes, nodeTypes, sidesById, selectedId, onSelect, expanded, setExpanded, editable, onContextMenu, onMove, onAction, userByNode, iconTheme }) {
   const { children, roots, byId } = useMemo(() => indexNodes(nodes), [nodes])
@@ -210,10 +211,10 @@ export function OrbatTree({ nodes, nodeTypes, sidesById, selectedId, onSelect, e
         break
       case 'ContextMenu':
       case 'F10':
-        if (node && (event.key === 'ContextMenu' || event.shiftKey)) {
+        if (node && onContextMenu && (event.key === 'ContextMenu' || event.shiftKey)) {
           event.preventDefault()
           const rect = document.getElementById(`orbat-node-${node.id}`)?.getBoundingClientRect()
-          onContextMenu({ x: (rect?.left || 0) + 40, y: (rect?.bottom || 0) }, node.id)
+          onContextMenu({ x: (rect?.left || 0) + 24, y: (rect?.bottom || 0) }, node.id)
         }
         break
       default:

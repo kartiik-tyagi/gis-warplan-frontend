@@ -11,15 +11,15 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
-import { EnumSelect } from '../../shared/ui/EnumSelect'
+import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
 import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
 import { QtyMatrix } from '../../shared/ui/QtyMatrix'
 import { StandardDataHub } from '../../shared/ui/StandardDataHub'
 import { StickyBack } from '../../shared/ui/StickyBack'
 import { WeaponPackageEditor } from '../../shared/ui/WeaponPackageEditor'
-import { isShortEnum, numOrEmpty, parseNum } from '../../shared/ui/stdForm'
-import { SearchSelect } from '../../shared/ui/SearchSelect'
+import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
+import { listEnumChoices } from '../../shared/api/enumChoices'
 import { get } from '../../shared/api/http'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { LoadingState } from '../../shared/ui/LoadingState'
@@ -30,7 +30,7 @@ import { useSessionStore } from '../session/useSessionStore'
 import { ServiceArsenalList } from '../arsenal/ArsenalPages'
 import { loadArsenalBook } from '../arsenal/arsenalApi'
 import { weaponsForService } from '../arsenal/arsenalModel'
-import { listEnumChoices, loadNavalBook, saveNavalBook } from './navalApi'
+import { loadNavalBook, saveNavalBook } from './navalApi'
 import {
   assertUniqueNavalWeapons,
   emptyNavalBook,
@@ -354,6 +354,8 @@ function CatalogueEditor({ kind }) {
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
   const creating = id === 'new'
+  const session = useSessionStore((state) => state.session)
+  const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
   const armed = Boolean(def.armed) || NAVAL_ARMED_KEYS.includes(def.key)
   const [orbat, setOrbat] = useState(null)
   const [naval, setNaval] = useState(emptyNavalBook())
@@ -369,7 +371,7 @@ function CatalogueEditor({ kind }) {
       try {
         const [loaded, enumChoices, arsenalLoaded] = await Promise.all([
           loadNavalBook(sideId),
-          listEnumChoices(def.enumKey),
+          listEnumChoices(def.enumKey, sideId),
           armed ? loadArsenalBook(sideId) : Promise.resolve({ arsenal: { weapons: [] } }),
         ])
         if (!live) return
@@ -396,7 +398,6 @@ function CatalogueEditor({ kind }) {
   if (!draft) return <LoadingState label="Loading" />
 
   const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
-  const EnumControl = isShortEnum(choices) ? EnumSelect : SearchSelect
 
   const save = async () => {
     if (!draft.name.trim()) {
@@ -483,15 +484,18 @@ function CatalogueEditor({ kind }) {
           <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
           <TextField size="small" label="Short name" value={draft.short_name || ''} onChange={(e) => set('short_name', e.target.value)} />
         </FormGrid>
-        <EnumControl
+        <EnumChoiceField
+          listKey={def.enumKey}
           required
-          size="small"
           label={def.enumLabel}
           options={choices}
           value={draft[def.enumField] || ''}
           onChange={(code) => set(def.enumField, code)}
-          getOptionLabel={(row) => row.label}
-          getOptionValue={(row) => row.code}
+          canAdd={canAddEnum}
+          sideId={sideId}
+          onAdded={(created) => setChoices((current) => (
+            current.some((row) => row.code === created.code) ? current : [...current, created]
+          ))}
         />
         <FormGrid>
           {def.fields.map((field) => (

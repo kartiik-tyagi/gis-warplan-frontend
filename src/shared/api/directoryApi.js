@@ -132,6 +132,7 @@ export async function saveRole(userId, draft) {
       name,
       description: draft.description ?? current?.description ?? '',
       functionalityIds: draft.functionalityIds ?? current?.functionalityIds ?? [],
+      lrvTypeCodes: draft.lrvTypeCodes ?? current?.lrvTypeCodes ?? [],
     })
     return after(userId, 'role.saved', { roleId: draft.id })
   }
@@ -139,6 +140,7 @@ export async function saveRole(userId, draft) {
     name,
     description: draft?.description || '',
     functionalityIds: draft?.functionalityIds || [],
+    lrvTypeCodes: draft?.lrvTypeCodes || [],
   })
   return after(userId, 'role.saved', { roleId: created?.id })
 }

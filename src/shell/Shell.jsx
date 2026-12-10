@@ -17,6 +17,15 @@ import {
 } from '../features/arsenal/ArsenalPages'
 import { LandHubPage, LandOperationEditorPage, LandResourceEditorPage } from '../features/land/LandPages'
 import {
+  MiscBaseEditorPage,
+  MiscHubPage,
+  MiscLrvEditorPage,
+  MiscRadarEditorPage,
+  MiscSagwEditorPage,
+  MiscUavEditorPage,
+  MiscUcavEditorPage,
+} from '../features/misc/MiscPages'
+import {
   NavalAircraftEditorPage,
   NavalHelicopterEditorPage,
   NavalHubPage,
@@ -188,6 +197,13 @@ export default function Shell() {
         <Route path="/standard/naval/mines/:id" element={<NavalMineEditorPage />} />
         <Route path="/standard/naval/categories/:id" element={<NavalCategoryEditorPage />} />
         <Route path="/standard/naval/weapons/:id" element={<NavalWeaponEditorPage />} />
+        <Route path="/standard/misc" element={<MiscHubPage />} />
+        <Route path="/standard/misc/lrv/:id" element={<MiscLrvEditorPage />} />
+        <Route path="/standard/misc/bases/:id" element={<MiscBaseEditorPage />} />
+        <Route path="/standard/misc/radars/:id" element={<MiscRadarEditorPage />} />
+        <Route path="/standard/misc/sagw/:id" element={<MiscSagwEditorPage />} />
+        <Route path="/standard/misc/uav/:id" element={<MiscUavEditorPage />} />
+        <Route path="/standard/misc/ucav/:id" element={<MiscUcavEditorPage />} />
         <Route path="/records/audit" element={<AuditPage />} />
         <Route path="/records/icons" element={<IconsPage />} />
         <Route path="/access/users" element={<UsersListPage />} />

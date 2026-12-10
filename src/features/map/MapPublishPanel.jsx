@@ -15,8 +15,6 @@ import {
   LinearProgress,
   MenuItem,
   Stack,
-  Tab,
-  Tabs,
   TextField,
   Typography,
 } from '@mui/material'
@@ -39,6 +37,7 @@ import { del, get, post, postForm, put } from '../../shared/api/http'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
+import { PagedTabBar } from '../../shared/ui/PagedTabBar'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 
 function detectType(fileName) {
@@ -312,20 +311,21 @@ export function MapPublishPage() {
   return (
     <ExerciseLayout>
       <Stack spacing={2}>
-        <Tabs
+        <PagedTabBar
+          tabs={[
+            { id: 0, label: 'Files' },
+            { id: 1, label: 'PostGIS' },
+            { id: 2, label: 'Job history' },
+          ]}
           value={tab}
-          onChange={(_, value) => {
+          onChange={(value) => {
             if (value === 2) {
               navigate('/map/publish/jobs')
               return
             }
             setTab(value)
           }}
-        >
-          <Tab label="Files" />
-          <Tab label="PostGIS" />
-          <Tab label="Job history" />
-        </Tabs>
+        />
 
         {tab === 0 ? (
           <Stack spacing={2}>
@@ -916,10 +916,14 @@ export function MapImportPage() {
                 {filteredRows.length} of {allRows.length}
               </Typography>
             </Stack>
-            <Tabs value={tab} onChange={(_, value) => { setTab(value); setSelected({}); setSearch(''); setPage(0) }}>
-              <Tab label={`Layers (${discover?.layers?.length || 0})`} />
-              <Tab label={`Layer groups (${discover?.layerGroups?.length || 0})`} />
-            </Tabs>
+            <PagedTabBar
+              tabs={[
+                { id: 0, label: `Layers (${discover?.layers?.length || 0})` },
+                { id: 1, label: `Layer groups (${discover?.layerGroups?.length || 0})` },
+              ]}
+              value={tab}
+              onChange={(value) => { setTab(value); setSelected({}); setSearch(''); setPage(0) }}
+            />
           </Stack>
         </Box>
 

@@ -13,8 +13,6 @@ import {
   MenuItem,
   Stack,
   Switch,
-  Tab,
-  Tabs,
   Typography,
 } from '@mui/material'
 import AccountTreeIcon from '@mui/icons-material/AccountTree'
@@ -29,6 +27,9 @@ import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/function
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { hasAny } from '../../shared/auth/access'
 import { get, post, put } from '../../shared/api/http'
+import { listEnumChoices } from '../../shared/api/enumChoices'
+import { PagedTabBar } from '../../shared/ui/PagedTabBar'
+import { roundCoordinate } from '../../shared/map/useLocationPick'
 import * as directoryApi from '../../shared/api/client'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
@@ -38,11 +39,12 @@ import { useDirectoryStore } from '../directory/useDirectoryStore'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
 import * as api from './orbatApi'
-import { ForceDialog, MarkAsUserDialog, NodeNameDialog, PlayingSideDialog } from './OrbatDialogs'
+import { ForceDialog, MarkAsUserDialog, PlayingSideDialog } from './OrbatDialogs'
 import { asTheme } from '../admin/themeChoices'
 import { NodeFormDialog } from './NodeFormDialog'
 import { childAllowed } from './nodeRules'
 import { OrbatMapChrome } from './OrbatMapChrome'
+import { OrbatTypePalette } from './OrbatTypePalette'
 import { refreshSituation } from '../situation/useSituation'
 import { useOrbatPicture } from './useOrbatPicture'
 import { themeFromEntity } from '../../shared/api/mappers'
@@ -51,7 +53,6 @@ import { createAppTheme } from '../../shared/theme/createAppTheme'
 import { IconField } from '../../shared/ui/IconPicker'
 import { SideIconColorField, SIDE_ICON_COLOR_FALLBACK } from '../../shared/ui/SideIconColorField'
 import { OrbatTree } from './OrbatTree'
-import { OrbatViewPanel } from './OrbatViewPanel'
 import { addChild, descendantIds, indexNodes, nodesOf, removeSubtree, reparent, sameNodes, updateNode } from './orbatDoc'
 import { AirAllotmentPanel } from '../air/AirAllotmentPanel'
 import {
@@ -235,9 +236,7 @@ export default function OrbatPanel() {
       })
       .catch((error) => live && setLoadError(error?.message || 'The sides could not be loaded.'))
     soft(api.listNodeTypes(), (rows) => setNodeTypes(new Map(rows.map((type) => [type.id, type]))))
-    soft(get('/enums/land-unit-type/choices'), (rows) => setLandUnitTypeOptions(
-      (rows || []).map((row) => ({ code: row.code, label: row.label || row.code })),
-    ))
+    soft(listEnumChoices('land-unit-type', sideId), setLandUnitTypeOptions)
     if (canMark) soft(api.listRoles(), setRoles)
     soft(get('/themes'), (rows) => setThemes(rows.map(asTheme)))
     if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_SCENARIO)) {
@@ -427,14 +426,15 @@ export default function OrbatPanel() {
     if (action === 'delete') openDelete(id)
   }
 
-  const commitNode = (values) => {
+  const commitNode = (values, parentId) => {
     if (dialog?.kind === 'edit') {
       setNodes((current) => applyLandSync(updateNode(current, dialog.id, values)))
     } else {
-      const result = addChild(nodes, dialog.id, values)
+      const under = parentId || dialog.id
+      const result = addChild(nodes, under, values)
       setNodes(applyLandSync(result.nodes))
       setSelectedId(result.node.id)
-      setExpanded((current) => new Set(current).add(dialog.id))
+      setExpanded((current) => new Set(current).add(under))
     }
     setDialog(null)
   }
@@ -475,14 +475,16 @@ export default function OrbatPanel() {
   useEffect(() => {
     if (!placeToken) return
     const place = useOrbatPicture.getState().place
-    if (!place?.nodeTypeId || !place.parentId) return
+    if (!place?.nodeTypeId) return
+    if (!place.chooseParent && !place.parentId) return
     setDialog({
       kind: 'add',
-      id: place.parentId,
+      id: place.chooseParent ? null : place.parentId,
+      chooseParent: Boolean(place.chooseParent),
       presetTypeId: place.nodeTypeId,
       preset: {
-        latitude: Math.round(place.latitude * 1e5) / 1e5,
-        longitude: Math.round(place.longitude * 1e5) / 1e5,
+        latitude: roundCoordinate(place.latitude),
+        longitude: roundCoordinate(place.longitude),
       },
     })
   }, [placeToken])
@@ -492,8 +494,8 @@ export default function OrbatPanel() {
     const move = useOrbatPicture.getState().move
     if (!move) return
     setNodes((current) => updateNode(current, move.id, {
-      latitude: Math.round(move.latitude * 1e5) / 1e5,
-      longitude: Math.round(move.longitude * 1e5) / 1e5,
+      latitude: roundCoordinate(move.latitude),
+      longitude: roundCoordinate(move.longitude),
     }))
   }, [moveToken])
 
@@ -636,7 +638,6 @@ export default function OrbatPanel() {
   const toggleHold = (id) => {
     const node = index.byId.get(id)
     if (!node?.sourceNodeId || tab !== 'playing' || !editable) return
-    setMenu(null)
     setDialog({ kind: 'hold', id, held: !node.participationHeld })
   }
 
@@ -755,18 +756,49 @@ export default function OrbatPanel() {
 
   return (
     <Stack spacing={1}>
-      <Tabs
-        value={tab}
-        onChange={(_, value) => guard(() => setTab(value))}
-        variant="fullWidth"
-        sx={{ minHeight: 36, '& .MuiTab-root': { minHeight: 36, textTransform: 'none' } }}
+      <Stack
+        direction="row"
+        alignItems="center"
+        spacing={1}
+        useFlexGap
+        sx={{ flexWrap: 'wrap', borderBottom: 1, borderColor: 'divider' }}
       >
-        <Tab value="view" label="View ORBAT" />
-        {showStandard ? <Tab value="standard" label="Standard" /> : null}
-        {showPlaying ? <Tab value="playing" label="Playing" /> : null}
-      </Tabs>
+        <PagedTabBar
+          height={36}
+          divider={false}
+          tabs={[
+            ...(showStandard ? [{ id: 'standard', label: 'Standard' }] : []),
+            ...(showPlaying ? [{ id: 'playing', label: 'Playing' }] : []),
+          ]}
+          value={tab}
+          onChange={(value) => guard(() => setTab(value))}
+        />
+        {record && canEdit ? (
+          <FormControlLabel
+            control={(
+              <Switch
+                size="small"
+                checked={editMode}
+                disabled={saving}
+                onChange={(_, checked) => {
+                  if (checked) setEditMode(true)
+                  else guard(() => setEditMode(false))
+                }}
+              />
+            )}
+            label={editMode ? 'Edit mode' : 'Read only'}
+            sx={{
+              flexShrink: 0,
+              mr: 0.5,
+              mb: 0.5,
+              ml: 0,
+              gap: 0.25,
+              '& .MuiFormControlLabel-label': { fontSize: 12, fontWeight: 650, lineHeight: 1.2 },
+            }}
+          />
+        ) : null}
+      </Stack>
 
-      {tab === 'view' ? <OrbatViewPanel /> : (
       <>
       {tab === 'standard' ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
@@ -848,23 +880,6 @@ export default function OrbatPanel() {
           {tab === 'playing' ? <Chip size="small" label={status} color={status === 'finalized' ? 'success' : 'default'} /> : null}
           {dirty ? <Chip size="small" label="Unsaved" color="warning" /> : null}
           <Box sx={{ flex: 1 }} />
-          {canEdit ? (
-            <FormControlLabel
-              control={
-                <Switch
-                  size="small"
-                  checked={editMode}
-                  disabled={saving}
-                  onChange={(_, checked) => {
-                    if (checked) setEditMode(true)
-                    else guard(() => setEditMode(false))
-                  }}
-                />
-              }
-              label="Edit"
-              sx={{ ml: 0, mr: 0.5, gap: 0.25, '& .MuiFormControlLabel-label': { fontSize: 12, fontWeight: 600, lineHeight: 1 } }}
-            />
-          ) : null}
           {editable ? (
             <>
               <IconAction label="Discard" icon={<UndoIcon fontSize="small" />} disabled={!dirty || saving} onClick={resetDraft} />
@@ -934,6 +949,9 @@ export default function OrbatPanel() {
         </Box>
       ) : null}
 
+      {editable ? (
+        <OrbatTypePalette types={[...nodeTypes.values()]} nodes={nodes} iconTheme={pictureTheme} />
+      ) : null}
       <Menu
         open={Boolean(menu)}
         onClose={closeMenu}
@@ -950,16 +968,22 @@ export default function OrbatPanel() {
         {tab === 'standard' && canMark && menu && !markedHere(menu.id) ? <MenuItem onClick={() => { closeMenu(); openMark(menu.id) }}>Mark as User</MenuItem> : null}
         {tab === 'standard' && canMark && menu && markedHere(menu.id) ? <MenuItem onClick={() => { closeMenu(); openUpdate(menu.id) }}>Update User</MenuItem> : null}
         {tab === 'playing' && editable && menuNode?.sourceNodeId ? (
-          <MenuItem onClick={() => toggleHold(menu.id)}>{menuNode.participationHeld ? 'Allow User' : 'Deactivate User'}</MenuItem>
+          <MenuItem onClick={() => { closeMenu(); toggleHold(menu.id) }}>{menuNode.participationHeld ? 'Allow User' : 'Deactivate User'}</MenuItem>
         ) : null}
         {!editable && !(tab === 'standard' && canMark) ? <MenuItem disabled>Read only</MenuItem> : null}
       </Menu>
-
       <NodeFormDialog
         open={dialog?.kind === 'add' || dialog?.kind === 'edit'}
-        title={dialog?.kind === 'edit' ? 'Edit Node' : `Add under ${index.byId.get(dialog?.id)?.name || ''}`}
+        title={dialog?.kind === 'edit'
+          ? 'Edit Node'
+          : dialog?.chooseParent
+            ? `Add ${[...nodeTypes.values()].find((type) => String(type.id) === String(dialog?.presetTypeId))?.name || 'node'}`
+            : `Add under ${index.byId.get(dialog?.id)?.name || ''}`}
         types={[...nodeTypes.values()]}
-        parent={dialog?.kind === 'add' ? index.byId.get(dialog?.id) : index.byId.get(index.byId.get(dialog?.id)?.parentId)}
+        nodes={nodes}
+        chooseParent={Boolean(dialog?.chooseParent)}
+        suggestedParentId={selectedId}
+        parent={dialog?.kind === 'add' && !dialog?.chooseParent ? index.byId.get(dialog?.id) : index.byId.get(index.byId.get(dialog?.id)?.parentId)}
         initial={dialog?.kind === 'edit' ? index.byId.get(dialog?.id) : null}
         preset={dialog?.preset}
         presetTypeId={dialog?.presetTypeId}
@@ -968,6 +992,11 @@ export default function OrbatPanel() {
         arsenalBook={arsenalBook}
         navalBook={navalBook}
         landUnitTypeOptions={landUnitTypeOptions}
+        canAddEnum={hasFunctionality(functionalities, FunctionalityCodes.MANAGE_ENUMS)}
+        sideId={sideId}
+        onLandUnitTypeAdded={(created) => setLandUnitTypeOptions((current) => (
+          current.some((row) => row.code === created.code) ? current : [...current, created]
+        ))}
         onClose={() => setDialog(null)}
         onSubmit={commitNode}
       />
@@ -995,27 +1024,7 @@ export default function OrbatPanel() {
         onClose={() => setDialog(null)}
         onSubmit={dialog?.kind === 'update' ? updateUser : markUser}
       />
-      <OrbatMapChrome
-        nodes={nodes}
-        types={[...nodeTypes.values()]}
-        editable={editable}
-        canMark={tab === 'standard' && canMark}
-        canHold={tab === 'playing' && editable}
-        canAllotAir={tab === 'standard'}
-        marked={userByNode}
-        onAdd={(parentId, typeId, latitude, longitude) => setDialog({
-          kind: 'add',
-          id: parentId,
-          presetTypeId: typeId,
-          preset: { latitude, longitude },
-        })}
-        onEdit={(id) => setDialog({ kind: 'edit', id })}
-        onDelete={(id) => setDialog({ kind: 'delete', id })}
-        onMark={(id) => openMark(id)}
-        onUpdate={(id) => openUpdate(id)}
-        onHold={(id) => toggleHold(id)}
-        onAllotAir={(id) => openAirAllotment(id)}
-      />
+      <OrbatMapChrome nodes={nodes} types={[...nodeTypes.values()]} />
       <ForceDialog open={dialog?.kind === 'force'} themes={themes} onClose={() => setDialog(null)} onSubmit={createForce} />
       <Dialog open={dialog?.kind === 'hold'} onClose={saving ? undefined : () => setDialog(null)} fullWidth maxWidth="xs">
         <DialogTitle>{dialog?.held ? 'Deactivate User' : 'Activate User'}</DialogTitle>
@@ -1088,7 +1097,6 @@ export default function OrbatPanel() {
         }}
       />
       </>
-      )}
     </Stack>
   )
 }

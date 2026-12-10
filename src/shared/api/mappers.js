@@ -111,6 +111,7 @@ export function roleFromEntity(role) {
     name: role.name,
     description: role.description || '',
     functionalityIds: role.functionalityIds || [],
+    lrvTypeCodes: role.lrvTypeCodes || [],
     standard: Boolean(role.standard),
   }
 }

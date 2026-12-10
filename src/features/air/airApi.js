@@ -35,23 +35,3 @@ export async function saveAirBook(sideId, air, orbat) {
   })
   return { orbat: saved, air: airFromMetadata(saved.metadata) }
 }
-
-export async function listAirWeaponTypes() {
-  try {
-    return (await get('/enums/air-weapon-type/choices')) || []
-  } catch {
-    return []
-  }
-}
-
-export async function listEnumChoices(listKey, fallback) {
-  try {
-    const rows = await get(`/enums/${listKey}/choices`)
-    if (rows?.length) {
-      return rows.map((row) => ({ code: row.code, label: row.label || row.code }))
-    }
-  } catch {
-    /* use fallback */
-  }
-  return fallback
-}

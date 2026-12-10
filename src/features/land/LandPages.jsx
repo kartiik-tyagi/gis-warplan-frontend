@@ -11,15 +11,15 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
-import { EnumSelect } from '../../shared/ui/EnumSelect'
+import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
 import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
 import { QtyMatrix } from '../../shared/ui/QtyMatrix'
 import { StandardDataHub } from '../../shared/ui/StandardDataHub'
 import { StickyBack } from '../../shared/ui/StickyBack'
 import { WeaponPackageEditor } from '../../shared/ui/WeaponPackageEditor'
-import { isShortEnum, numOrEmpty, parseNum } from '../../shared/ui/stdForm'
-import { SearchSelect } from '../../shared/ui/SearchSelect'
+import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
+import { listEnumChoices } from '../../shared/api/enumChoices'
 import { get } from '../../shared/api/http'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { LoadingState } from '../../shared/ui/LoadingState'
@@ -27,7 +27,7 @@ import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { useToastStore } from '../feedback/useToastStore'
 import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
 import { useSessionStore } from '../session/useSessionStore'
-import { listEnumChoices, loadLandBook, saveLandBook } from './landApi'
+import { loadLandBook, saveLandBook } from './landApi'
 import { loadArsenalBook } from '../arsenal/arsenalApi'
 import { ServiceArsenalList } from '../arsenal/ArsenalPages'
 import { weaponsForService } from '../arsenal/arsenalModel'
@@ -125,7 +125,7 @@ function LandSideBook({ sideId, tab, canEdit, onOpenResource, onOpenOperation, o
     try {
       const [loaded, armChoices] = await Promise.all([
         loadLandBook(sideId),
-        listEnumChoices('land-arm-type'),
+        listEnumChoices('land-arm-type', sideId),
       ])
       setOrbat(loaded.orbat)
       setLand(loaded.land)
@@ -292,6 +292,8 @@ function ResourceEditor() {
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
   const creating = id === 'new'
+  const session = useSessionStore((state) => state.session)
+  const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
   const [orbat, setOrbat] = useState(null)
   const [land, setLand] = useState(emptyLandBook())
   const [unitTypes, setUnitTypes] = useState(EMPTY_LIST)
@@ -306,7 +308,7 @@ function ResourceEditor() {
       try {
         const [loaded, types, arsenalLoaded] = await Promise.all([
           loadLandBook(sideId),
-          listEnumChoices('land-unit-type'),
+          listEnumChoices('land-unit-type', sideId),
           loadArsenalBook(sideId),
         ])
         if (!live) return
@@ -341,7 +343,6 @@ function ResourceEditor() {
   if (!draft) return <LoadingState label="Loading unit resource" />
 
   const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
-  const UnitTypeControl = isShortEnum(unitTypes) ? EnumSelect : SearchSelect
 
   const save = async () => {
     if (!draft.unitType) {
@@ -415,15 +416,18 @@ function ResourceEditor() {
     <ExerciseLayout>
       <EditorColumn>
         <StickyBack onClick={() => navigate(`/standard/land?tab=resources&sideId=${sideId}`)} disabled={busy} />
-        <UnitTypeControl
+        <EnumChoiceField
+          listKey="land-unit-type"
           required
-          size="small"
           label="Land unit type"
           options={unitTypes}
           value={draft.unitType || ''}
           onChange={(code) => set('unitType', code)}
-          getOptionLabel={(row) => row.label}
-          getOptionValue={(row) => row.code}
+          canAdd={canAddEnum}
+          sideId={sideId}
+          onAdded={(created) => setUnitTypes((current) => (
+            current.some((row) => row.code === created.code) ? current : [...current, created]
+          ))}
         />
         <FormGrid>
           <TextField size="small" type="number" label="Detection range" value={numOrEmpty(draft.detectionRange)} onChange={(e) => set('detectionRange', e.target.value)} />
@@ -468,6 +472,8 @@ function OperationEditor() {
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
   const creating = id === 'new'
+  const session = useSessionStore((state) => state.session)
+  const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
   const [orbat, setOrbat] = useState(null)
   const [land, setLand] = useState(emptyLandBook())
   const [opTypes, setOpTypes] = useState(EMPTY_LIST)
@@ -481,8 +487,8 @@ function OperationEditor() {
       try {
         const [loaded, types, terrainChoices] = await Promise.all([
           loadLandBook(sideId),
-          listEnumChoices('land-operation-type'),
-          listEnumChoices('terrain-type'),
+          listEnumChoices('land-operation-type', sideId),
+          listEnumChoices('terrain-type', sideId),
         ])
         if (!live) return
         setOrbat(loaded.orbat)
@@ -547,32 +553,36 @@ function OperationEditor() {
     }
   }
 
-  const OpTypeControl = isShortEnum(opTypes) ? EnumSelect : SearchSelect
-
   return (
     <ExerciseLayout>
       <EditorColumn>
         <StickyBack onClick={() => navigate(`/standard/land?tab=operations&sideId=${sideId}`)} disabled={busy} />
         <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
-        <OpTypeControl
+        <EnumChoiceField
+          listKey="land-operation-type"
           required
-          size="small"
           label="Operation type"
           options={opTypes}
           value={draft.operationType || ''}
           onChange={(code) => set('operationType', code)}
-          getOptionLabel={(row) => row.label}
-          getOptionValue={(row) => row.code}
+          canAdd={canAddEnum}
+          sideId={sideId}
+          onAdded={(created) => setOpTypes((current) => (
+            current.some((row) => row.code === created.code) ? current : [...current, created]
+          ))}
         />
-        <SearchSelect
+        <EnumChoiceField
+          listKey="terrain-type"
           multiple
-          size="small"
           label="Terrain types"
           options={terrains}
           value={Array.isArray(draft.terrainTypes) ? draft.terrainTypes : []}
           onChange={(codes) => set('terrainTypes', Array.isArray(codes) ? codes : [])}
-          getOptionLabel={(row) => row.label}
-          getOptionValue={(row) => row.code}
+          canAdd={canAddEnum}
+          sideId={sideId}
+          onAdded={(created) => setTerrains((current) => (
+            current.some((row) => row.code === created.code) ? current : [...current, created]
+          ))}
         />
         <Stack direction="row" spacing={1}>
           <IconAction label={busy ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy} onClick={save} />

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
-import { IconButton, InputAdornment } from '@mui/material'
+import { IconButton, InputAdornment, Tooltip } from '@mui/material'
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
 import { useLocationPick } from './useLocationPick'
 
@@ -24,21 +24,24 @@ export function useSharedMapPick(onPick) {
   return owner
 }
 
-export function LocationPickIcon({ owner, disabled = false }) {
+export function LocationPickIcon({ owner, disabled = false, label = 'Location' }) {
   const armed = useLocationPick((state) => state.armed && state.owner === owner)
   return (
-    <IconButton
-      type="button"
-      aria-label="Choose on the map"
-      size="small"
-      edge="start"
-      disabled={disabled}
-      color={armed ? 'primary' : 'default'}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={() => useLocationPick.getState().arm(owner)}
-    >
-      <LocationOnOutlinedIcon fontSize="small" />
-    </IconButton>
+    <Tooltip title={label}>
+      <span>
+        <IconButton
+          type="button"
+          aria-label={label}
+          size="small"
+          disabled={disabled}
+          color={armed ? 'primary' : 'default'}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => useLocationPick.getState().arm(owner)}
+        >
+          <LocationOnOutlinedIcon fontSize="small" />
+        </IconButton>
+      </span>
+    </Tooltip>
   )
 }
 

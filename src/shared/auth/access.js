@@ -72,16 +72,11 @@ export function sectionsForFunctionalities(functionalities) {
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_NODE_TYPES)) {
     sections.push({ id: 'node-types', kicker: 'Standard Data', label: 'Node Types', icon: 'table' })
   }
-  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_ENUMS)) {
-    sections.push({ id: 'enums', kicker: 'Standard Data', label: 'Enum Management', icon: 'table' })
-  }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_STANDARD_ORBAT)) {
     sections.push({ id: 'air', kicker: 'Standard Data', label: 'Air', icon: 'orbat' })
     sections.push({ id: 'land', kicker: 'Standard Data', label: 'Land', icon: 'orbat' })
     sections.push({ id: 'naval', kicker: 'Standard Data', label: 'Naval', icon: 'orbat' })
-  }
-  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_THEMES)) {
-    sections.push({ id: 'themes', kicker: 'Standard Data', label: 'Themes', icon: 'themes' })
+    sections.push({ id: 'misc', kicker: 'Standard Data', label: 'Miscellaneous', icon: 'orbat' })
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_USERS)) {
     sections.push({ id: 'users', kicker: 'Access', label: 'Users', icon: 'users' })
@@ -94,6 +89,12 @@ export function sectionsForFunctionalities(functionalities) {
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_ICONS)) {
     sections.push({ id: 'icons', kicker: 'Records', label: 'Assets', icon: 'table' })
+  }
+  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_THEMES)) {
+    sections.push({ id: 'themes', kicker: 'Records', label: 'Themes', icon: 'themes' })
+  }
+  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_ENUMS)) {
+    sections.push({ id: 'enums', kicker: 'Records', label: 'Enum Management', icon: 'table' })
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MAP_VIEW)) {
     sections.push({ id: 'file-editor', kicker: 'Tools', label: 'File Editor', icon: 'file-editor' })
@@ -122,6 +123,7 @@ export const SECTION_ROUTE = Object.freeze({
   air: '/standard/air',
   land: '/standard/land',
   naval: '/standard/naval',
+  misc: '/standard/misc',
   audit: '/records/audit',
   users: '/access/users',
   roles: '/access/roles',
@@ -150,6 +152,7 @@ const SECTION_TITLE = Object.freeze({
   air: 'Air Standard Data',
   land: 'Land Standard Data',
   naval: 'Naval Standard Data',
+  misc: 'Miscellaneous Standard Data',
   audit: 'Audit',
   users: 'Users',
   roles: 'Roles',

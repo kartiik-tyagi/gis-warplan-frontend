@@ -74,7 +74,7 @@ export function SearchSelect({
   const missing = chosenIds.filter((id) => !options.some((option) => same(valueOf(option), id)))
   const orphans = missing.map((id) => ({ __orphan: true, raw: id }))
   const list = [
-    ...(action && !multiple ? [ACTION] : []),
+    ...(action ? [ACTION] : []),
     ...(clearLabel && !multiple ? [EMPTY] : []),
     ...orphans,
     ...options,
@@ -145,7 +145,9 @@ export function SearchSelect({
           return
         }
         if (multiple) {
-          const picked = (next || []).filter((option) => option != null && !option.__empty && !option.__action)
+          const incoming = next || []
+          if (incoming.some((option) => option?.__action)) action?.onSelect?.()
+          const picked = incoming.filter((option) => option != null && !option.__empty && !option.__action)
           onChange?.(picked.map(valueOf))
           return
         }
