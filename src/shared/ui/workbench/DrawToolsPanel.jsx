@@ -109,7 +109,8 @@ export function DrawToolsPanel() {
             }}
             sx={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+              width: '100%',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(9rem, 1fr))',
               gap: 0.75,
               '& .MuiToggleButtonGroup-grouped': {
                 border: '1px solid',

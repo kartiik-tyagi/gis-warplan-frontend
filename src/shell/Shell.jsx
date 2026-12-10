@@ -52,7 +52,7 @@ import { ApplicationMenu } from '../shared/ui/ApplicationMenu'
 import { MapToolbar, ShowMapTools } from '../shared/ui/MapToolbar'
 import { MapStage } from '../shared/ui/MapStage'
 import { StatusFooter } from '../shared/ui/StatusFooter'
-import { ToolDock } from '../shared/ui/ToolDock'
+import { readDockEdge, ToolDock, writeDockEdge } from '../shared/ui/ToolDock'
 import { ContextStrip, TopBar } from '../shared/ui/TopBar'
 import { WorkWindow } from '../shared/ui/WorkWindow'
 
@@ -61,6 +61,12 @@ function Frame() {
   const refresh = useSessionStore((state) => state.refresh)
   const [toolsOpen, setToolsOpen] = useState(true)
   const [readout, setReadout] = useState(null)
+  const [dockEdge, setDockEdge] = useState(readDockEdge)
+  const placeDock = (edge) => {
+    setDockEdge(edge)
+    writeDockEdge(edge)
+  }
+  const dockOnLeft = dockEdge === 'start'
 
   useEffect(() => {
     refresh().catch(() => {})
@@ -80,14 +86,30 @@ function Frame() {
           minWidth: 0,
           minHeight: 0,
           display: 'flex',
-          flexDirection: { xs: 'column', md: 'row' },
+          flexDirection: dockEdge === 'bottom' ? 'column' : { xs: 'column', md: 'row' },
           overflow: 'hidden',
         }}
       >
-        <Box sx={{ flex: 1, minWidth: 0, minHeight: { xs: panel ? '32vh' : 0, md: 0 }, display: 'flex' }}>
+        <Box
+          sx={{
+            order: dockOnLeft ? { xs: 0, md: 1 } : 0,
+            flex: 1,
+            minWidth: 0,
+            minHeight: dockEdge === 'bottom'
+              ? { xs: panel ? '32vh' : 0, md: panel ? '12rem' : 0 }
+              : { xs: panel ? '32vh' : 0, md: 0 },
+            display: 'flex',
+          }}
+        >
           <MapStage readout="none" onReadout={setReadout} />
         </Box>
-        <ToolDock panel={panel} onClose={closePanel} edge="end" />
+        <ToolDock
+          panel={panel}
+          onClose={closePanel}
+          edge={dockEdge}
+          onEdgeChange={placeDock}
+          sx={{ order: dockOnLeft ? { xs: 1, md: 0 } : 1 }}
+        />
       </Box>
       <StatusFooter readout={readout} />
     </Box>
