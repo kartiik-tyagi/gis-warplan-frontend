@@ -60,6 +60,15 @@ const filterMemberSchema = z.object({
   opacity: z.number().optional(),
   minZoom: z.number().nullable().optional(),
   maxZoom: z.number().nullable().optional(),
+  sortOrder: z.number().optional(),
+  footprintEnabled: z.boolean().optional(),
+  footprintMinZoom: z.number().nullable().optional(),
+  footprintMaxZoom: z.number().nullable().optional(),
+  footprintIcon: z.string().nullable().optional(),
+  west: z.number().nullable().optional(),
+  south: z.number().nullable().optional(),
+  east: z.number().nullable().optional(),
+  north: z.number().nullable().optional(),
 })
 
 const filterSchema = z.object({
@@ -76,6 +85,16 @@ const filterSchema = z.object({
   opacity: z.number().optional(),
   minZoom: z.number().nullable().optional(),
   maxZoom: z.number().nullable().optional(),
+  sortOrder: z.number().optional(),
+  geoGroup: z.boolean().optional(),
+  footprintEnabled: z.boolean().optional(),
+  footprintMinZoom: z.number().nullable().optional(),
+  footprintMaxZoom: z.number().nullable().optional(),
+  footprintIcon: z.string().nullable().optional(),
+  west: z.number().nullable().optional(),
+  south: z.number().nullable().optional(),
+  east: z.number().nullable().optional(),
+  north: z.number().nullable().optional(),
   members: z.array(filterMemberSchema).optional(),
 })
 

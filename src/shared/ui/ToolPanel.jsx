@@ -1,4 +1,4 @@
-import { Box, Divider, IconButton, Typography } from '@mui/material'
+import { Box, IconButton, Typography } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
 import { PanelBody } from './workbench/Panels'
 
@@ -25,41 +25,35 @@ export function ToolPanel({ panel, onClose }) {
         color: 'text.primary',
       }}
     >
-      {panel === 'filters' ? null : (
-        <>
-          <Box sx={{ minHeight: 48, px: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Typography variant="subtitle2" sx={{ flex: 1 }}>
-              {TITLES[panel] || 'Panel'}
-            </Typography>
-            <IconButton aria-label="Close panel" onClick={onClose} size="small">
-              <CloseIcon fontSize="small" />
-            </IconButton>
-          </Box>
-          <Divider />
-        </>
-      )}
-      {panel === 'filters' ? (
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', px: 1, pt: 0.75, pb: 0 }}>
-          <IconButton aria-label="Close panel" onClick={onClose} size="small">
-            <CloseIcon fontSize="small" />
-          </IconButton>
-        </Box>
-      ) : null}
       <Box
         sx={{
-          overflow: 'auto',
-          px: { xs: 1.25, sm: 1.75 },
-          py: 1.5,
+          minHeight: 36,
+          height: 36,
+          px: 1,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 0.5,
+          flexShrink: 0,
+          borderBottom: 1,
+          borderColor: 'divider',
+        }}
+      >
+        <Typography variant="subtitle2" noWrap sx={{ flex: 1, fontWeight: 650, lineHeight: 1.2 }}>
+          {TITLES[panel] || 'Panel'}
+        </Typography>
+        <IconButton aria-label="Close panel" onClick={onClose} size="small">
+          <CloseIcon fontSize="small" />
+        </IconButton>
+      </Box>
+      <Box
+        sx={{
           flex: 1,
           minHeight: 0,
-          pt: panel === 'filters' ? 0.5 : 1.5,
-          ...(panel === 'filters'
-            ? {
-                scrollbarWidth: 'none',
-                msOverflowStyle: 'none',
-                '&::-webkit-scrollbar': { display: 'none', width: 0, height: 0 },
-              }
-            : null),
+          overflow: panel === 'filters' ? 'hidden' : 'auto',
+          display: 'flex',
+          flexDirection: 'column',
+          px: 1,
+          py: 1,
         }}
       >
         <PanelBody panel={panel} />

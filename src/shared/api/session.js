@@ -7,6 +7,24 @@ import { get } from './http'
 import { paletteFallback, roleLabel, themeFromEntity } from './mappers'
 import { applyFilterVisibility, loadFilterVisibility } from '../map/filterVisibility'
 
+function finiteOrNull(value) {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
+function footprintFields(source) {
+  return {
+    footprintEnabled: Boolean(source?.footprintEnabled),
+    footprintMinZoom: finiteOrNull(source?.footprintMinZoom),
+    footprintMaxZoom: finiteOrNull(source?.footprintMaxZoom),
+    footprintIcon: source?.footprintIcon || '',
+    west: finiteOrNull(source?.west),
+    south: finiteOrNull(source?.south),
+    east: finiteOrNull(source?.east),
+    north: finiteOrNull(source?.north),
+  }
+}
+
 function memberFromConfig(member, groupVisible) {
   return {
     id: member.code,
@@ -18,7 +36,15 @@ function memberFromConfig(member, groupVisible) {
     opacity: Number(member.defaultOpacity ?? 1),
     minZoom: member.minZoom ?? null,
     maxZoom: member.maxZoom ?? null,
+    sortOrder: Number.isFinite(Number(member.sortOrder)) ? Number(member.sortOrder) : 100,
+    ...footprintFields(member),
   }
+}
+
+function bySortThenLabel(left, right) {
+  const delta = (Number(left.sortOrder) || 0) - (Number(right.sortOrder) || 0)
+  if (delta) return delta
+  return String(left.label || '').localeCompare(String(right.label || ''))
 }
 
 /**
@@ -35,10 +61,10 @@ function filtersFromMapConfig(mapConfig) {
     const members = (group.members || []).map((member) => {
       if (member?.code) groupedCodes.add(member.code)
       return memberFromConfig(member, groupVisible)
-    })
-    // Prefer GeoServer group name; otherwise comma-join member WMS names so the map can paint.
-    const layersName = String(group.wmsLayers || '').trim()
-      || members.map((member) => member.layers).filter(Boolean).join(',')
+    }).sort(bySortThenLabel)
+    const joined = members.map((member) => member.layers).filter(Boolean).join(',')
+    const named = String(group.wmsLayers || '').trim()
+    const layersName = named || joined
     return {
       id: `group:${group.code}`,
       kind: 'group',
@@ -46,10 +72,12 @@ function filtersFromMapConfig(mapConfig) {
       label: group.label || group.code,
       group: group.label || group.code,
       layers: layersName,
+      geoGroup: Boolean(named) && named !== joined,
       base: Boolean(group.baseLayer),
       transparent: group.transparent !== false,
       visible: groupVisible,
       opacity: 1,
+      sortOrder: Number.isFinite(Number(group.sortOrder)) ? Number(group.sortOrder) : 100,
       renderMode: 'group',
       members,
     }
@@ -69,9 +97,11 @@ function filtersFromMapConfig(mapConfig) {
       opacity: Number(layer.defaultOpacity ?? 1),
       minZoom: layer.minZoom ?? null,
       maxZoom: layer.maxZoom ?? null,
+      sortOrder: Number.isFinite(Number(layer.sortOrder)) ? Number(layer.sortOrder) : 100,
+      ...footprintFields(layer),
     }))
 
-  return [...groupFilters, ...soloFilters]
+  return [...groupFilters, ...soloFilters].sort(bySortThenLabel)
 }
 
 function mapViewFromConfig(mapConfig) {

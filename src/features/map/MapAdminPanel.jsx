@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Checkbox,
@@ -22,6 +23,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined'
 import { CollapsibleField } from '../../shared/ui/CollapsibleField'
 import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
@@ -41,6 +43,8 @@ const EMPTY_SERVER = { code: '', name: '', wmsUrl: '', wfsUrl: '', restUrl: '', 
 const EMPTY_LAYER = {
   gisServerId: '', code: '', label: '', wmsLayers: '', format: 'image/png', transparent: true, baseLayer: false,
   sortOrder: 0, defaultVisible: false, defaultOpacity: 1, minZoom: '', maxZoom: '', cqlFilter: '', attribution: '', active: true,
+  footprintEnabled: false, footprintMinZoom: '', footprintMaxZoom: '', footprintIcon: '',
+  west: '', south: '', east: '', north: '',
 }
 const EMPTY_VIEW = {
   centerLon: 0, centerLat: 0, zoom: 2, minZoom: 0, maxZoom: 19, defaultGisServerId: '',
@@ -112,9 +116,9 @@ function layersByCatalogGroup(layers, catalogGroups) {
       const layer = byId.get(member.mapLayerId)
       if (!layer) continue
       claimed.add(layer.id)
-      rows.push(layer)
+      rows.push({ ...layer, memberSort: member.sortOrder })
     }
-    rows.sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0) || String(left.label || left.code).localeCompare(String(right.label || right.code)))
+    rows.sort((left, right) => (left.memberSort ?? left.sortOrder ?? 0) - (right.memberSort ?? right.sortOrder ?? 0) || String(left.label || left.code).localeCompare(String(right.label || right.code)))
     sections.push({
       key: `group-${group.id}`,
       groupId: group.id,
@@ -391,6 +395,8 @@ const EMPTY_BULK_EDIT = {
   baseLayer: '',
   defaultVisible: '',
   active: '',
+  group: '',
+  syncToGeoServer: false,
 }
 
 function LayerList() {
@@ -491,6 +497,7 @@ function LayerList() {
 
   const confirmBulkEdit = async () => {
     if (!selectedCount) return
+    const groupName = String(bulkEdit.group || '').trim()
     const body = {
       ids: [...selected],
       transparent: bulkEdit.transparent === '' ? null : bulkEdit.transparent === 'true',
@@ -501,15 +508,26 @@ function LayerList() {
       groupName: null,
     }
     const changing = body.transparent != null || body.baseLayer != null || body.defaultVisible != null
-      || body.active != null
+      || body.active != null || Boolean(groupName)
     if (!changing) {
-      push('Choose at least one property to change.', 'warning')
+      push('Choose a group or at least one property to change.', 'warning')
       return
     }
     setBusy(true)
     try {
-      const result = await post('/map/layers/bulk-update', body)
-      push(`Updated ${result.updated} layer(s).`, 'success')
+      if (body.transparent != null || body.baseLayer != null || body.defaultVisible != null || body.active != null) {
+        const result = await post('/map/layers/bulk-update', body)
+        push(`Updated ${result.updated} layer(s).`, 'success')
+      }
+      if (groupName) {
+        const placed = await post('/map/layers/place-in-group', {
+          ids: [...selected],
+          groupName,
+          syncToGeoServer: Boolean(bulkEdit.syncToGeoServer),
+        })
+        const warning = Array.isArray(placed.warnings) && placed.warnings.length ? ` ${placed.warnings[0]}` : ''
+        push(`Put ${placed.placed} layer(s) in “${groupName}”.${warning}`, warning ? 'warning' : 'success')
+      }
       setBulkEditOpen(false)
       setBulkEdit(EMPTY_BULK_EDIT)
       clearSelection()
@@ -523,6 +541,15 @@ function LayerList() {
     }
   }
 
+  const groupChoices = useMemo(() => {
+    const chosen = (items || []).filter((item) => selected.has(item.id))
+    const servers = new Set(chosen.map((item) => item.gisServerId))
+    const labels = (catalogGroups || [])
+      .filter((group) => servers.size === 0 || servers.has(group.gisServerId))
+      .map((group) => group.label || group.code)
+    return [...new Set(labels.map((label) => String(label)))]
+  }, [items, selected, catalogGroups])
+
   if (!items || !catalogGroups) return <LoadingState label="Loading layers" />
 
   return (
@@ -532,7 +559,7 @@ function LayerList() {
           <Typography variant="h6" sx={{ mb: 2 }}>No Layers Yet</Typography>
           <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" justifyContent="center">
             <CreateAction label="New Layer" onClick={() => navigate('/map/layers/new')} />
-            <CreateAction label="Import" onClick={() => navigate('/map/import')} />
+            <IconAction label="Import" icon={<FileDownloadOutlinedIcon fontSize="small" />} variant="contained" onClick={() => navigate('/map/import')} />
           </Stack>
         </Box>
       ) : (
@@ -689,6 +716,33 @@ function LayerList() {
         <DialogTitle>Edit {selectedCount} selected</DialogTitle>
         <DialogContent>
           <Stack spacing={1.5} sx={{ pt: 1 }}>
+            <Autocomplete
+              freeSolo
+              size="small"
+              options={groupChoices}
+              value={bulkEdit.group}
+              onChange={(_, next) => setBulkEdit((current) => ({ ...current, group: typeof next === 'string' ? next : '' }))}
+              onInputChange={(_, next, reason) => {
+                if (reason === 'input' || reason === 'clear') setBulkEdit((current) => ({ ...current, group: next }))
+              }}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Group"
+                />
+              )}
+            />
+            <FormControlLabel
+              control={(
+                <Checkbox
+                  size="small"
+                  checked={Boolean(bulkEdit.syncToGeoServer)}
+                  disabled={!String(bulkEdit.group || '').trim()}
+                  onChange={(event) => setBulkEdit((current) => ({ ...current, syncToGeoServer: event.target.checked }))}
+                />
+              )}
+              label="Create this group on GeoServer"
+            />
             {BULK_FLAG_FIELDS.map(([name, label]) => (
               <TextField
                 key={name}
@@ -717,6 +771,7 @@ function LayerList() {
 }
 
 function LayerFields({ form, errors, change, servers }) {
+  const push = useToastStore((state) => state.push)
   return (
     <>
       <SectionLabel>Layer</SectionLabel>
@@ -762,6 +817,36 @@ function LayerFields({ form, errors, change, servers }) {
           <Flag key={name} name={name} label={label} form={form} onChange={change} />
         ))}
       </Stack>
+      <SectionLabel>Footprint</SectionLabel>
+      <Flag name="footprintEnabled" label="Show a mark when zoomed out" form={form} onChange={change} />
+      <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+        <Field name="footprintMinZoom" label="Mark from zoom" type="number" form={form} errors={errors} onChange={change} sx={{ flex: { xs: '1 1 100%', sm: '1 1 8rem' } }} />
+        <Field name="footprintMaxZoom" label="Mark until zoom" type="number" form={form} errors={errors} onChange={change} sx={{ flex: { xs: '1 1 100%', sm: '1 1 8rem' } }} />
+        <Field name="footprintIcon" label="Icon path" form={form} errors={errors} onChange={change} sx={{ flex: '1 1 12rem' }} />
+      </Stack>
+      <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+        {[['west', 'West'], ['south', 'South'], ['east', 'East'], ['north', 'North']].map(([name, label]) => (
+          <Field key={name} name={name} label={label} type="number" form={form} errors={errors} onChange={change} sx={{ flex: { xs: '1 1 100%', sm: '1 1 6rem' } }} />
+        ))}
+      </Stack>
+      <Button
+        size="small"
+        variant="outlined"
+        disabled={!form.gisServerId || !form.wmsLayers}
+        onClick={async () => {
+          try {
+            const box = await get('/map/gs/extent', { gisServerId: form.gisServerId, wmsLayers: form.wmsLayers })
+            change('west', box.west)
+            change('south', box.south)
+            change('east', box.east)
+            change('north', box.north)
+          } catch (error) {
+            push(error?.message || 'GeoServer did not return an extent.', 'error')
+          }
+        }}
+      >
+        Read extent from GeoServer
+      </Button>
     </>
   )
 }
@@ -817,6 +902,14 @@ function LayerEditor() {
         defaultOpacity: toNumber(form.defaultOpacity) ?? 1,
         minZoom: toNumber(form.minZoom),
         maxZoom: toNumber(form.maxZoom),
+        footprintEnabled: Boolean(form.footprintEnabled),
+        footprintMinZoom: toNumber(form.footprintMinZoom),
+        footprintMaxZoom: toNumber(form.footprintMaxZoom),
+        footprintIcon: form.footprintIcon || null,
+        west: toNumber(form.west),
+        south: toNumber(form.south),
+        east: toNumber(form.east),
+        north: toNumber(form.north),
       }
       if (isNew) await post('/map/layers', body)
       else await put(`/map/layers/${id}`, body)

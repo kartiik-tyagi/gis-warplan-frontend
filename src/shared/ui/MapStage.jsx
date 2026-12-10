@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { Box, Typography } from '@mui/material'
 import { MapWorkbench } from '../../components/MapWorkbench'
 import SituationMap from '../../components/SituationMap'
@@ -9,15 +9,15 @@ import { useSituation } from '../../features/situation/useSituation'
 import { useSessionStore } from '../../features/session/useSessionStore'
 import { get } from '../api/http'
 import { useLocationPick } from '../map/useLocationPick'
-import { renderUnitsFromFilters } from '../map/renderUnits'
+import { footprintMarks, renderUnitsFromFilters } from '../map/renderUnits'
 
 function formatCoordinate(value) {
   return Number(value).toFixed(4)
 }
 
-export function pictureLayers(session, directory) {
+export function layersWithOpacity(session, directory) {
   if (!session) return []
-  const withOpacity = (session.filters || []).map((filter) => {
+  return (session.filters || []).map((filter) => {
     const isGroup = filter.kind === 'group' || String(filter.id || '').startsWith('group:')
     if (isGroup) {
       return {
@@ -35,7 +35,10 @@ export function pictureLayers(session, directory) {
       opacity: directory?.opacity?.[filter.id] ?? filter.opacity ?? 1,
     }
   })
-  return renderUnitsFromFilters(withOpacity)
+}
+
+export function pictureLayers(session, directory, zoom) {
+  return renderUnitsFromFilters(layersWithOpacity(session, directory), zoom)
 }
 
 export function pictureService(session, directory) {
@@ -119,9 +122,14 @@ export function MapStage({ readout = 'bar', onReadout }) {
       height: null,
     })
   }, [pointer, zoom, resolution, session?.mapView?.dataCrs, session?.mapView?.viewCrs])
+  const liveFilters = filters || session?.filters
+  const viewZoom = zoom ?? session?.mapView?.zoom ?? null
+  const deferredFilters = useDeferredValue(liveFilters)
+  const deferredZoom = useDeferredValue(viewZoom)
   if (!session) return null
-  // Subscribe to filters explicitly so toggles always re-render the map layers.
-  const layers = pictureLayers({ ...session, filters: filters || session.filters }, directory)
+  const pictureSession = { ...session, filters: deferredFilters }
+  const layers = pictureLayers(pictureSession, directory, deferredZoom)
+  const marks = footprintMarks(layersWithOpacity(pictureSession, directory), deferredZoom)
 
   const coordinates = pointer
     ? `${formatCoordinate(pointer.latitude)}° N, ${formatCoordinate(pointer.longitude)}° E`
@@ -159,6 +167,7 @@ export function MapStage({ readout = 'bar', onReadout }) {
           view={session.mapView}
           serviceUrl={pictureService(session, directory)}
           layers={layers}
+          marks={marks}
           resetToken={resetToken}
           onPointer={setPointer}
           onZoom={setZoom}

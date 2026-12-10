@@ -197,7 +197,7 @@ function ExerciseCrud({ noun, listPath, itemPath, deactivatePath, empty, toBody,
   if (!items) return <LoadingState label={`Loading ${noun}s`} />
 
   return (
-    <Stack spacing={1.5} direction={{ xs: 'column', md: 'row' }} useFlexGap sx={{ alignItems: 'stretch' }}>
+    <Stack spacing={1} direction={{ xs: 'column', md: 'row' }} useFlexGap sx={{ alignItems: 'stretch' }}>
       <Stack spacing={1} sx={{ width: { md: 280 }, flexShrink: 0 }}>
         <IconAction
           label={`New ${noun}`}
@@ -224,7 +224,7 @@ function ExerciseCrud({ noun, listPath, itemPath, deactivatePath, empty, toBody,
         </List>
       </Stack>
 
-      <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0 }}>
+      <Stack spacing={1} sx={{ flex: 1, minWidth: 0 }}>
         {message ? <Alert severity="error">{message}</Alert> : null}
         <TextField
           size="small"
@@ -381,7 +381,7 @@ export function GameAdminPanel() {
   if (!scenarios) return <LoadingState label="Loading scenarios" />
 
   return (
-    <Stack spacing={1.5}>
+    <Stack spacing={1}>
       <SearchSelect
         size="small"
         label="Scenario"

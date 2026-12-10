@@ -55,7 +55,7 @@ export function DrawToolsPanel() {
   const setMeasureDurationSec = useDirectoryStore((state) => state.setMeasureDurationSec)
 
   return (
-    <Stack spacing={1.75}>
+    <Stack spacing={1}>
       {measure ? (
         <Stack
           direction="row"
@@ -92,7 +92,7 @@ export function DrawToolsPanel() {
 
       {GROUPS.map((group, index) => (
         <Box key={group.title}>
-          {index > 0 ? <Divider sx={{ mb: 1.5 }} /> : null}
+          {index > 0 ? <Divider sx={{ mb: 1 }} /> : null}
           <Typography
             variant="caption"
             color="text.secondary"

@@ -754,7 +754,7 @@ export default function OrbatPanel() {
   const delCount = delNode ? descendantIds(nodes, delNode.id).size : 0
 
   return (
-    <Stack spacing={1.5}>
+    <Stack spacing={1}>
       <Tabs
         value={tab}
         onChange={(_, value) => guard(() => setTab(value))}

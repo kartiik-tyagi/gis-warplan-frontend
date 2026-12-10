@@ -249,6 +249,21 @@ STEP 3 — Options
         Rename            Publish as name_2, name_3, …
         Overwrite         Replace/configure the existing store (use carefully)
   - Default CRS        Used when needed (example: EPSG:4326)
+  - Bounding boxes     Same idea as GeoServer’s Native and Lat/Lon boxes.
+        Skip              Do not change bounds. Use this when the layer does
+                          not need them, or GeoServer already computed them.
+        From data         Ask GeoServer to measure the file (native box and
+                          lat/lon box). Use this when the map is empty because
+                          the extent was missing.
+        From CRS bounds   Fill the area of Default CRS (EPSG:4326 or
+                          EPSG:3857). The eight numbers appear on the form
+                          so you can see them before you publish.
+        Enter values      Type native min X, min Y, max X, max Y and the
+                          lat/lon box yourself. Switching here from From CRS
+                          bounds keeps those numbers so you can change them.
+  - After a layer succeeds, the row shows the native and lat/lon numbers
+    GeoServer stored. From data cannot show numbers until GeoServer has
+    measured the file.
   - Click Dry-run.
 
 STEP 4 — Dry-run
@@ -321,7 +336,7 @@ Item status
   PUBLISHING   Creating the layer on GeoServer
   SYNCING      Writing into Warplan’s catalog / groups
   SUCCEEDED    Done
-  FAILED       See error message on the row
+  FAILED       The row shows why it failed and what to change
   SKIPPED      Policy said skip (usually already exists)
   CANCELLED    Job was cancelled before this item finished
 
@@ -453,21 +468,60 @@ Selected layers inside a group
     (indeterminate).
   - Mixed selection may use separate map requests per layer.
 
-Active WMS budget
-  - The panel shows something like: Active WMS 4/12
-  - Too many individual layers at once can slow the browser.
-  - If you hit the limit, Warplan warns you to use the whole group instead
-    of many single layers.
-
-Opacity
-  - When a layer/group is visible and opacity is enabled, a slider appears.
-  - Drag to fade the layer.
+Active layers
+  - There is no maximum number of layers you may turn on.
+  - Layers that share the same opacity are drawn together, so the map stays
+    responsive when many switches are on.
+  - A layer with its own opacity is drawn on its own.
 
 Show all / Hide all
-  - Affects visibility masters; it does not force every section open.
+  - One button. If anything is on, it hides all. If everything is off, it
+    shows all.
 
 Expand all / Collapse all
+  - One button. It expands every group, or collapses them when they are
+    already open.
   - Only changes the open/closed UI state.
+
+Opacity
+  - When a layer or group is visible, a slider appears on the same row.
+  - Drag to fade the layer.
+
+
+================================================================================
+13a. Sort order, zoom, footprint, and groups
+================================================================================
+
+Sort order
+  - A smaller number sits higher in Map Filters and underneath on the map.
+  - A larger number sits lower in the list and is drawn on top.
+  - Groups and layers that are not in a group share this order.
+  - Inside a group, use move up and move down. That order is the member order.
+
+Min zoom and max zoom
+  - Leave min zoom empty to load the layer at every zoom.
+  - Min zoom 10 means the layer loads only when the view is at 10 or closer.
+  - Max zoom means the layer stops loading once the view reaches that zoom.
+  - Leave max zoom empty for no upper limit.
+
+Footprint
+  - Optional. Turn on “Show a mark when zoomed out” on a layer.
+  - The mark is drawn on the layer’s extent (west, south, east, north).
+  - Use “Read extent from GeoServer” to fill those numbers.
+  - The mark shows only while the layer’s own tiles are not loading.
+  - Mark from zoom / Mark until zoom limit that band. Leave mark-until empty
+    to stop the mark when the layer itself starts.
+  - Icon path is optional. Empty uses a small dot.
+
+Groups from Map Layers
+  - Select layers → Edit selected.
+  - Group lists groups that already exist. Type a new name to create one.
+  - Leave Group empty if you are only changing the other switches.
+  - “Create this group on GeoServer” is optional and off unless you check it.
+  - If that name already exists on GeoServer, the app group is kept and
+    GeoServer is left unchanged.
+  - Import GeoServer does not create groups on GeoServer. Set the group
+    there, then import. The layers are only registered in the app.
 
 
 ================================================================================
@@ -531,14 +585,17 @@ Publish / files
       Overwrite policy was Skip. Change policy to Rename or Overwrite if you
       truly want a new/replaced layer, then retry or re-publish.
 
-  Item FAILED with AUTH
-      GeoServer rejected credentials mid-job. Fix Map Server password, then
-      Retry failed.
-
-  Item FAILED with other ERROR text from GeoServer
-      Read the message. Common causes: corrupt shapefile zip, missing .shp/.shx,
-      bad GeoTIFF, table without geometry, workspace problems.
-      Fix the source data, then Retry failed or start a new job for that item.
+  Item FAILED
+      The row states the reason and the next step. Typical cases:
+      - Login rejected: fix the REST password on Map Servers, Test REST, Retry failed.
+      - Cannot reach GeoServer: start GeoServer, or fix the REST URL.
+      - Cannot read the file: a shapefile zip needs .shp, .shx, and .dbf together.
+      - No projection: add a .prj, or set Default CRS and Bounding boxes to From CRS bounds.
+      - Bounding box failed: choose Skip when this layer does not need bounds,
+        or From CRS bounds when Default CRS is EPSG:4326 or EPSG:3857.
+      - Name already exists: set Overwrite policy to Rename or Overwrite.
+      - DTED refused: install the DTED format on GeoServer, or publish a GeoTIFF.
+      Then click Retry failed.
 
 
 Import / groups
@@ -565,10 +622,6 @@ Import / groups
 
 Map Filters / map display
 -------------------------
-  "Too many single layers on the map (max 12)…"
-      Turn the whole group on, or turn some members off. This protects the
-      browser from freezing.
-
   Layer switch is on but map looks empty
       - Wrong WMS name
       - Layer not actually published on GeoServer
@@ -635,7 +688,7 @@ E. Something failed in a big job
     returned to the browser after save.
   - The browser loads map tiles directly from the WMS URL. That URL must be
     reachable from users’ machines (not only from the API server).
-  - Keep Active WMS count reasonable for a smooth map.
+  - Many layers at the same opacity are drawn together, which keeps the map smooth.
 
 
 ================================================================================

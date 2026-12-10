@@ -1,4 +1,4 @@
-import { Typography } from '@mui/material'
+import { Typography, Box } from '@mui/material'
 import { useSessionStore } from '../../../features/session/useSessionStore'
 import { canOpenOrbat } from '../../auth/access'
 import OrbatPanel from '../../../features/orbat/OrbatPanel'
@@ -15,7 +15,13 @@ function Caption({ children }) {
 }
 
 export function PanelBody({ panel }) {
-  if (panel === 'filters') return <FilterList />
+  if (panel === 'filters') {
+    return (
+      <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <FilterList />
+      </Box>
+    )
+  }
   if (panel === 'draw') return <DrawToolsPanel />
   if (panel === 'orbat') return <OrbatGate />
   if (panel === 'scenario-admin') return <ScenarioAdminPanel />

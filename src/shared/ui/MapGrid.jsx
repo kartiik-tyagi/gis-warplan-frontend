@@ -4,7 +4,8 @@ import { SearchSelect } from './SearchSelect'
 import SituationMap from '../../components/SituationMap'
 import { useDirectoryStore } from '../../features/directory/useDirectoryStore'
 import { useSessionStore } from '../../features/session/useSessionStore'
-import { pictureLayers, pictureService } from './MapStage'
+import { footprintMarks, renderUnitsFromFilters } from '../map/renderUnits'
+import { layersWithOpacity, pictureService } from './MapStage'
 
 const OPENING = ['india', 'northern-approach', 'europe', 'east-asia']
 
@@ -27,7 +28,7 @@ export function MapGrid({ onReadout }) {
 
   const minZoom = session.mapView?.minZoom ?? 3
   const maxZoom = session.mapView?.maxZoom ?? 12
-  const layers = pictureLayers(session, directory)
+  const painted = layersWithOpacity(session, directory)
   const serviceUrl = pictureService(session, directory)
 
   function setCellZoom(index, next) {
@@ -116,7 +117,8 @@ export function MapGrid({ onReadout }) {
                   showControls={false}
                   label={`${place.name} map`}
                   serviceUrl={serviceUrl}
-                  layers={layers}
+                  layers={renderUnitsFromFilters(painted, zoom)}
+                  marks={footprintMarks(painted, zoom)}
                   onPointer={(pointer) => publish({ latitude: pointer.latitude, longitude: pointer.longitude, zoom })}
                   onView={(next) => {
                     publish({ zoom: next.zoom, resolution: next.resolution })
