@@ -2,7 +2,7 @@
  * Top bar only. Set this to true to show the application icon to the left of the name.
  * The login screen and the browser tab are not affected.
  */
-export const SHOW_TOPBAR_APPLICATION_ICON = true
+export const SHOW_TOPBAR_APPLICATION_ICON = false
 
 /**
  * Words shown before the server has answered, or when it cannot be reached.
