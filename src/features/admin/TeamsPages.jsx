@@ -7,7 +7,6 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
@@ -22,6 +21,7 @@ import { IconField, IconPreview } from '../../shared/ui/IconPicker'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { SideIconColorField, SIDE_ICON_COLOR_FALLBACK } from '../../shared/ui/SideIconColorField'
 import { LoadingState } from '../../shared/ui/LoadingState'
+import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
@@ -125,7 +125,7 @@ function TeamsList() {
           <Typography variant="h6" sx={{ mb: 2 }}>
             No Sides Yet
           </Typography>
-          <CreateAction label="New Side" onClick={() => navigate('/standard/teams/new')} />
+          <CreateAction label="Create Side" onClick={() => navigate('/standard/teams/new')} />
         </Box>
       ) : (
         <Stack spacing={0.5}>
@@ -317,9 +317,7 @@ function TeamEditor() {
   return (
     <Stack spacing={2.5} sx={{ maxWidth: 560 }}>
       {message ? <Alert severity="error">{message}</Alert> : null}
-      <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-        <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/standard/teams')} disabled={busy || busyDelete} />
-      </Box>
+      <StickyBack title={formModeTitle('Side', isNew)} onClick={() => navigate('/standard/teams')} disabled={busy || busyDelete} />
       <TextField label="Name" value={name} onChange={(event) => setName(event.target.value)} fullWidth required />
       <CountryField options={countryOptions} value={country} onChange={setCountry} />
       <SideIconColorField colour={colour} onChange={setColour} />
@@ -361,7 +359,7 @@ function TeamEditor() {
 export function TeamsListPage() {
   const navigate = useNavigate()
   return (
-    <ExerciseLayout actions={<CreateAction label="New Side" onClick={() => navigate('/standard/teams/new')} />}>
+    <ExerciseLayout actions={<CreateAction label="Create Side" onClick={() => navigate('/standard/teams/new')} />}>
       <TeamsList />
     </ExerciseLayout>
   )

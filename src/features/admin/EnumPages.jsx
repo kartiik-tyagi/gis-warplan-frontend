@@ -9,7 +9,6 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { CreateAction } from '../../shared/ui/CreateAction'
@@ -22,6 +21,7 @@ import { logger } from '../../shared/lib/logger'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { EnumValueFields } from '../../shared/ui/EnumValueFields'
 import { attrFromRow, initialAttrs, needsRoles, validateEnumWrite } from '../../shared/ui/enumForm'
+import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { useToastStore } from '../feedback/useToastStore'
 
@@ -31,12 +31,8 @@ function matches(value, query) {
   return String(value || '').toLowerCase().includes(needle)
 }
 
-function stickyBack(onClick, disabled) {
-  return (
-    <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-      <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={onClick} disabled={disabled} />
-    </Box>
-  )
+function stickyBack(onClick, disabled, title) {
+  return <StickyBack title={title} onClick={onClick} disabled={disabled} />
 }
 
 export function EnumListsPage() {
@@ -148,7 +144,7 @@ export function EnumValuesPage() {
   }
 
   return (
-    <ExerciseLayout actions={<CreateAction label="New value" onClick={openNew} />}>
+    <ExerciseLayout actions={<CreateAction label="Create Value" onClick={openNew} />}>
       <Stack spacing={1.25}>
         {stickyBack(() => navigate('/standard/enums'))}
         <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
@@ -172,7 +168,7 @@ export function EnumValuesPage() {
             <Typography variant="h6" sx={{ mb: 2 }}>
               No choices yet
             </Typography>
-            <CreateAction label="New value" onClick={openNew} />
+            <CreateAction label="Create Value" onClick={openNew} />
           </Box>
         ) : !visible.length ? (
           <Typography variant="body2" color="text.secondary">
@@ -312,10 +308,7 @@ export function EnumEditorPage() {
   return (
     <ExerciseLayout>
       <Stack spacing={2.5} sx={{ maxWidth: 560 }}>
-        {stickyBack(back, busy)}
-        <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-          {meta.label}
-        </Typography>
+        {stickyBack(back, busy, formModeTitle(meta.label, isNew))}
         {banner ? <Alert severity="error">{banner}</Alert> : null}
         <EnumValueFields
           meta={meta}
@@ -334,7 +327,7 @@ export function EnumEditorPage() {
           disabled={busy}
         />
         <IconAction
-          label={busy ? 'Saving…' : isNew ? 'Create value' : 'Save value'}
+          label={busy ? 'Saving…' : isNew ? 'Create Value' : 'Save Value'}
           icon={<SaveOutlinedIcon fontSize="small" />}
           disabled={busy}
           onClick={save}

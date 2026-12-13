@@ -156,10 +156,10 @@ export function EnumChoiceField({
         getOptionLabel={(row) => row.label}
         getOptionValue={(row) => row.id}
         onCreate={canAdd ? ask : undefined}
-        action={canAdd ? { label: 'Add…', onSelect: ask } : undefined}
+        action={canAdd ? { label: 'Create…', onSelect: ask } : undefined}
       />
       <Dialog open={open} onClose={close} fullWidth maxWidth="sm">
-        <DialogTitle>Add {label}</DialogTitle>
+        <DialogTitle>Create {label}</DialogTitle>
         <DialogContent>
           {!ready ? <LoadingState label="Loading fields" /> : null}
           {ready && banner && !meta ? <Alert severity="error">{banner}</Alert> : null}

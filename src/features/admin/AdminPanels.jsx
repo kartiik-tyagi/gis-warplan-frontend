@@ -25,6 +25,7 @@ import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { useToastStore } from '../feedback/useToastStore'
+import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { rolesForAssignmentPicker } from '../../shared/auth/rolePicker'
 import { asTheme, selectableThemes } from './themeChoices'
@@ -110,7 +111,7 @@ function UsersList() {
       {!rows.length ? (
         <Box sx={{ py: 6, px: 3, textAlign: 'center', border: 1, borderColor: 'divider', borderStyle: 'dashed', borderRadius: 2 }}>
           <Typography variant="h6" sx={{ mb: 2 }}>{titleCase('No Users Yet')}</Typography>
-          <CreateAction label="New User" onClick={() => navigate('/access/users/new')} />
+          <CreateAction label="Create User" onClick={() => navigate('/access/users/new')} />
         </Box>
       ) : (
         <Stack spacing={0.75}>
@@ -287,9 +288,7 @@ function UserEditor() {
 
   return (
     <Stack spacing={2.5} sx={{ maxWidth: 640 }}>
-      <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-        <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/access/users')} disabled={busy} />
-      </Box>
+      <StickyBack title={formModeTitle('User', isNew)} onClick={() => navigate('/access/users')} disabled={busy} />
       {isNew ? (
         <>
           <TextField label="Name" value={name} onChange={(event) => setName(event.target.value)} fullWidth required />
@@ -378,7 +377,7 @@ function RolesList() {
         <Box sx={{ py: 6, px: 3, textAlign: 'center', border: 1, borderColor: 'divider', borderStyle: 'dashed', borderRadius: 2 }}>
           <Typography variant="h6" sx={{ mb: 2 }}>{titleCase('No Roles Yet')}</Typography>
           <Box sx={{ display: 'flex', justifyContent: 'center' }}>
-            <CreateAction label="New Role" onClick={() => navigate('/access/roles/new')} />
+            <CreateAction label="Create Role" onClick={() => navigate('/access/roles/new')} />
           </Box>
         </Box>
       ) : (
@@ -500,9 +499,7 @@ function RoleEditor() {
 
   return (
     <Stack spacing={2.5} sx={{ maxWidth: 720 }}>
-      <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-        <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/access/roles')} disabled={busy} />
-      </Box>
+      <StickyBack title={formModeTitle('Role', isNew)} onClick={() => navigate('/access/roles')} disabled={busy} />
       <TextField label="Role Name" value={name} onChange={(event) => setName(event.target.value)} fullWidth required />
       <SearchSelect
         multiple
@@ -543,7 +540,7 @@ function RoleEditor() {
 export function UsersListPage() {
   const navigate = useNavigate()
   return (
-    <ExerciseLayout actions={<CreateAction label="New User" onClick={() => navigate('/access/users/new')} />}>
+    <ExerciseLayout actions={<CreateAction label="Create User" onClick={() => navigate('/access/users/new')} />}>
       <UsersList />
     </ExerciseLayout>
   )
@@ -560,7 +557,7 @@ export function UserEditorPage() {
 export function RolesListPage() {
   const navigate = useNavigate()
   return (
-    <ExerciseLayout actions={<CreateAction label="New Role" onClick={() => navigate('/access/roles/new')} />}>
+    <ExerciseLayout actions={<CreateAction label="Create Role" onClick={() => navigate('/access/roles/new')} />}>
       <RolesList />
     </ExerciseLayout>
   )

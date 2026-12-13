@@ -115,7 +115,7 @@ export function MarkAsUserDialog({ open, node, user, roles = EMPTY_LIST, themes 
   return (
     <Shell
       open={open}
-      title={editing ? 'Update User' : 'Mark as User'}
+      title={editing ? 'Edit User' : 'Create User'}
       submitLabel={editing ? 'Save User' : 'Create User'}
       submitIcon={editing ? <SaveOutlinedIcon fontSize="small" /> : <AddIcon fontSize="small" />}
       onClose={onClose}
@@ -170,7 +170,7 @@ export function ForceDialog({ open, themes = EMPTY_LIST, onClose, onSubmit }) {
   return (
     <Shell
       open={open}
-      title="New Side"
+      title="Create Side"
       submitLabel="Create Side"
       submitIcon={<AddIcon fontSize="small" />}
       onClose={onClose}
@@ -240,8 +240,8 @@ export function PlayingSideDialog({
   return (
     <Shell
       open={open}
-      title="New Side"
-      submitLabel="Add Side"
+      title="Create Side"
+      submitLabel="Create Side"
       submitIcon={<AddIcon fontSize="small" />}
       onClose={onClose}
       busy={busy}

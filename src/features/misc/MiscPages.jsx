@@ -17,7 +17,7 @@ import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
 import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
 import { StandardDataHub } from '../../shared/ui/StandardDataHub'
-import { StickyBack } from '../../shared/ui/StickyBack'
+import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
 import { get } from '../../shared/api/http'
 import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
@@ -194,7 +194,7 @@ function MiscHub() {
   const catalogue = CATALOGUE[tab]
   const createAction = catalogue && canEdit ? (
     <CreateAction
-      label={TABS.find((item) => item.id === tab)?.label || 'Add'}
+      label={formModeTitle(TABS.find((item) => item.id === tab)?.label || 'Record', true)}
       onClick={() => navigate(`/standard/misc/${catalogue.route}/new?sideId=${sideId}`)}
     />
   ) : null
@@ -391,7 +391,7 @@ function MiscEditor({ kind }) {
   return (
     <ExerciseLayout>
       <EditorColumn>
-        <StickyBack onClick={() => navigate(`/standard/misc?tab=${def.route}&sideId=${sideId}`)} disabled={busy} />
+        <StickyBack title={formModeTitle(TABS.find((item) => item.id === def.route)?.label || 'Record', creating)} onClick={() => navigate(`/standard/misc?tab=${def.route}&sideId=${sideId}`)} disabled={busy} />
         <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
         {(def.enums || []).map((field) => (
           <EnumChoiceField

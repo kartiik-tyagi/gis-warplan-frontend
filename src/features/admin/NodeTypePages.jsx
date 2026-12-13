@@ -14,7 +14,6 @@ import {
   Typography,
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
@@ -33,6 +32,7 @@ import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { IconField, IconPreview } from '../../shared/ui/IconPicker'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { HeadingRow } from '../../shared/ui/HeadingRow'
+import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { useToastStore } from '../feedback/useToastStore'
 import {
@@ -336,7 +336,7 @@ function NodeTypesList() {
           <Typography variant="h6" sx={{ mb: 2 }}>
             No Node Types Yet
           </Typography>
-          <CreateAction label="New Node Type" onClick={() => navigate('/standard/node-types/new')} />
+          <CreateAction label="Create Node Type" onClick={() => navigate('/standard/node-types/new')} />
         </Box>
       ) : (
         <Stack spacing={0.75}>
@@ -615,9 +615,7 @@ function NodeTypeEditor() {
           ) : null}
         </Alert>
       ) : null}
-      <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-        <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/standard/node-types')} disabled={busy || busyDelete} />
-      </Box>
+      <StickyBack title={formModeTitle('Node Type', isNew)} onClick={() => navigate('/standard/node-types')} disabled={busy || busyDelete} />
       <Section title="Identity" error={Boolean(errors.code || errors.name || errors.description || errors.iconPath)}>
         <Stack spacing={2}>
           <TextField
@@ -787,7 +785,7 @@ export function NodeTypesListPage() {
   const navigate = useNavigate()
   return (
     <ExerciseLayout
-      actions={<CreateAction label="New Node Type" onClick={() => navigate('/standard/node-types/new')} />}
+      actions={<CreateAction label="Create Node Type" onClick={() => navigate('/standard/node-types/new')} />}
     >
       <NodeTypesList />
     </ExerciseLayout>

@@ -15,7 +15,7 @@ import { EntityCard } from '../../shared/ui/EntityCard'
 import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
 import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
-import { StickyBack } from '../../shared/ui/StickyBack'
+import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { LoadingState } from '../../shared/ui/LoadingState'
@@ -191,7 +191,7 @@ function CategoryEditor({ service, homePath }) {
   return (
     <ExerciseLayout>
       <EditorColumn>
-        <StickyBack onClick={() => navigate(back)} disabled={busy} />
+        <StickyBack title={formModeTitle('Category', creating)} onClick={() => navigate(back)} disabled={busy} />
         <TextField size="small" required label="Name" value={draft.label} onChange={(e) => set('label', e.target.value)} />
         <FormControlLabel
           control={<Checkbox checked={draft.active} onChange={(event) => set('active', event.target.checked)} disabled={busy} />}
@@ -374,7 +374,7 @@ function WeaponEditor({ service, homePath }) {
   return (
     <ExerciseLayout>
       <EditorColumn>
-        <StickyBack onClick={() => navigate(`${homePath}?tab=weapons&sideId=${sideId}`)} disabled={busy} />
+        <StickyBack title={formModeTitle('Weapon', creating)} onClick={() => navigate(`${homePath}?tab=weapons&sideId=${sideId}`)} disabled={busy} />
         <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
         <EnumChoiceField
           listKey={categoryKey}

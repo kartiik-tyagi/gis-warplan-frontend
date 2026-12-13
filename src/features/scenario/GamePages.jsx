@@ -27,6 +27,7 @@ import { IconAction } from '../../shared/ui/IconAction'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { RichTextEditor } from '../../shared/ui/richtext/RichTextEditor'
 import { formatDateTime, fromDateTimeLocal, toDateTimeLocal } from '../../shared/lib/formatDateTime'
+import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { RichTextView } from '../../shared/ui/richtext/RichTextView'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
@@ -187,7 +188,7 @@ function GameList() {
             No Games For This Scenario
           </Typography>
           <CreateAction
-            label="New Game"
+            label="Create Game"
             onClick={() => navigate(`/exercise/games/new?scenarioId=${scenarioId}`)}
           />
         </Box>
@@ -481,9 +482,7 @@ function GameEditor() {
   return (
     <Stack spacing={2.5}>
       {message ? <Alert severity="error">{message}</Alert> : null}
-      <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-        <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate(scenarioId ? `/exercise/games?scenarioId=${scenarioId}` : '/exercise/games')} disabled={busy} />
-      </Box>
+      <StickyBack title={formModeTitle('Game', isNew)} onClick={() => navigate(scenarioId ? `/exercise/games?scenarioId=${scenarioId}` : '/exercise/games')} disabled={busy} />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
         <SearchSelect
           label="Scenario"
@@ -628,7 +627,7 @@ export function GameListPage() {
     <ExerciseLayout
       actions={
         <CreateAction
-          label="New Game"
+          label="Create Game"
           disabled={!scenarioId}
           onClick={() => navigate(`/exercise/games/new${scenarioId ? `?scenarioId=${scenarioId}` : ''}`)}
         />

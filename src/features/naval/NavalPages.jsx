@@ -16,7 +16,7 @@ import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
 import { QtyMatrix } from '../../shared/ui/QtyMatrix'
 import { StandardDataHub } from '../../shared/ui/StandardDataHub'
-import { StickyBack } from '../../shared/ui/StickyBack'
+import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { WeaponPackageEditor } from '../../shared/ui/WeaponPackageEditor'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
 import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
@@ -57,6 +57,7 @@ const TABS = [
 const CATALOGUE = {
   aircraft: {
     key: 'aircraft',
+    entity: 'Aircraft',
     prefix: 'nac',
     route: 'aircraft',
     enumKey: 'naval-aircraft-role',
@@ -71,6 +72,7 @@ const CATALOGUE = {
   },
   helicopters: {
     key: 'helicopters',
+    entity: 'Helicopter',
     prefix: 'nh',
     route: 'helicopters',
     enumKey: 'naval-helicopter-role',
@@ -85,6 +87,7 @@ const CATALOGUE = {
   },
   surface: {
     key: 'surfaceClasses',
+    entity: 'Surface Class',
     prefix: 'sfc',
     route: 'surface',
     enumKey: 'surface-vessel-type',
@@ -99,6 +102,7 @@ const CATALOGUE = {
   },
   submarines: {
     key: 'submarineClasses',
+    entity: 'Submarine Class',
     prefix: 'ssc',
     route: 'submarines',
     enumKey: 'submarine-class-type',
@@ -112,6 +116,7 @@ const CATALOGUE = {
   },
   systems: {
     key: 'subSurfaceSystems',
+    entity: 'Sub-surface System',
     prefix: 'sss',
     route: 'systems',
     enumKey: 'subsurface-system-type',
@@ -124,6 +129,7 @@ const CATALOGUE = {
   },
   mines: {
     key: 'mines',
+    entity: 'Mine',
     prefix: 'mine',
     route: 'mines',
     enumKey: 'naval-mine-type',
@@ -184,14 +190,14 @@ function NavalHub() {
   if (catalogue) {
     createAction = (
       <CreateAction
-        label={TABS.find((item) => item.id === tab)?.label || 'Add'}
+        label={formModeTitle(catalogue.entity || TABS.find((item) => item.id === tab)?.label || 'Record', true)}
         onClick={() => navigate(`/standard/naval/${catalogue.route}/new?sideId=${sideId}`)}
       />
     )
   } else if (tab === 'categories') {
-    createAction = <CreateAction label="Category" onClick={() => navigate(`/standard/naval/categories/new?sideId=${sideId}`)} />
+    createAction = <CreateAction label="Create Category" onClick={() => navigate(`/standard/naval/categories/new?sideId=${sideId}`)} />
   } else if (tab === 'weapons') {
-    createAction = <CreateAction label="Weapon" onClick={() => navigate(`/standard/naval/weapons/new?sideId=${sideId}`)} />
+    createAction = <CreateAction label="Create Weapon" onClick={() => navigate(`/standard/naval/weapons/new?sideId=${sideId}`)} />
   }
 
   return (
@@ -497,7 +503,7 @@ function CatalogueEditor({ kind }) {
   return (
     <ExerciseLayout>
       <EditorColumn>
-        <StickyBack onClick={() => navigate(`/standard/naval?tab=${def.route}&sideId=${sideId}`)} disabled={busy} />
+        <StickyBack title={formModeTitle(def.entity || 'Record', creating)} onClick={() => navigate(`/standard/naval?tab=${def.route}&sideId=${sideId}`)} disabled={busy} />
         <FormGrid>
           <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
           <TextField size="small" label="Short name" value={draft.short_name || ''} onChange={(e) => set('short_name', e.target.value)} />

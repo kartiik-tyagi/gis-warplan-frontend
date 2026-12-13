@@ -44,6 +44,7 @@ import { LoadingState } from '../../shared/ui/LoadingState'
 import { SelectionBar } from '../../shared/ui/SelectionBar'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
+import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { DISPLAY_FLAGS, Field, FieldGrid, Flag, SectionLabel, toNumber } from './MapFormParts'
 
@@ -207,7 +208,7 @@ function ServerList() {
       {!items.length ? (
         <Box sx={{ py: 6, px: 3, textAlign: 'center', border: 1, borderColor: 'divider', borderStyle: 'dashed', borderRadius: 2 }}>
           <Typography variant="h6" sx={{ mb: 2 }}>No Servers Yet</Typography>
-          <CreateAction label="New Server" onClick={() => navigate('/map/servers/new')} />
+          <CreateAction label="Create Server" onClick={() => navigate('/map/servers/new')} />
         </Box>
       ) : (
         <Stack spacing={0.75}>
@@ -387,9 +388,7 @@ function ServerEditor() {
   return (
     <Stack spacing={2}>
       {message ? <Alert severity="error">{message}</Alert> : null}
-      <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-        <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/map/servers')} disabled={busy} />
-      </Box>
+      <StickyBack title={formModeTitle('Server', isNew)} onClick={() => navigate('/map/servers')} disabled={busy} />
       <ServerFields form={form} errors={errors} change={change} />
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         <IconAction label={busy ? 'Saving…' : isNew ? 'Create Server' : 'Save Server'} icon={<SaveOutlinedIcon fontSize="small" />} onClick={save} disabled={busy || !form.code.trim() || !form.name.trim()} variant="contained" />
@@ -704,7 +703,7 @@ function LayerList() {
         <Box sx={{ py: 6, px: 3, textAlign: 'center', border: 1, borderColor: 'divider', borderStyle: 'dashed', borderRadius: 2 }}>
           <Typography variant="h6" sx={{ mb: 2 }}>No Layers Yet</Typography>
           <Stack direction="row" spacing={1} useFlexGap sx={{ justifyContent: 'center', flexWrap: 'wrap' }}>
-            <CreateAction label="New Layer" onClick={() => navigate('/map/layers/new')} />
+            <CreateAction label="Create Layer" onClick={() => navigate('/map/layers/new')} />
             <IconAction label="Import" icon={<FileDownloadOutlinedIcon fontSize="small" />} variant="contained" onClick={() => navigate('/map/import')} />
           </Stack>
         </Box>
@@ -1163,9 +1162,7 @@ function LayerEditor() {
   return (
     <Stack spacing={2}>
       {message ? <Alert severity="error">{message}</Alert> : null}
-      <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-        <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/map/layers')} disabled={busy} />
-      </Box>
+      <StickyBack title={formModeTitle('Layer', isNew)} onClick={() => navigate('/map/layers')} disabled={busy} />
       <LayerFields form={form} errors={errors} change={change} servers={servers} isNew={isNew} />
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         <IconAction label={busy ? 'Saving…' : isNew ? 'Create Layer' : 'Save Layer'} icon={<SaveOutlinedIcon fontSize="small" />} onClick={save} disabled={busy || !form.code.trim() || !String(form.wmsLayers || '').trim() || !form.gisServerId} variant="contained" />
@@ -1374,7 +1371,7 @@ function ViewDefaultsTab() {
 export function MapServersPage() {
   const navigate = useNavigate()
   return (
-    <ExerciseLayout actions={<CreateAction label="New Server" onClick={() => navigate('/map/servers/new')} />}>
+    <ExerciseLayout actions={<CreateAction label="Create Server" onClick={() => navigate('/map/servers/new')} />}>
       <Stack spacing={3} sx={{ maxWidth: 920 }}>
         <ServerList />
         <ViewDefaultsTab />
@@ -1398,7 +1395,7 @@ export function MapLayersPage() {
     <ExerciseLayout
       actions={(
         <>
-          <CreateAction label="Add" onClick={(event) => setAddMenuEl(event.currentTarget)} />
+          <CreateAction label="Create" onClick={(event) => setAddMenuEl(event.currentTarget)} />
           <Menu
             anchorEl={addMenuEl}
             open={Boolean(addMenuEl)}
@@ -1412,7 +1409,7 @@ export function MapLayersPage() {
                 navigate('/map/layer-groups/new')
               }}
             >
-              New Group
+              Create Group
             </MenuItem>
             <MenuItem
               onClick={() => {
@@ -1420,7 +1417,7 @@ export function MapLayersPage() {
                 navigate('/map/layers/new')
               }}
             >
-              New Layer
+              Create Layer
             </MenuItem>
           </Menu>
         </>

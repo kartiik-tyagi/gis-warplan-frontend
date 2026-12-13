@@ -10,7 +10,6 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
@@ -23,6 +22,7 @@ import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { LoadingState } from '../../shared/ui/LoadingState'
+import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
@@ -82,7 +82,7 @@ function ThemesList() {
           <Typography variant="h6" sx={{ mb: 2 }}>
             No Themes Yet
           </Typography>
-          <CreateAction label="New Theme" onClick={() => navigate('/standard/themes/new')} />
+          <CreateAction label="Create Theme" onClick={() => navigate('/standard/themes/new')} />
         </Box>
       ) : (
         <Stack spacing={0.75}>
@@ -221,9 +221,7 @@ function ThemeEditor() {
   return (
     <Stack spacing={2.5} sx={{ maxWidth: 560 }}>
       {message ? <Alert severity="error">{message}</Alert> : null}
-      <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-        <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/standard/themes')} disabled={busy || busyDelete} />
-      </Box>
+      <StickyBack title={formModeTitle('Theme', isNew)} onClick={() => navigate('/standard/themes')} disabled={busy || busyDelete} />
       {!isNew ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
           <Chip size="small" variant="outlined" label={holderChip} />
@@ -273,7 +271,7 @@ function ThemeEditor() {
 export function ThemesListPage() {
   const navigate = useNavigate()
   return (
-    <ExerciseLayout actions={<CreateAction label="New Theme" onClick={() => navigate('/standard/themes/new')} />}>
+    <ExerciseLayout actions={<CreateAction label="Create Theme" onClick={() => navigate('/standard/themes/new')} />}>
       <ThemesList />
     </ExerciseLayout>
   )

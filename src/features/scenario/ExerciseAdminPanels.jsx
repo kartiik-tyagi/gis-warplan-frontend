@@ -7,6 +7,7 @@ import {
   ListItemText,
   Stack,
   TextField,
+  Typography,
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import BlockOutlinedIcon from '@mui/icons-material/BlockOutlined'
@@ -20,9 +21,11 @@ import { loadMoonPhases } from '../../shared/api/moonPhases'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { formatDateTime, fromDateTimeLocal, toDateTimeLocal } from '../../shared/lib/formatDateTime'
 import { logger } from '../../shared/lib/logger'
+import { titleCase } from '../../shared/lib/titleCase'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { IconAction } from '../../shared/ui/IconAction'
 import { LoadingState } from '../../shared/ui/LoadingState'
+import { formModeTitle } from '../../shared/ui/StickyBack'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
 
@@ -194,7 +197,7 @@ function ExerciseCrud({ noun, listPath, itemPath, deactivatePath, empty, toBody,
     <Stack spacing={1} direction={{ xs: 'column', md: 'row' }} useFlexGap sx={{ alignItems: 'stretch' }}>
       <Stack spacing={1} sx={{ width: { md: 280 }, flexShrink: 0 }}>
         <IconAction
-          label={`New ${noun}`}
+          label={`Create ${titleCase(noun)}`}
           icon={<AddIcon fontSize="small" />}
           onClick={() => reset(null)}
           disabled={busy}
@@ -220,6 +223,9 @@ function ExerciseCrud({ noun, listPath, itemPath, deactivatePath, empty, toBody,
 
       <Stack spacing={1} sx={{ flex: 1, minWidth: 0 }}>
         {message ? <Alert severity="error">{message}</Alert> : null}
+        <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+          {formModeTitle(titleCase(noun), selectedId === 'new')}
+        </Typography>
         <TextField
           size="small"
           label="Name"

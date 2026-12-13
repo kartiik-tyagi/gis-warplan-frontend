@@ -20,7 +20,7 @@ import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
 import { QtyMatrix } from '../../shared/ui/QtyMatrix'
 import { StandardDataHub } from '../../shared/ui/StandardDataHub'
-import { StickyBack } from '../../shared/ui/StickyBack'
+import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
 import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
@@ -94,7 +94,7 @@ function AirHub() {
   const createAction = (tab === 'aircraft' || tab === 'weapons' || tab === 'categories')
     ? (
       <CreateAction
-        label={tab === 'aircraft' ? 'Aircraft' : tab === 'categories' ? 'Category' : 'Weapon'}
+        label={tab === 'aircraft' ? 'Create Aircraft' : tab === 'categories' ? 'Create Category' : 'Create Weapon'}
         onClick={() => navigate(`/standard/air/${tab === 'aircraft' ? 'aircraft' : tab}/new?sideId=${sideId}`)}
       />
     )
@@ -619,7 +619,7 @@ function AircraftEditor() {
   return (
     <ExerciseLayout>
       <EditorColumn>
-        <StickyBack onClick={() => navigate(`/standard/air?tab=aircraft&sideId=${sideId}`)} disabled={busy} />
+        <StickyBack title={formModeTitle('Aircraft', creating)} onClick={() => navigate(`/standard/air?tab=aircraft&sideId=${sideId}`)} disabled={busy} />
         <FormGrid>
           <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
           <TextField size="small" label="Short name" value={draft.short_name || ''} onChange={(e) => set('short_name', e.target.value)} />

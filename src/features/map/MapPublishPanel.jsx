@@ -40,6 +40,7 @@ import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
 import { PagedTabBar } from '../../shared/ui/PagedTabBar'
 import { SelectionBar } from '../../shared/ui/SelectionBar'
+import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { DISPLAY_FLAGS, Field, Flag, SectionLabel, toNumber } from './MapFormParts'
 
@@ -1221,9 +1222,7 @@ export function MapLayerGroupEditorPage() {
     <ExerciseLayout>
       <Stack spacing={2}>
         {message ? <Alert severity="error">{message}</Alert> : null}
-        <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-          <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/map/layers')} disabled={busy} />
-        </Box>
+        <StickyBack title={formModeTitle('Layer Group', isNew)} onClick={() => navigate('/map/layers')} disabled={busy} />
         <Box>
           <SectionLabel>Group</SectionLabel>
           <Stack spacing={1.5}>

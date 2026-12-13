@@ -15,7 +15,7 @@ import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
 import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
 import { StandardDataHub } from '../../shared/ui/StandardDataHub'
-import { StickyBack } from '../../shared/ui/StickyBack'
+import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { WeaponPackageEditor } from '../../shared/ui/WeaponPackageEditor'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
 import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
@@ -84,13 +84,13 @@ function LandHub() {
 
   let createAction = null
   if (tab === 'resources') {
-    createAction = <CreateAction label="Unit resource" onClick={() => navigate(`/standard/land/resources/new?sideId=${sideId}`)} />
+    createAction = <CreateAction label="Create Unit Resource" onClick={() => navigate(`/standard/land/resources/new?sideId=${sideId}`)} />
   } else if (tab === 'operations') {
-    createAction = <CreateAction label="Operation" onClick={() => navigate(`/standard/land/operations/new?sideId=${sideId}`)} />
+    createAction = <CreateAction label="Create Operation" onClick={() => navigate(`/standard/land/operations/new?sideId=${sideId}`)} />
   } else if (tab === 'categories') {
-    createAction = <CreateAction label="Category" onClick={() => navigate(`/standard/land/categories/new?sideId=${sideId}`)} />
+    createAction = <CreateAction label="Create Category" onClick={() => navigate(`/standard/land/categories/new?sideId=${sideId}`)} />
   } else if (tab === 'weapons') {
-    createAction = <CreateAction label="Weapon" onClick={() => navigate(`/standard/land/weapons/new?sideId=${sideId}`)} />
+    createAction = <CreateAction label="Create Weapon" onClick={() => navigate(`/standard/land/weapons/new?sideId=${sideId}`)} />
   }
 
   return (
@@ -336,7 +336,7 @@ function ResourceEditor() {
   return (
     <ExerciseLayout>
       <EditorColumn>
-        <StickyBack onClick={() => navigate(`/standard/land?tab=resources&sideId=${sideId}`)} disabled={busy} />
+        <StickyBack title={formModeTitle('Unit Resource', creating)} onClick={() => navigate(`/standard/land?tab=resources&sideId=${sideId}`)} disabled={busy} />
         <EnumChoiceField
           listKey="land-unit-type"
           required
@@ -477,7 +477,7 @@ function OperationEditor() {
   return (
     <ExerciseLayout>
       <EditorColumn>
-        <StickyBack onClick={() => navigate(`/standard/land?tab=operations&sideId=${sideId}`)} disabled={busy} />
+        <StickyBack title={formModeTitle('Operation', creating)} onClick={() => navigate(`/standard/land?tab=operations&sideId=${sideId}`)} disabled={busy} />
         <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
         <EnumChoiceField
           listKey="land-operation-type"

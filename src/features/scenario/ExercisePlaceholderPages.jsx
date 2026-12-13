@@ -12,7 +12,6 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import AttachFileIcon from '@mui/icons-material/AttachFile'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
@@ -30,6 +29,7 @@ import { RichTextEditor } from '../../shared/ui/richtext/RichTextEditor'
 import { RichTextView, richTextPlain } from '../../shared/ui/richtext/RichTextView'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
+import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { ExerciseLayout } from './ExerciseLayout'
 import { ExerciseFileAttachments, uploadExerciseFiles } from './ExerciseFileAttachments'
 
@@ -113,7 +113,7 @@ export function RmExecutiveDirectivesPage() {
           )}
           {canWrite && scenarioId ? (
             <CreateAction
-              label="New Directive"
+              label="Create RM Executive Directive"
               onClick={() => navigate(`/exercise/rm-executive-directives/new?scenarioId=${scenarioId}`)}
             />
           ) : null}
@@ -278,13 +278,7 @@ export function RmExecutiveDirectivesEditorPage() {
       <Stack component="form" onSubmit={onSave} spacing={2}>
         {error ? <Alert severity="error">{error}</Alert> : null}
 
-        <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-          <IconAction
-            label="Back"
-            icon={<ArrowBackIcon fontSize="small" />}
-            onClick={() => navigate(listPath)}
-          />
-        </Box>
+        <StickyBack title={formModeTitle('RM Executive Directive', isNew)} onClick={() => navigate(listPath)} />
 
         <SearchSelect
           required
@@ -481,7 +475,7 @@ export function NationalTerrainPage() {
           )}
           {canWrite && gameId ? (
             <CreateAction
-              label="New Aim"
+              label="Create National and Military Aim"
               onClick={() => navigate(`/exercise/national-terrain/new?scenarioId=${scenarioId}&gameId=${gameId}`)}
             />
           ) : null}
@@ -649,13 +643,7 @@ export function NationalTerrainEditorPage() {
       <Stack component="form" onSubmit={onSave} spacing={2}>
         {error ? <Alert severity="error">{error}</Alert> : null}
 
-        <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-          <IconAction
-            label="Back"
-            icon={<ArrowBackIcon fontSize="small" />}
-            onClick={() => navigate(listPath)}
-          />
-        </Box>
+        <StickyBack title={formModeTitle('National and Military Aim', isNew)} onClick={() => navigate(listPath)} />
 
         <SearchSelect
           required
@@ -765,7 +753,7 @@ export function CoscInstructionsPage() {
       actions={
         gameId ? (
           <CreateAction
-            label="New Instruction"
+            label="Create COSC Instruction"
             onClick={() => navigate(`/exercise/cosc-instructions/new?gameId=${gameId}`)}
           />
         ) : null
@@ -926,9 +914,7 @@ export function CoscInstructionsEditorPage() {
     <ExerciseLayout>
       <Stack component="form" onSubmit={onSave} spacing={2}>
         {error ? <Alert severity="error">{error}</Alert> : null}
-        <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-          <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate(listPath)} />
-        </Box>
+        <StickyBack title={formModeTitle('COSC Instruction', isNew)} onClick={() => navigate(listPath)} />
         {isNew ? (
           <SearchSelect
             required

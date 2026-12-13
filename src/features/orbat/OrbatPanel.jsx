@@ -1035,7 +1035,7 @@ export default function OrbatPanel() {
             onDeselectAll={() => guard(() => setVisibleSideIds([]))}
           />
           {canCreateForce ? (
-            <IconAction label="New Side" icon={<AddIcon fontSize="small" />} onClick={() => setDialog({ kind: 'force' })} />
+            <IconAction label="Create Side" icon={<AddIcon fontSize="small" />} onClick={() => setDialog({ kind: 'force' })} />
           ) : null}
         </Stack>
       ) : (
@@ -1087,7 +1087,7 @@ export default function OrbatPanel() {
             onDeselectAll={() => guard(() => setVisibleOrbatIds([]))}
           />
           {canPlaying || canAlliance ? (
-            <IconAction label="New Side" icon={<AddIcon fontSize="small" />} onClick={() => setDialog({ kind: 'playing-side' })} disabled={!gameId} />
+            <IconAction label="Create Side" icon={<AddIcon fontSize="small" />} onClick={() => setDialog({ kind: 'playing-side' })} disabled={!gameId} />
           ) : null}
         </Stack>
       )}
@@ -1259,8 +1259,8 @@ export default function OrbatPanel() {
         title={dialog?.kind === 'edit'
           ? 'Edit Node'
           : dialog?.chooseParent
-            ? `Add ${[...nodeTypes.values()].find((type) => String(type.id) === String(dialog?.presetTypeId))?.name || 'node'}`
-            : `Add under ${index.byId.get(dialog?.id)?.name || ''}`}
+            ? `Create ${[...nodeTypes.values()].find((type) => String(type.id) === String(dialog?.presetTypeId))?.name || 'Node'}`
+            : 'Create Node'}
         types={[...nodeTypes.values()]}
         nodes={nodes}
         chooseParent={Boolean(dialog?.chooseParent)}
@@ -1282,7 +1282,7 @@ export default function OrbatPanel() {
         onSubmit={commitNode}
       />
       <Dialog open={dialog?.kind === 'side'} onClose={() => setDialog(null)} fullWidth maxWidth="xs">
-        <DialogTitle>Edit side</DialogTitle>
+        <DialogTitle>Edit Side</DialogTitle>
         <DialogContent>
           <ForceFields side={sidesById.get(Number(sideId))} themes={themes} onSave={async (side, patch) => { await saveForce(side, patch); setDialog(null) }} />
         </DialogContent>

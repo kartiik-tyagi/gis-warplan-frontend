@@ -29,6 +29,7 @@ import { LoadingState } from '../../shared/ui/LoadingState'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { RichTextEditor } from '../../shared/ui/richtext/RichTextEditor'
 import { formatDateTime, fromDateTimeLocal, toDateTimeLocal } from '../../shared/lib/formatDateTime'
+import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { RichTextView } from '../../shared/ui/richtext/RichTextView'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
@@ -139,7 +140,7 @@ function ScenarioList() {
           <Typography variant="h6" sx={{ mb: 2, color: 'text.primary' }}>
             No Scenarios Yet
           </Typography>
-          <CreateAction label="New Scenario" onClick={() => navigate('/exercise/scenarios/new')} />
+          <CreateAction label="Create Scenario" onClick={() => navigate('/exercise/scenarios/new')} />
         </Box>
       ) : (
         <Stack spacing={0.75}>
@@ -371,9 +372,7 @@ function ScenarioEditor() {
   return (
     <Stack spacing={2.5}>
       {message ? <Alert severity="error">{message}</Alert> : null}
-      <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
-        <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/exercise/scenarios')} disabled={busy} />
-      </Box>
+      <StickyBack title={formModeTitle('Scenario', isNew)} onClick={() => navigate('/exercise/scenarios')} disabled={busy} />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' } }}>
         <TextField
           label="Scenario Name"
@@ -624,7 +623,7 @@ export function ScenarioListPage() {
   const navigate = useNavigate()
   return (
     <ExerciseLayout
-      actions={<CreateAction label="New Scenario" onClick={() => navigate('/exercise/scenarios/new')} />}
+      actions={<CreateAction label="Create Scenario" onClick={() => navigate('/exercise/scenarios/new')} />}
     >
       <ScenarioList />
     </ExerciseLayout>
