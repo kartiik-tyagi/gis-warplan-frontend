@@ -222,6 +222,8 @@ function NodeTypesList() {
   const [busyDelete, setBusyDelete] = useState(false)
   const [busyCsv, setBusyCsv] = useState(false)
   const [importError, setImportError] = useState('')
+  const [replaceCsv, setReplaceCsv] = useState(false)
+  const [pendingReplace, setPendingReplace] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -281,15 +283,23 @@ function NodeTypesList() {
 
   const importCsv = async (file) => {
     if (!file) return
+    const replace = pendingReplace
+    setPendingReplace(false)
     setBusyCsv(true)
     setImportError('')
     try {
       const form = new FormData()
       form.append('file', file)
-      const result = await postForm('/node-types/import', form)
+      const result = await postForm('/node-types/import', form, { query: replace ? { replace: true } : undefined })
       const created = result?.created ?? 0
       const updated = result?.updated ?? 0
-      push(`Imported ${created} new and updated ${updated}.`, 'success')
+      const deleted = result?.deleted ?? 0
+      push(
+        replace
+          ? `Replaced catalogue: ${created} new, ${updated} updated, ${deleted} removed.`
+          : `Imported ${created} new and updated ${updated}.`,
+        'success',
+      )
       await load()
     } catch (error) {
       const details = Object.entries(error?.fieldErrors || {}).map(([key, message]) => `${key}: ${message}`)
@@ -313,7 +323,22 @@ function NodeTypesList() {
           hidden
           onChange={(event) => importCsv(event.target.files?.[0])}
         />
-        <IconAction label={busyCsv ? 'Working…' : 'Import CSV'} icon={<FileUploadOutlinedIcon fontSize="small" />} disabled={busyCsv} onClick={() => fileRef.current?.click()} />
+        <IconAction
+          label={busyCsv ? 'Working…' : 'Import CSV'}
+          icon={<FileUploadOutlinedIcon fontSize="small" />}
+          disabled={busyCsv}
+          onClick={() => {
+            setPendingReplace(false)
+            fileRef.current?.click()
+          }}
+        />
+        <IconAction
+          label="Replace catalogue"
+          icon={<FileUploadOutlinedIcon fontSize="small" />}
+          disabled={busyCsv}
+          color="error"
+          onClick={() => setReplaceCsv(true)}
+        />
         <IconAction label="Export CSV" icon={<FileDownloadOutlinedIcon fontSize="small" />} disabled={busyCsv || !rows.length} onClick={exportCsv} />
       </Stack>
       {importError ? (
@@ -361,13 +386,32 @@ function NodeTypesList() {
       <ConfirmDialog
         open={Boolean(deleting)}
         title="Remove Node Type"
-        message={deleting ? `Remove “${deleting.name}”? Nodes that already use it must be changed first.` : ''}
+        message={
+          deleting
+            ? `Remove “${deleting.name}”? ORBAT nodes of this type are deleted. Users seated on those nodes lose that seat.`
+            : ''
+        }
         confirmLabel="Remove"
         busy={busyDelete}
         onClose={() => {
           if (!busyDelete) setDeleting(null)
         }}
         onConfirm={confirmDelete}
+      />
+      <ConfirmDialog
+        open={replaceCsv}
+        title="Replace Node Type Catalogue"
+        message="Import the CSV as the full catalogue. Types not in the file are deleted (except Side and Alliance). ORBAT nodes of those types are removed, and users seated on them lose that seat."
+        confirmLabel="Choose CSV"
+        busy={busyCsv}
+        onClose={() => {
+          if (!busyCsv) setReplaceCsv(false)
+        }}
+        onConfirm={() => {
+          setReplaceCsv(false)
+          setPendingReplace(true)
+          fileRef.current?.click()
+        }}
       />
     </Stack>
   )
