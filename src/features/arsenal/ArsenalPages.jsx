@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
+  Checkbox,
+  FormControlLabel,
   Stack,
   TextField,
   Typography,
@@ -11,24 +13,23 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { EntityCard } from '../../shared/ui/EntityCard'
 import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
-import { EnumSelect } from '../../shared/ui/EnumSelect'
 import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
 import { StickyBack } from '../../shared/ui/StickyBack'
-import { isShortEnum, numOrEmpty, parseNum } from '../../shared/ui/stdForm'
-import { SearchSelect } from '../../shared/ui/SearchSelect'
+import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { useToastStore } from '../feedback/useToastStore'
 import { loadArsenalBook, saveArsenalBook } from './arsenalApi'
-import { listEnumChoices } from '../../shared/api/enumChoices'
+import { get, post, put } from '../../shared/api/http'
+import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
 import { useSessionStore } from '../session/useSessionStore'
 import { loadLandBook } from '../land/landApi'
 import { loadAirBook } from '../air/airApi'
 import {
-  categoriesForService,
+  categoryListKey,
   emptyArsenal,
   removeById,
   uid,
@@ -49,40 +50,44 @@ export function ServiceArsenalList({ sideId, service, kind, canEdit, onOpen }) {
   const push = useToastStore((state) => state.push)
   const [orbat, setOrbat] = useState(undefined)
   const [arsenal, setArsenal] = useState(emptyArsenal())
+  const [categories, setCategories] = useState(EMPTY_LIST)
 
   useEffect(() => {
     let live = true
     ;(async () => {
       try {
-        const loaded = await loadArsenalBook(sideId)
+        const [loaded, categoryRows] = await Promise.all([
+          loadArsenalBook(sideId),
+          kind === 'categories' ? listEnumChoices(categoryListKey(service), sideId) : Promise.resolve(EMPTY_LIST),
+        ])
         if (!live) return
         setOrbat(loaded.orbat)
         setArsenal(loaded.arsenal)
+        setCategories(categoryRows)
       } catch (error) {
         if (!live) return
         setOrbat(null)
         setArsenal(emptyArsenal())
+        setCategories(EMPTY_LIST)
         push(error?.message || 'Weapons could not be loaded.', 'error')
       }
     })()
     return () => { live = false }
-  }, [push, sideId])
+  }, [kind, push, service, sideId])
 
   if (orbat === undefined) return <LoadingState label="Loading weapons" />
-  if (!orbat) {
+  if (!orbat && kind !== 'categories') {
     return <Alert severity="warning">This side has no standard ORBAT yet. Open ORBAT and create the side root first.</Alert>
   }
 
   if (kind === 'categories') {
-    const categories = categoriesForService(arsenal, service)
     return (
       <Stack spacing={0.75}>
         {!categories.length ? <Typography variant="body2" color="text.secondary">No weapon categories yet.</Typography> : null}
         {categories.map((row) => (
           <EntityCard
             key={row.id}
-            title={row.name}
-            meta={row.armType || undefined}
+            title={row.label}
             onClick={() => onOpen(row.id)}
             actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpen(row.id)} /> : null}
           />
@@ -108,83 +113,54 @@ export function ServiceArsenalList({ sideId, service, kind, canEdit, onOpen }) {
   )
 }
 
+/**
+ * Thin editor for one weapon category. Categories are rows of the
+ * air-weapon-category | land-weapon-category | naval-weapon-category enum lists.
+ * Only label and availability are edited; "Deactivate" hides it from dropdowns.
+ */
 function CategoryEditor({ service, homePath }) {
-  const session = useSessionStore((state) => state.session)
-  const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
   const { id } = useParams()
   const [searchParams] = useSearchParams()
   const sideId = searchParams.get('sideId') || ''
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
   const creating = id === 'new'
-  const [orbat, setOrbat] = useState(null)
-  const [arsenal, setArsenal] = useState(emptyArsenal())
-  const [arms, setArms] = useState(EMPTY_LIST)
+  const locked = String(service).toUpperCase()
+  const listKey = categoryListKey(locked)
   const [draft, setDraft] = useState(null)
   const [busy, setBusy] = useState(false)
-  const locked = String(service).toUpperCase()
+  const back = `${homePath}?tab=categories&sideId=${sideId}`
 
   useEffect(() => {
     let live = true
     ;(async () => {
       try {
-        const [loaded, armChoices] = await Promise.all([
-          loadArsenalBook(sideId),
-          listEnumChoices('land-arm-type', sideId),
-        ])
+        if (creating) {
+          if (live) setDraft({ label: '', active: true, sideId: Number(sideId) || null })
+          return
+        }
+        const row = await get(`/enums/${listKey}/${id}`)
         if (!live) return
-        setOrbat(loaded.orbat)
-        setArsenal(loaded.arsenal)
-        setArms(armChoices)
-        const existing = loaded.arsenal.categories.find((row) => String(row.id) === String(id) && String(row.service) === locked)
-        setDraft(existing || {
-          id: uid('cat'),
-          service: locked,
-          armType: locked === 'LAND' ? (armChoices[0]?.code || '') : null,
-          name: '',
-        })
+        setDraft({ label: row.label || '', active: Boolean(row.active), sideId: row.sideId ?? (Number(sideId) || null) })
       } catch (error) {
         push(error?.message || 'Category could not be loaded.', 'error')
-        navigate(`${homePath}?tab=categories&sideId=${sideId}`)
+        navigate(back)
       }
     })()
     return () => { live = false }
-  }, [id, navigate, push, sideId, locked, homePath])
+  }, [back, creating, id, listKey, navigate, push, sideId])
 
   if (!draft) return <LoadingState label="Loading category" />
 
   const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
 
-  const save = async () => {
-    if (!draft.name.trim()) {
-      push('Name is required.', 'warning')
-      return
-    }
-    if (locked === 'LAND' && !draft.armType) {
-      push('Arm type is required for Land categories.', 'warning')
-      return
-    }
-    const dup = arsenal.categories.find((row) => String(row.service) === locked
-      && String(row.name).trim().toLowerCase() === draft.name.trim().toLowerCase()
-      && String(row.id) !== String(draft.id))
-    if (dup) {
-      push('A category with this name already exists.', 'warning')
-      return
-    }
+  const persist = async (body, message) => {
     setBusy(true)
     try {
-      const next = {
-        ...arsenal,
-        categories: upsertById(arsenal.categories, {
-          ...draft,
-          service: locked,
-          name: draft.name.trim(),
-          armType: locked === 'LAND' ? draft.armType || null : null,
-        }),
-      }
-      await saveArsenalBook(sideId, next, orbat)
-      push(creating ? 'Category created.' : 'Category saved.', 'success')
-      navigate(`${homePath}?tab=categories&sideId=${sideId}`)
+      if (creating) await post(`/enums/${listKey}`, body)
+      else await put(`/enums/${listKey}/${id}`, body)
+      push(message, 'success')
+      navigate(back)
     } catch (error) {
       push(error?.message || 'Category could not be saved.', 'error')
     } finally {
@@ -192,47 +168,45 @@ function CategoryEditor({ service, homePath }) {
     }
   }
 
-  const remove = async () => {
-    const used = arsenal.weapons.filter((row) => String(row.categoryId) === String(draft.id))
-    if (used.length) {
-      push(`Cannot delete: ${used.length} weapon(s) still use this category.`, 'warning')
+  const save = () => {
+    if (!draft.label.trim()) {
+      push('Name is required.', 'warning')
       return
     }
-    setBusy(true)
-    try {
-      const next = { ...arsenal, categories: removeById(arsenal.categories, draft.id) }
-      await saveArsenalBook(sideId, next, orbat)
-      push('Category removed.', 'success')
-      navigate(`${homePath}?tab=categories&sideId=${sideId}`)
-    } catch (error) {
-      push(error?.message || 'Category could not be removed.', 'error')
-    } finally {
-      setBusy(false)
+    if (!draft.sideId) {
+      push('Choose a side.', 'warning')
+      return
     }
+    persist(
+      { label: draft.label.trim(), active: draft.active, sideId: Number(draft.sideId) },
+      creating ? 'Category created.' : 'Category saved.',
+    )
   }
+
+  const toggleActive = () => persist(
+    { label: draft.label.trim(), active: !draft.active, sideId: Number(draft.sideId) },
+    draft.active ? 'Category deactivated.' : 'Category activated.',
+  )
 
   return (
     <ExerciseLayout>
       <EditorColumn>
-        <StickyBack onClick={() => navigate(`${homePath}?tab=categories&sideId=${sideId}`)} disabled={busy} />
-        <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
-        {locked === 'LAND' ? (
-          <EnumChoiceField
-            listKey="land-arm-type"
-            label="Arm type"
-            options={arms}
-            value={draft.armType || ''}
-            onChange={(code) => set('armType', code)}
-            canAdd={canAddEnum}
-            sideId={sideId}
-            onAdded={(created) => setArms((current) => (
-              current.some((row) => row.code === created.code) ? current : [...current, created]
-            ))}
-          />
-        ) : null}
+        <StickyBack onClick={() => navigate(back)} disabled={busy} />
+        <TextField size="small" required label="Name" value={draft.label} onChange={(e) => set('label', e.target.value)} />
+        <FormControlLabel
+          control={<Checkbox checked={draft.active} onChange={(event) => set('active', event.target.checked)} disabled={busy} />}
+          label="Available as a choice"
+        />
         <Stack direction="row" spacing={1}>
           <IconAction label={busy ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy} onClick={save} />
-          {!creating ? <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} disabled={busy} onClick={remove} /> : null}
+          {!creating ? (
+            <IconAction
+              label={draft.active ? 'Deactivate' : 'Activate'}
+              icon={draft.active ? <DeleteOutlinedIcon fontSize="small" /> : <SaveOutlinedIcon fontSize="small" />}
+              disabled={busy}
+              onClick={toggleActive}
+            />
+          ) : null}
         </Stack>
       </EditorColumn>
     </ExerciseLayout>
@@ -251,26 +225,27 @@ function WeaponEditor({ service, homePath }) {
   const [orbat, setOrbat] = useState(null)
   const [arsenal, setArsenal] = useState(emptyArsenal())
   const [arms, setArms] = useState(EMPTY_LIST)
+  const [categories, setCategories] = useState(EMPTY_LIST)
   const [draft, setDraft] = useState(null)
   const [busy, setBusy] = useState(false)
   const locked = String(service).toUpperCase()
-
-  const categories = useMemo(() => categoriesForService(arsenal, locked), [arsenal, locked])
+  const categoryKey = categoryListKey(locked)
 
   useEffect(() => {
     let live = true
     ;(async () => {
       try {
-        const [loaded, armChoices] = await Promise.all([
+        const [loaded, armChoices, serviceCats] = await Promise.all([
           loadArsenalBook(sideId),
-          listEnumChoices('land-arm-type', sideId),
+          locked === 'LAND' ? listEnumChoices('land-arm-type', sideId) : Promise.resolve(EMPTY_LIST),
+          listEnumChoices(categoryKey, sideId),
         ])
         if (!live) return
         setOrbat(loaded.orbat)
         setArsenal(loaded.arsenal)
         setArms(armChoices)
+        setCategories(serviceCats)
         const existing = loaded.arsenal.weapons.find((row) => String(row.id) === String(id) && String(row.service) === locked)
-        const serviceCats = categoriesForService(loaded.arsenal, locked)
         if (existing) {
           const props = { ...(existing.props || {}) }
           if (locked === 'LAND') {
@@ -284,7 +259,7 @@ function WeaponEditor({ service, homePath }) {
             id: uid('wpn'),
             service: locked,
             categoryId: serviceCats[0]?.id || '',
-            armType: locked === 'LAND' ? (armChoices[0]?.code || '') : null,
+            armTypeId: locked === 'LAND' ? (armChoices[0]?.id || '') : null,
             name: '',
             props: locked === 'LAND' || locked === 'NAVAL'
               ? { potential: 0 }
@@ -297,7 +272,7 @@ function WeaponEditor({ service, homePath }) {
       }
     })()
     return () => { live = false }
-  }, [id, navigate, push, sideId, locked, homePath])
+  }, [id, navigate, push, sideId, locked, homePath, categoryKey])
 
   if (!draft) return <LoadingState label="Loading weapon" />
 
@@ -316,7 +291,7 @@ function WeaponEditor({ service, homePath }) {
       push('Create a weapon category first.', 'warning')
       return
     }
-    if (locked === 'LAND' && !draft.armType) {
+    if (locked === 'LAND' && !draft.armTypeId) {
       push('Arm type is required for Land weapons.', 'warning')
       return
     }
@@ -343,13 +318,16 @@ function WeaponEditor({ service, homePath }) {
           dep: parseNum(draft.props?.dep),
           legacyType: draft.props?.legacyType || null,
         }
+      // eslint-disable-next-line no-unused-vars
+      const { armType, ...rest } = draft
       const next = {
         ...arsenal,
         weapons: upsertById(arsenal.weapons, {
-          ...draft,
+          ...rest,
           service: locked,
+          categoryId: Number(draft.categoryId),
           name: draft.name.trim(),
-          armType: locked === 'LAND' ? draft.armType || null : null,
+          armTypeId: locked === 'LAND' ? Number(draft.armTypeId) || null : null,
           props,
         }),
       }
@@ -387,22 +365,23 @@ function WeaponEditor({ service, homePath }) {
     }
   }
 
-  const CategoryControl = isShortEnum(categories) ? EnumSelect : SearchSelect
-
   return (
     <ExerciseLayout>
       <EditorColumn>
         <StickyBack onClick={() => navigate(`${homePath}?tab=weapons&sideId=${sideId}`)} disabled={busy} />
         <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
-        <CategoryControl
-          required
-          size="small"
+        <EnumChoiceField
+          listKey={categoryKey}
           label="Category"
+          required
           options={categories}
           value={draft.categoryId || ''}
           onChange={(cid) => set('categoryId', cid)}
-          getOptionLabel={(row) => row.name}
-          getOptionValue={(row) => row.id}
+          canAdd={canAddEnum}
+          sideId={sideId}
+          onAdded={(created) => setCategories((current) => (
+            current.some((row) => String(row.id) === String(created.id)) ? current : sortEnumChoices([...current, created])
+          ))}
         />
         {locked === 'LAND' || locked === 'NAVAL' ? (
           <>
@@ -411,12 +390,13 @@ function WeaponEditor({ service, homePath }) {
                 listKey="land-arm-type"
                 label="Arm type"
                 options={arms}
-                value={draft.armType || ''}
-                onChange={(code) => set('armType', code)}
+                required
+                value={draft.armTypeId || ''}
+                onChange={(armId) => set('armTypeId', armId)}
                 canAdd={canAddEnum}
                 sideId={sideId}
                 onAdded={(created) => setArms((current) => (
-                  current.some((row) => row.code === created.code) ? current : [...current, created]
+                  current.some((row) => String(row.id) === String(created.id)) ? current : sortEnumChoices([...current, created])
                 ))}
               />
             ) : null}

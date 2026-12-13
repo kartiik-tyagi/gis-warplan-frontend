@@ -17,7 +17,6 @@ import {
 } from '../features/arsenal/ArsenalPages'
 import { LandHubPage, LandOperationEditorPage, LandResourceEditorPage } from '../features/land/LandPages'
 import {
-  MiscBaseEditorPage,
   MiscHubPage,
   MiscLrvEditorPage,
   MiscRadarEditorPage,
@@ -174,7 +173,7 @@ export default function Shell() {
         <Route path="/standard/node-types/:id" element={<NodeTypeEditorPage />} />
         <Route path="/standard/enums" element={<EnumListsPage />} />
         <Route path="/standard/enums/:list/new" element={<EnumEditorPage />} />
-        <Route path="/standard/enums/:list/:code" element={<EnumEditorPage />} />
+        <Route path="/standard/enums/:list/:id" element={<EnumEditorPage />} />
         <Route path="/standard/enums/:list" element={<EnumValuesPage />} />
         <Route path="/standard/air" element={<AirHubPage />} />
         <Route path="/standard/air/aircraft/:id" element={<AirAircraftEditorPage />} />
@@ -199,7 +198,6 @@ export default function Shell() {
         <Route path="/standard/naval/weapons/:id" element={<NavalWeaponEditorPage />} />
         <Route path="/standard/misc" element={<MiscHubPage />} />
         <Route path="/standard/misc/lrv/:id" element={<MiscLrvEditorPage />} />
-        <Route path="/standard/misc/bases/:id" element={<MiscBaseEditorPage />} />
         <Route path="/standard/misc/radars/:id" element={<MiscRadarEditorPage />} />
         <Route path="/standard/misc/sagw/:id" element={<MiscSagwEditorPage />} />
         <Route path="/standard/misc/uav/:id" element={<MiscUavEditorPage />} />

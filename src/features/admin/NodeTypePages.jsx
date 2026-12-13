@@ -90,7 +90,7 @@ function AttributeSummary({ fields }) {
     <Stack spacing={1.25}>
       {fields.map((field) => (
         <Box key={field.localId}>
-          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
             <Typography variant="body2" sx={{ fontWeight: 600 }}>
               {field.label || field.key}
             </Typography>
@@ -101,7 +101,7 @@ function AttributeSummary({ fields }) {
             </Typography>
           </Stack>
           {field.type === 'choice' && field.options.length ? (
-            <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap" sx={{ mt: 0.75 }}>
+            <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', mt: 0.75 }}>
               {field.options.map((option) => (
                 <Chip key={option} size="small" label={optionLabel(option)} />
               ))}
@@ -326,7 +326,7 @@ function NodeTypesList() {
               title={row.name}
               leading={row.iconPath ? <IconPreview path={row.iconPath} size={20} /> : null}
               chip={
-                <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap">
+                <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
                   <Chip size="small" variant="outlined" label={row.code} />
                   {row.properties?.seeded ? <Chip size="small" color="primary" label="Catalogue" /> : null}
                 </Stack>
@@ -737,7 +737,7 @@ function NodeTypeEditor() {
                 onRemove={removeAttribute}
               />
             ))}
-            <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+            <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
               <IconAction label="Add Attribute" icon={<AddIcon fontSize="small" />} disabled={fields.length >= LIMITS.fields} onClick={addAttribute} />
               <Typography variant="caption" color="text.secondary">
                 {fields.length} of {LIMITS.fields}
@@ -747,7 +747,7 @@ function NodeTypeEditor() {
         )}
       </Section>
 
-      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         <IconAction
           label={busy ? 'Saving…' : isNew ? 'Create Node Type' : 'Save Node Type'}
           icon={<SaveOutlinedIcon fontSize="small" />}

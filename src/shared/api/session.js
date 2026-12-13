@@ -5,6 +5,7 @@ import { clockStart, plannedCenters, mapView as fallbackMapView } from './fixtur
 import { ApiError } from './errors'
 import { get } from './http'
 import { paletteFallback, roleLabel, themeFromEntity } from './mappers'
+import { byDrawOrder } from '../map/drawOrder'
 import { applyFilterVisibility, loadFilterVisibility } from '../map/filterVisibility'
 
 function finiteOrNull(value) {
@@ -12,16 +13,28 @@ function finiteOrNull(value) {
   return Number.isFinite(number) ? number : null
 }
 
+function footprintPoint(row) {
+  if (!row || typeof row !== 'object') return null
+  const lon = finiteOrNull(row.lon)
+  const lat = finiteOrNull(row.lat)
+  if (lon == null || lat == null) return null
+  const west = finiteOrNull(row.west) ?? lon
+  const south = finiteOrNull(row.south) ?? lat
+  const east = finiteOrNull(row.east) ?? lon
+  const north = finiteOrNull(row.north) ?? lat
+  return { lon, lat, west, south, east, north }
+}
+
 function footprintFields(source) {
+  const points = Array.isArray(source?.footprintPoints)
+    ? source.footprintPoints.map(footprintPoint).filter(Boolean)
+    : []
   return {
     footprintEnabled: Boolean(source?.footprintEnabled),
     footprintMinZoom: finiteOrNull(source?.footprintMinZoom),
     footprintMaxZoom: finiteOrNull(source?.footprintMaxZoom),
     footprintIcon: source?.footprintIcon || '',
-    west: finiteOrNull(source?.west),
-    south: finiteOrNull(source?.south),
-    east: finiteOrNull(source?.east),
-    north: finiteOrNull(source?.north),
+    footprintPoints: points,
   }
 }
 
@@ -41,14 +54,9 @@ function memberFromConfig(member, groupVisible) {
   }
 }
 
-function bySortThenLabel(left, right) {
-  const delta = (Number(left.sortOrder) || 0) - (Number(right.sortOrder) || 0)
-  if (delta) return delta
-  return String(left.label || '').localeCompare(String(right.label || ''))
-}
-
 /**
- * Map Filters = catalog groups (with members) plus any active layers not in a group.
+ * Map Filters = catalog groups (with members), then active layers that are not in a group.
+ * Same top-first order as Map Layers; the first row draws on top.
  * Free-text layer.groupName is ignored for grouping.
  */
 function filtersFromMapConfig(mapConfig) {
@@ -61,18 +69,16 @@ function filtersFromMapConfig(mapConfig) {
     const members = (group.members || []).map((member) => {
       if (member?.code) groupedCodes.add(member.code)
       return memberFromConfig(member, groupVisible)
-    }).sort(bySortThenLabel)
+    }).sort(byDrawOrder)
     const joined = members.map((member) => member.layers).filter(Boolean).join(',')
-    const named = String(group.wmsLayers || '').trim()
-    const layersName = named || joined
     return {
       id: `group:${group.code}`,
       kind: 'group',
       groupCode: group.code,
       label: group.label || group.code,
       group: group.label || group.code,
-      layers: layersName,
-      geoGroup: Boolean(named) && named !== joined,
+      layers: joined,
+      geoGroup: false,
       base: Boolean(group.baseLayer),
       transparent: group.transparent !== false,
       visible: groupVisible,
@@ -101,7 +107,7 @@ function filtersFromMapConfig(mapConfig) {
       ...footprintFields(layer),
     }))
 
-  return [...groupFilters, ...soloFilters].sort(bySortThenLabel)
+  return [...groupFilters.sort(byDrawOrder), ...soloFilters.sort(byDrawOrder)]
 }
 
 function mapViewFromConfig(mapConfig) {

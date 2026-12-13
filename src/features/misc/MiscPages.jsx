@@ -11,7 +11,6 @@ import {
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
-import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
 import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
@@ -20,9 +19,8 @@ import { IconAction } from '../../shared/ui/IconAction'
 import { StandardDataHub } from '../../shared/ui/StandardDataHub'
 import { StickyBack } from '../../shared/ui/StickyBack'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
-import { LocationFields } from '../../shared/map/LocationFields'
 import { get } from '../../shared/api/http'
-import { listEnumChoices } from '../../shared/api/enumChoices'
+import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
@@ -34,7 +32,6 @@ import { emptyMiscBook, removeById, uid, upsertById } from './miscModel'
 
 const TABS = [
   { id: 'lrv', label: 'LRV' },
-  { id: 'bases', label: 'Bases' },
   { id: 'radars', label: 'Radar' },
   { id: 'sagw', label: 'SAGW' },
   { id: 'uav', label: 'UAV' },
@@ -47,8 +44,8 @@ const CATALOGUE = {
     route: 'lrv',
     prefix: 'lrv',
     enums: [
-      { field: 'typeCode', listKey: 'lrv-type', label: 'Type' },
-      { field: 'explosiveTypeCode', listKey: 'lrv-explosive-type', label: 'Explosive type' },
+      { field: 'typeId', listKey: 'lrv-type', label: 'Type' },
+      { field: 'explosiveTypeId', listKey: 'lrv-explosive-type', label: 'Explosive type' },
     ],
     numbers: [
       { field: 'rangeM', label: 'Range (m)', min: 0 },
@@ -58,19 +55,13 @@ const CATALOGUE = {
       { field: 'sskp', label: 'SSKP (0–1)', min: 0, max: 1 },
     ],
   },
-  bases: {
-    key: 'bases',
-    route: 'bases',
-    prefix: 'base',
-    location: true,
-  },
   radars: {
     key: 'radars',
     route: 'radars',
     prefix: 'radar',
     enums: [
-      { field: 'radarTypeCode', listKey: 'radar-type', label: 'Radar type' },
-      { field: 'frequencyBandCode', listKey: 'radar-frequency-band', label: 'Frequency band' },
+      { field: 'radarTypeId', listKey: 'radar-type', label: 'Radar type' },
+      { field: 'frequencyBandId', listKey: 'radar-frequency-band', label: 'Frequency band' },
     ],
     numbers: [
       { field: 'elevationCoverageDeg', label: 'Elevation coverage (degrees)' },
@@ -101,7 +92,7 @@ const CATALOGUE = {
     route: 'uav',
     prefix: 'uav',
     enums: [
-      { field: 'typeCode', listKey: 'uav-type', label: 'Type' },
+      { field: 'typeId', listKey: 'uav-type', label: 'Type' },
     ],
     numbers: [
       { field: 'maxSpeedMps', label: 'Max speed (m/s)', min: 0 },
@@ -117,7 +108,7 @@ const CATALOGUE = {
     route: 'ucav',
     prefix: 'ucav',
     enums: [
-      { field: 'typeCode', listKey: 'ucav-type', label: 'Type' },
+      { field: 'typeId', listKey: 'ucav-type', label: 'Type' },
     ],
     numbers: [
       { field: 'maxSpeedMps', label: 'Max speed (m/s)', min: 0 },
@@ -136,17 +127,21 @@ function blankRow(def) {
   ;(def.enums || []).forEach((field) => { row[field.field] = '' })
   ;(def.numbers || []).forEach((field) => { row[field.field] = null })
   ;(def.flags || []).forEach((field) => { row[field.field] = false })
-  if (def.location) {
-    row.latitude = null
-    row.longitude = null
-  }
   return row
 }
 
-function cardMeta(row, def) {
-  if (def.key === 'bases') return ''
-  const type = row.typeCode || row.radarTypeCode || row.frequencyBandCode
-  return type || ''
+/** Enum labels for the row, resolved from the loaded choices by id. */
+function cardMeta(row, def, choices) {
+  const labels = (def.enums || [])
+    .filter((field) => field.meta !== false)
+    .map((field) => {
+      const id = row[field.field]
+      if (id == null || id === '') return ''
+      const found = (choices[field.listKey] || EMPTY_LIST).find((choice) => String(choice.id) === String(id))
+      return found?.label || ''
+    })
+    .filter(Boolean)
+  return labels.join(' · ')
 }
 
 function MiscHub() {
@@ -214,8 +209,7 @@ function MiscSideBook({ sideId, tab, canEdit, onOpen }) {
   const push = useToastStore((state) => state.push)
   const [orbat, setOrbat] = useState(undefined)
   const [misc, setMisc] = useState(emptyMiscBook())
-  const [pendingDelete, setPendingDelete] = useState(null)
-  const [deleting, setDeleting] = useState(false)
+  const [choices, setChoices] = useState({})
 
   const reload = useCallback(async () => {
     try {
@@ -231,6 +225,23 @@ function MiscSideBook({ sideId, tab, canEdit, onOpen }) {
 
   useEffect(() => { reload() }, [reload])
 
+  useEffect(() => {
+    let live = true
+    const fields = CATALOGUE[tab]?.enums || []
+    ;(async () => {
+      try {
+        const lists = await Promise.all(fields.map((field) => listEnumChoices(field.listKey, sideId)))
+        if (!live) return
+        const next = {}
+        fields.forEach((field, index) => { next[field.listKey] = lists[index] || EMPTY_LIST })
+        setChoices(next)
+      } catch {
+        if (live) setChoices({})
+      }
+    })()
+    return () => { live = false }
+  }, [sideId, tab])
+
   if (orbat === undefined) return <LoadingState label="Loading miscellaneous data" />
   if (!orbat) {
     return <Alert severity="warning">This side has no standard ORBAT yet. Open ORBAT and create the side root first.</Alert>
@@ -239,25 +250,6 @@ function MiscSideBook({ sideId, tab, canEdit, onOpen }) {
   const def = CATALOGUE[tab]
   if (!def) return null
   const rows = misc[def.key] || []
-  const bases = def.key === 'bases'
-
-  const removeBase = async () => {
-    if (!pendingDelete) return
-    setDeleting(true)
-    try {
-      const next = { ...misc, bases: removeById(misc.bases, pendingDelete.id) }
-      const saved = await saveMiscBook(sideId, next, orbat)
-      setOrbat(saved.orbat)
-      setMisc(saved.misc)
-      setPendingDelete(null)
-      push('Base removed.', 'success')
-    } catch (error) {
-      push(error?.message || 'The base could not be removed.', 'error')
-    } finally {
-      setDeleting(false)
-    }
-  }
-
   return (
     <Stack spacing={0.75}>
       {!rows.length ? <Typography variant="body2" color="text.secondary">No entries yet.</Typography> : null}
@@ -265,27 +257,13 @@ function MiscSideBook({ sideId, tab, canEdit, onOpen }) {
         <EntityCard
           key={row.id}
           title={row.name}
-          meta={cardMeta(row, def)}
+          meta={cardMeta(row, def, choices)}
           onClick={() => onOpen(def.route, row.id)}
           actions={canEdit ? (
-            <>
-              <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpen(def.route, row.id)} />
-              {bases ? (
-                <IconAction label="Delete" color="error" icon={<DeleteOutlinedIcon fontSize="small" />} onClick={() => setPendingDelete(row)} />
-              ) : null}
-            </>
+            <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpen(def.route, row.id)} />
           ) : null}
         />
       ))}
-      <ConfirmDialog
-        open={Boolean(pendingDelete)}
-        title="Remove base"
-        message={pendingDelete ? `Remove ${pendingDelete.name}?` : ''}
-        confirmLabel="Remove"
-        busy={deleting}
-        onClose={() => { if (!deleting) setPendingDelete(null) }}
-        onConfirm={removeBase}
-      />
     </Stack>
   )
 }
@@ -347,10 +325,6 @@ function MiscEditor({ kind }) {
       push(`${missingEnum.label} is required.`, 'warning')
       return
     }
-    if (def.location && (parseNum(draft.latitude) == null || parseNum(draft.longitude) == null)) {
-      push('Latitude and longitude are required.', 'warning')
-      return
-    }
     const missingNumber = (def.numbers || []).find((field) => field.required && parseNum(draft[field.field]) == null)
     if (missingNumber) {
       push(`${missingNumber.label} is required.`, 'warning')
@@ -404,16 +378,6 @@ function MiscEditor({ kind }) {
       <EditorColumn>
         <StickyBack onClick={() => navigate(`/standard/misc?tab=${def.route}&sideId=${sideId}`)} disabled={busy} />
         <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
-        {def.location ? (
-          <LocationFields
-            required
-            disabled={busy}
-            latitude={draft.latitude ?? ''}
-            longitude={draft.longitude ?? ''}
-            onLatitude={(value) => set('latitude', value)}
-            onLongitude={(value) => set('longitude', value)}
-          />
-        ) : null}
         {(def.enums || []).map((field) => (
           <EnumChoiceField
             key={field.field}
@@ -422,15 +386,15 @@ function MiscEditor({ kind }) {
             required
             options={choices[field.listKey] || EMPTY_LIST}
             value={draft[field.field] || ''}
-            onChange={(code) => set(field.field, code)}
+            onChange={(id) => set(field.field, id === '' ? '' : Number(id))}
             canAdd={canAddEnum}
             sideId={sideId}
             disabled={busy}
             onAdded={(created) => {
               setChoices((current) => {
                 const list = current[field.listKey] || []
-                if (list.some((row) => row.code === created.code)) return current
-                return { ...current, [field.listKey]: [...list, created] }
+                if (list.some((row) => String(row.id) === String(created.id))) return current
+                return { ...current, [field.listKey]: sortEnumChoices([...list, created]) }
               })
             }}
           />
@@ -480,10 +444,6 @@ export function MiscHubPage() {
 
 export function MiscLrvEditorPage() {
   return <MiscEditor kind="lrv" />
-}
-
-export function MiscBaseEditorPage() {
-  return <MiscEditor kind="bases" />
 }
 
 export function MiscRadarEditorPage() {

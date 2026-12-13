@@ -53,8 +53,13 @@ export function EntityCard({
           <Stack
             direction="row"
             spacing={0}
-            alignItems="center"
-            sx={{ flexShrink: 0, color: 'inherit', '& .MuiIconButton-colorInherit, & .MuiIconButton-root:not(.MuiIconButton-colorError):not(.MuiIconButton-colorPrimary)': { color: 'inherit' } }}
+            sx={{
+              alignItems: 'center',
+              flexShrink: 0,
+              color: 'inherit',
+              '& .MuiIconButton-colorInherit, & .MuiIconButton-root:not(.MuiIconButton-colorError):not(.MuiIconButton-colorPrimary)': { color: 'inherit' },
+              '& .MuiIconButton-root.Mui-disabled': { color: 'inherit', opacity: 0.3 },
+            }}
             onClick={(event) => event.stopPropagation()}
           >
             {actions}
@@ -62,12 +67,12 @@ export function EntityCard({
         ) : null}
       </Stack>
       {oneLine ? null : (
-        <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.25, minHeight: 28, minWidth: 0 }}>
+        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', mt: 0.25, minHeight: 28, minWidth: 0 }}>
           <Typography variant="caption" color={active ? 'inherit' : 'text.secondary'} noWrap sx={{ flex: 1, minWidth: 0 }}>
             {meta}
           </Typography>
           {actions ? (
-            <Stack direction="row" spacing={0} alignItems="center" sx={{ flexShrink: 0 }} onClick={(event) => event.stopPropagation()}>
+            <Stack direction="row" spacing={0} sx={{ alignItems: 'center', flexShrink: 0 }} onClick={(event) => event.stopPropagation()}>
               {actions}
             </Stack>
           ) : null}

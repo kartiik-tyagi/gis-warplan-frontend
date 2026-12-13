@@ -15,7 +15,7 @@ function samePlace(nodes) {
 function HoverRow({ label, value }) {
   if (!value) return null
   return (
-    <Stack direction="row" spacing={1} justifyContent="space-between" alignItems="baseline">
+    <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', justifyContent: 'space-between' }}>
       <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, flexShrink: 0 }}>
         {label}
       </Typography>
@@ -54,7 +54,7 @@ function HoverCard({ hover, nodes, types }) {
       <Box sx={{ height: 4, bgcolor: 'primary.main' }} />
       {single ? (
         <Box sx={{ px: 1.5, py: 1.25 }}>
-          <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" sx={{ mb: 0.75 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.75 }}>
             <Typography variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
               {single.name}
             </Typography>
@@ -80,7 +80,7 @@ function HoverCard({ hover, nodes, types }) {
         </Box>
       ) : (
         <Box sx={{ px: 1.5, py: 1.25 }}>
-          <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" sx={{ mb: 0.5 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
             <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
               {shown.length} Units
             </Typography>
@@ -97,7 +97,7 @@ function HoverCard({ hover, nodes, types }) {
           <Divider sx={{ mb: 0.75 }} />
           <Stack spacing={0.4}>
             {shown.slice(0, 6).map((node) => (
-              <Stack key={node.id} direction="row" spacing={1} justifyContent="space-between" alignItems="center">
+              <Stack key={node.id} direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
                 <Typography variant="caption" sx={{ fontWeight: 600 }} noWrap>
                   {node.name}
                 </Typography>

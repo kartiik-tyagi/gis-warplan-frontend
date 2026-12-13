@@ -3,7 +3,6 @@ import {
   arsenalFromMetadata,
   emptyArsenal,
   metadataWithArsenal,
-  promoteAirWeaponsToArsenal,
   validateArsenal,
 } from './arsenalModel'
 
@@ -17,20 +16,11 @@ export async function loadStandardOrbat(sideId) {
 }
 
 /**
- * Loads arsenal; auto-promotes legacy air.weapons when arsenal is empty and persists once.
+ * Loads the arsenal (weapons only). Categories are enum rows and are not part of the metadata.
  */
 export async function loadArsenalBook(sideId) {
   const orbat = await loadStandardOrbat(sideId)
   if (!orbat) return { orbat: null, arsenal: emptyArsenal() }
-  const { arsenal, migrated } = promoteAirWeaponsToArsenal(orbat.metadata)
-  if (migrated) {
-    const metadata = metadataWithArsenal(orbat.metadata || {}, validateArsenal(arsenal))
-    const saved = await put(`/sides/${sideId}/standard-orbat`, {
-      metadata,
-      version: orbat.version,
-    })
-    return { orbat: saved, arsenal: arsenalFromMetadata(saved.metadata) }
-  }
   return { orbat, arsenal: arsenalFromMetadata(orbat.metadata) }
 }
 

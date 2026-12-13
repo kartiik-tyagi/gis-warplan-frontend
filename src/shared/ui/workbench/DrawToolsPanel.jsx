@@ -60,9 +60,9 @@ export function DrawToolsPanel() {
         <Stack
           direction="row"
           spacing={1}
-          alignItems="center"
-          justifyContent="space-between"
           sx={{
+            alignItems: 'center',
+            justifyContent: 'space-between',
             px: 1.25,
             py: 0.75,
             border: 1,
@@ -156,7 +156,7 @@ export function DrawToolsPanel() {
         fullWidth
       />
 
-      <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" sx={{ pt: 0.5 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', pt: 0.5 }}>
         <Chip size="small" label={`Active: ${tool}`} variant="outlined" />
         {tool !== 'select' ? (
           <Button size="small" onClick={() => setTool('select')} sx={{ textTransform: 'none' }}>

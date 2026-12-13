@@ -11,8 +11,9 @@ import { get } from '../api/http'
 import { useLocationPick } from '../map/useLocationPick'
 import { footprintMarks, renderUnitsFromFilters } from '../map/renderUnits'
 
-function formatCoordinate(value) {
-  return Number(value).toFixed(4)
+function formatCoordinate(value, positive, negative) {
+  const number = Number(value)
+  return `${Math.abs(number).toFixed(4)}° ${number < 0 ? negative : positive}`
 }
 
 export function layersWithOpacity(session, directory) {
@@ -132,7 +133,7 @@ export function MapStage({ readout = 'bar', onReadout }) {
   const marks = footprintMarks(layersWithOpacity(pictureSession, directory), deferredZoom)
 
   const coordinates = pointer
-    ? `${formatCoordinate(pointer.latitude)}° N, ${formatCoordinate(pointer.longitude)}° E`
+    ? `${formatCoordinate(pointer.latitude, 'N', 'S')}, ${formatCoordinate(pointer.longitude, 'E', 'W')}`
     : 'Move the pointer over the map'
 
   const readoutBar = (

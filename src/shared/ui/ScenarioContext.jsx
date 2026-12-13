@@ -245,7 +245,7 @@ export function ScenarioContext() {
           </Fact>
         )}
         {game?.dateTime || game?.moonphases ? (
-          <Stack direction="row" spacing={0.5} alignItems="center" sx={{ flex: '0 1 auto', minWidth: 0, maxWidth: '100%' }}>
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flex: '0 1 auto', minWidth: 0, maxWidth: '100%' }}>
             {game?.dateTime ? (
               <Fact compact label="Game Time" icon={<AccessTimeOutlinedIcon fontSize="small" />}>
                 <Typography noWrap sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 15, lineHeight: '20px', fontWeight: 700 }}>

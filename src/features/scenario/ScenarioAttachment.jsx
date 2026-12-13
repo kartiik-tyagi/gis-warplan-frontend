@@ -264,7 +264,7 @@ export function ScenarioAttachment({
 
       <input ref={inputRef} type="file" accept={ACCEPT} hidden onChange={onFile} />
 
-      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: hasFile ? 2 : 0 }}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: hasFile ? 2 : 0 }}>
         {!disabled ? (
           <IconAction
             label={chooseLabel}

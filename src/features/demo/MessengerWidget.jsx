@@ -334,7 +334,7 @@ export function MessengerWidget() {
               const mine = message.senderId === roster?.me?.id || message.senderId === 'me'
               const person = personById(message.senderId, roster) || roster?.me
               return (
-                <Stack key={message.id} direction="row" spacing={0.75} justifyContent={mine ? 'flex-end' : 'flex-start'} alignItems="flex-end">
+                <Stack key={message.id} direction="row" spacing={0.75} sx={{ alignItems: 'flex-end', justifyContent: mine ? 'flex-end' : 'flex-start' }}>
                   {!mine ? <AvatarMark person={person} size={22} /> : null}
                   <Box
                     sx={{
@@ -373,7 +373,7 @@ export function MessengerWidget() {
         </Box>
 
         <Divider />
-        <Stack direction="row" spacing={0.5} alignItems="center" sx={{ px: 0.75, py: 0.6, bgcolor: 'background.paper' }}>
+        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', px: 0.75, py: 0.6, bgcolor: 'background.paper' }}>
           <InputBase
             fullWidth
             placeholder="Write a message…"

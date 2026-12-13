@@ -758,10 +758,9 @@ export default function OrbatPanel() {
     <Stack spacing={1}>
       <Stack
         direction="row"
-        alignItems="center"
         spacing={1}
         useFlexGap
-        sx={{ flexWrap: 'wrap', borderBottom: 1, borderColor: 'divider' }}
+        sx={{ alignItems: 'center', flexWrap: 'wrap', borderBottom: 1, borderColor: 'divider' }}
       >
         <PagedTabBar
           height={36}
@@ -995,7 +994,7 @@ export default function OrbatPanel() {
         canAddEnum={hasFunctionality(functionalities, FunctionalityCodes.MANAGE_ENUMS)}
         sideId={sideId}
         onLandUnitTypeAdded={(created) => setLandUnitTypeOptions((current) => (
-          current.some((row) => row.code === created.code) ? current : [...current, created]
+          current.some((row) => String(row.id) === String(created.id)) ? current : sortEnumChoices([...current, created])
         ))}
         onClose={() => setDialog(null)}
         onSubmit={commitNode}

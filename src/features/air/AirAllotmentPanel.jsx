@@ -111,7 +111,7 @@ export function AirAllotmentPanel({ node, air, editable, onChange, onBack }) {
         </Box>
       </Stack>
 
-      <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
+      <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap' }}>
         <Chip size="small" label={`${atBase} aircraft here`} />
         <Chip
           size="small"

@@ -23,11 +23,7 @@ import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { LoadingState } from '../../shared/ui/LoadingState'
-import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
-import { listEnumChoices } from '../../shared/api/enumChoices'
-import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
-import { useSessionStore } from '../session/useSessionStore'
 import { useToastStore } from '../feedback/useToastStore'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { asTheme, selectableThemes } from './themeChoices'
@@ -315,7 +311,7 @@ function UserEditor() {
             <SearchSelect label="Administers Side" options={sides} value={sideId} onChange={setSideId} getOptionLabel={(side) => side.name} getOptionValue={(side) => String(side.id)} />
           )}
           <ThemeField themes={themes} value={themeId} onChange={setThemeId} holderKind="USER" holderId={user.id} allowEmpty={Boolean(home)} label="Override Theme" emptyLabel="Inherit the side theme" />
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'flex-start' }}>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'flex-start' } }}>
             <TextField type="password" label="New Password" value={password} onChange={(event) => setPassword(event.target.value)} fullWidth />
             <IconAction
               label="Set Password"
@@ -326,7 +322,7 @@ function UserEditor() {
           </Stack>
         </>
       )}
-      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         {apex ? null : (
           <IconAction
             label={busy ? 'Saving…' : isNew ? 'Create User' : 'Save User'}
@@ -413,21 +409,16 @@ function RoleEditor() {
   const [catalog, setCatalog] = useState(EMPTY_LIST)
   const [name, setName] = useState('')
   const [functionalityIds, setFunctionalityIds] = useState([])
-  const [lrvTypeCodes, setLrvTypeCodes] = useState([])
-  const [lrvTypes, setLrvTypes] = useState(EMPTY_LIST)
   const [busy, setBusy] = useState(false)
-  const session = useSessionStore((state) => state.session)
-  const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
   const [removing, setRemoving] = useState(false)
 
   useEffect(() => {
     let live = true
     setReady(false)
-    Promise.all([get('/roles'), get('/functionalities'), listEnumChoices('lrv-type')])
-      .then(([roleRows, functionalityRows, typeRows]) => {
+    Promise.all([get('/roles'), get('/functionalities')])
+      .then(([roleRows, functionalityRows]) => {
         if (!live) return
         setCatalog(functionalityRows || EMPTY_LIST)
-        setLrvTypes(typeRows || EMPTY_LIST)
         if (isNew) {
           setReady(true)
           return
@@ -437,7 +428,6 @@ function RoleEditor() {
         if (found) {
           setName(found.name || '')
           setFunctionalityIds(found.functionalityIds || [])
-          setLrvTypeCodes(found.lrvTypeCodes || [])
         }
         setReady(true)
       })
@@ -458,7 +448,7 @@ function RoleEditor() {
     }
     setBusy(true)
     try {
-      const created = await post('/roles', { name: name.trim(), description: '', functionalityIds, lrvTypeCodes })
+      const created = await post('/roles', { name: name.trim(), description: '', functionalityIds })
       push('Role created.', 'success')
       navigate('/access/roles', { replace: true })
     } catch (error) {
@@ -472,7 +462,7 @@ function RoleEditor() {
     if (!role || !name.trim()) return
     setBusy(true)
     try {
-      await put(`/roles/${role.id}`, { name: name.trim(), description: role.description || '', functionalityIds, lrvTypeCodes })
+      await put(`/roles/${role.id}`, { name: name.trim(), description: role.description || '', functionalityIds })
       push('Role saved.', 'success')
       navigate('/access/roles')
     } catch (error) {
@@ -522,19 +512,7 @@ function RoleEditor() {
         getOptionLabel={(item) => item.name}
         getOptionValue={(item) => item.id}
       />
-      <EnumChoiceField
-        listKey="lrv-type"
-        multiple
-        label="LRV types"
-        options={lrvTypes}
-        value={lrvTypeCodes}
-        onChange={setLrvTypeCodes}
-        canAdd={canAddEnum}
-        onAdded={(created) => setLrvTypes((current) => (
-          current.some((row) => row.code === created.code) ? current : [...current, created]
-        ))}
-      />
-      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         <IconAction
           label={busy ? 'Saving…' : isNew ? 'Create Role' : 'Save Role'}
           icon={<SaveOutlinedIcon fontSize="small" />}

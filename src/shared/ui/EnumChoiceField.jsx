@@ -8,7 +8,7 @@ import { SHORT_ENUM_LIMIT } from './stdForm'
 
 /**
  * Enum dropdown that can add a value when the user has Manage enums.
- * `options` are `{ code, label }`. `onAdded` receives the created choice so the parent can refresh the list.
+ * `options` are `{ id, label }`. `onAdded` receives the created choice so the parent can refresh the list.
  */
 export function EnumChoiceField({
   listKey,
@@ -43,11 +43,11 @@ export function EnumChoiceField({
       const created = await createEnumChoice(listKey, name, sideId)
       if (multiple) {
         const current = Array.isArray(value) ? value : []
-        if (!current.some((code) => String(code) === String(created.code))) {
-          onChange?.([...current, created.code])
+        if (!current.some((id) => String(id) === String(created.id))) {
+          onChange?.([...current, created.id])
         }
       } else {
-        onChange?.(created.code)
+        onChange?.(created.id)
       }
       onAdded?.(created)
       setOpen(false)
@@ -72,7 +72,7 @@ export function EnumChoiceField({
         multiple={multiple}
         clearLabel={clearLabel}
         getOptionLabel={(row) => row.label}
-        getOptionValue={(row) => row.code}
+        getOptionValue={(row) => row.id}
         onCreate={canAdd ? ask : undefined}
         action={canAdd ? { label: 'Add…', onSelect: ask } : undefined}
       />

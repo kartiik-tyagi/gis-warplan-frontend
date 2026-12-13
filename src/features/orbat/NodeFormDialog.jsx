@@ -244,7 +244,7 @@ export function NodeFormDialog({
                   label={field.label}
                   options={landUnitTypeOptions}
                   value={values[field.key] ?? ''}
-                  onChange={(code) => setField(field.key, code)}
+                  onChange={(id) => setField(field.key, id === '' || id == null ? '' : String(id))} // text node field keeps the enum id as a string
                   canAdd={canAddEnum}
                   sideId={sideId}
                   onAdded={onLandUnitTypeAdded}

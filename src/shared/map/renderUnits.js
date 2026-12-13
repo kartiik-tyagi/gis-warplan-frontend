@@ -1,8 +1,13 @@
 /**
  * Turn catalog filters into the tile requests the map should make right now.
+ * Each catalog layer is its own request. Turning one layer on or off, or
+ * crossing its zoom range, does not rebuild the others.
  * A layer outside its zoom range is omitted, so OpenLayers never asks for it.
- * A fully-on group is one request. If the current zoom hides some members,
- * that request names only the members that should show.
+ *
+ * Filters arrive top-first (see drawOrder.js). Every catalog layer gets a fixed
+ * stacking slot from that order, whether or not it is drawn right now, so showing
+ * or hiding one layer never moves another. Slots are negative so tiles stay under
+ * footprints, units and drawings.
  */
 
 function isGroupFilter(filter) {
@@ -26,10 +31,26 @@ export function zoomInRange(minZoom, maxZoom, zoom) {
   return true
 }
 
-function stackKey(sortOrder, tie) {
-  const primary = finite(sortOrder) ?? 100
-  const secondary = finite(tie) ?? 0
-  return primary * 100000 + secondary
+/** Top-first catalog layers with their base flag; a base group makes all its layers base. */
+function stackingOrder(filters) {
+  const seen = new Set()
+  const over = []
+  const under = []
+  const add = (id, base) => {
+    if (!id || seen.has(id)) return
+    seen.add(id)
+    ;(base ? under : over).push(id)
+  }
+  for (const filter of filters || []) {
+    if (isGroupFilter(filter)) {
+      for (const member of filter.members || []) add(member.id, Boolean(member.base || filter.base))
+      continue
+    }
+    add(filter.id, Boolean(filter.base))
+  }
+  const slots = new Map()
+  ;[...over, ...under].forEach((id, index) => slots.set(id, -1 - index))
+  return slots
 }
 
 function unitFrom(source, extras) {
@@ -37,13 +58,11 @@ function unitFrom(source, extras) {
     id: source.id,
     label: source.label,
     layers: extras.layers,
-    base: Boolean(source.base),
+    base: Boolean(extras.base),
     transparent: source.transparent !== false,
     visible: true,
     opacity: source.opacity ?? 1,
-    sortOrder: extras.sortOrder,
-    minZoom: null,
-    maxZoom: null,
+    zIndex: extras.zIndex,
   }
 }
 
@@ -52,132 +71,96 @@ function memberOn(filter, member, mixed) {
   return Boolean(filter.visible)
 }
 
+function mixedGroup(members) {
+  return members.length > 0
+    && members.some((member) => member.visible)
+    && members.some((member) => !member.visible)
+}
+
 export function renderUnitsFromFilters(filters, zoom) {
+  const slots = stackingOrder(filters)
   const units = []
+  const seen = new Set()
+  const push = (source, base) => {
+    if (!source?.id || !source.layers || seen.has(source.id)) return
+    seen.add(source.id)
+    units.push(unitFrom(source, { layers: source.layers, base, zIndex: slots.get(source.id) ?? -1 }))
+  }
   for (const filter of filters || []) {
     if (isGroupFilter(filter)) {
       const members = filter.members || []
-      const mixed = members.length
-        && members.some((member) => member.visible)
-        && members.some((member) => !member.visible)
-      const useMembers = filter.renderMode === 'members'
-        || mixed
-        || (filter.visible && !String(filter.layers || '').trim() && members.length)
-      if (useMembers) {
-        for (const member of members) {
-          if (!memberOn(filter, member, mixed) || !member.layers) continue
-          if (!zoomInRange(member.minZoom, member.maxZoom, zoom)) continue
-          units.push(unitFrom(member, {
-            layers: member.layers,
-            sortOrder: stackKey(filter.sortOrder, member.sortOrder),
-          }))
-        }
-        continue
+      const mixed = mixedGroup(members)
+      for (const member of members) {
+        if (!memberOn(filter, member, mixed) || !member.layers) continue
+        if (!zoomInRange(member.minZoom, member.maxZoom, zoom)) continue
+        push(member, member.base || filter.base)
       }
-      if (!filter.visible) continue
-      const named = members.filter((member) => member.layers)
-      const inRange = named.filter((member) => zoomInRange(member.minZoom, member.maxZoom, zoom))
-      if (!inRange.length) continue
-      const allInRange = inRange.length === named.length
-      const groupName = String(filter.layers || '').trim()
-      const joined = named.map((member) => member.layers).join(',')
-      const geoGroup = Boolean(filter.geoGroup) && groupName && groupName !== joined
-      const layers = allInRange && (geoGroup || groupName)
-        ? (geoGroup ? groupName : joined)
-        : inRange.map((member) => member.layers).join(',')
-      if (!layers) continue
-      units.push(unitFrom(filter, {
-        layers,
-        sortOrder: stackKey(filter.sortOrder, 0),
-      }))
       continue
     }
     if (!filter.visible || !filter.layers) continue
     if (!zoomInRange(filter.minZoom, filter.maxZoom, zoom)) continue
-    units.push(unitFrom(filter, {
-      layers: filter.layers,
-      sortOrder: stackKey(filter.sortOrder, 0),
-    }))
+    push(filter, filter.base)
   }
-  return coalesceUnits(units)
+  return units
+}
+
+function placesOf(item) {
+  const rows = Array.isArray(item?.footprintPoints) ? item.footprintPoints : []
+  const places = []
+  for (const row of rows) {
+    const lon = finite(row?.lon)
+    const lat = finite(row?.lat)
+    if (lon == null || lat == null) continue
+    const west = finite(row?.west) ?? lon
+    const south = finite(row?.south) ?? lat
+    const east = finite(row?.east) ?? lon
+    const north = finite(row?.north) ?? lat
+    places.push({ lon, lat, west, south, east, north })
+  }
+  return places
 }
 
 /**
- * Layers that share opacity and transparency become one WMS image.
- * The browser then decodes one tile grid instead of one per layer, so turning
- * several layers on does not freeze the screen. A layer with its own opacity
- * stays its own image.
+ * Small marks stand in for a switched-on layer while the map is zoomed out past its Min
+ * zoom — one mark per place where the layer has content. Shown from "Show from zoom" (or
+ * any zoom when blank) up to Min zoom, where the layer itself takes over.
  */
-function coalesceUnits(units) {
-  const sorted = [...units].sort((left, right) => {
-    if (Boolean(left.base) !== Boolean(right.base)) return left.base ? -1 : 1
-    return (left.sortOrder ?? 0) - (right.sortOrder ?? 0)
-  })
-  const merged = []
-  for (const unit of sorted) {
-    const previous = merged[merged.length - 1]
-    const layers = previous ? `${previous.layers},${unit.layers}` : ''
-    const sameLook = previous
-      && Boolean(previous.base) === Boolean(unit.base)
-      && Boolean(previous.transparent) === Boolean(unit.transparent)
-      && Math.abs((previous.opacity ?? 1) - (unit.opacity ?? 1)) < 0.001
-      && layers.length < 1500
-    if (sameLook) {
-      previous.layers = layers
-      previous.id = `${previous.id}|${unit.id}`
-      continue
-    }
-    merged.push({ ...unit })
-  }
-  return merged
-}
-
-function extentOf(item) {
-  const west = finite(item?.west)
-  const south = finite(item?.south)
-  const east = finite(item?.east)
-  const north = finite(item?.north)
-  if (west == null || south == null || east == null || north == null) return null
-  if (east <= west || north <= south) return null
-  return { west, south, east, north }
-}
-
 function footprintWanted(item, zoom) {
-  if (!item?.visible || !item.footprintEnabled) return false
-  if (!extentOf(item)) return false
-  if (zoomInRange(item.minZoom, item.maxZoom, zoom)) return false
-  const bandMax = item.footprintMaxZoom != null && item.footprintMaxZoom !== ''
-    ? item.footprintMaxZoom
-    : item.minZoom
-  return zoomInRange(item.footprintMinZoom, bandMax, zoom)
+  if (!item?.footprintEnabled || !placesOf(item).length) return false
+  const minZoom = finite(item.minZoom)
+  if (minZoom == null) return false
+  return zoomInRange(item.footprintMinZoom, minZoom, zoom)
 }
 
 function markFrom(item) {
-  const extent = extentOf(item)
   return {
     id: item.id,
-    label: item.label,
+    label: item.label || item.id,
     icon: item.footprintIcon || '',
-    ...extent,
+    minZoom: finite(item.minZoom),
+    places: placesOf(item),
   }
 }
 
 /** Marks for layers that are switched on but not loading tiles at this zoom. */
 export function footprintMarks(filters, zoom) {
   const marks = []
+  const seen = new Set()
+  const push = (item) => {
+    if (seen.has(item.id) || !footprintWanted(item, zoom)) return
+    seen.add(item.id)
+    marks.push(markFrom(item))
+  }
   for (const filter of filters || []) {
     if (isGroupFilter(filter)) {
       const members = filter.members || []
-      const mixed = members.length
-        && members.some((member) => member.visible)
-        && members.some((member) => !member.visible)
+      const mixed = mixedGroup(members)
       for (const member of members) {
-        if (!memberOn(filter, member, mixed)) continue
-        if (footprintWanted(member, zoom)) marks.push(markFrom(member))
+        if (memberOn(filter, member, mixed)) push(member)
       }
       continue
     }
-    if (footprintWanted(filter, zoom)) marks.push(markFrom(filter))
+    if (filter.visible) push(filter)
   }
   return marks
 }

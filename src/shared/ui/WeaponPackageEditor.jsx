@@ -79,7 +79,7 @@ export function WeaponPackageEditor({
       <Typography variant="overline">Weapons</Typography>
       {!arsenalWeapons.length ? <Alert severity="info">{emptyHint}</Alert> : null}
       {(weapons || []).map((row, index) => (
-        <Stack key={`${row.weaponId || 'empty'}-${index}`} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="center">
+        <Stack key={`${row.weaponId || 'empty'}-${index}`} direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: 'center' }}>
           <Box sx={{ flex: 1, width: '100%' }}>
             <SearchSelect
               size="small"

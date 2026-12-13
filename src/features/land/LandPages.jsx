@@ -14,12 +14,11 @@ import { EntityCard } from '../../shared/ui/EntityCard'
 import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
 import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
-import { QtyMatrix } from '../../shared/ui/QtyMatrix'
 import { StandardDataHub } from '../../shared/ui/StandardDataHub'
 import { StickyBack } from '../../shared/ui/StickyBack'
 import { WeaponPackageEditor } from '../../shared/ui/WeaponPackageEditor'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
-import { listEnumChoices } from '../../shared/api/enumChoices'
+import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { get } from '../../shared/api/http'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { LoadingState } from '../../shared/ui/LoadingState'
@@ -39,8 +38,13 @@ import {
   upsertById,
 } from './landModel'
 
+/** Label of the enum choice with this id, or '' when it is not in the list. */
+function labelOfChoice(choices, id) {
+  if (id == null || id === '') return ''
+  return (choices || []).find((choice) => String(choice.id) === String(id))?.label || ''
+}
+
 const TABS = [
-  { id: 'arm-bases', label: 'Arm bases' },
   { id: 'categories', label: 'Weapon categories' },
   { id: 'weapons', label: 'Weapons' },
   { id: 'resources', label: 'Unit resources' },
@@ -118,18 +122,20 @@ function LandSideBook({ sideId, tab, canEdit, onOpenResource, onOpenOperation, o
   const push = useToastStore((state) => state.push)
   const [orbat, setOrbat] = useState(undefined)
   const [land, setLand] = useState(emptyLandBook())
-  const [arms, setArms] = useState(EMPTY_LIST)
-  const [busy, setBusy] = useState(false)
+  const [unitTypes, setUnitTypes] = useState(EMPTY_LIST)
+  const [opTypes, setOpTypes] = useState(EMPTY_LIST)
 
   const reload = useCallback(async () => {
     try {
-      const [loaded, armChoices] = await Promise.all([
+      const [loaded, types, ops] = await Promise.all([
         loadLandBook(sideId),
-        listEnumChoices('land-arm-type', sideId),
+        listEnumChoices('land-unit-type', sideId).catch(() => EMPTY_LIST),
+        listEnumChoices('land-operation-type', sideId).catch(() => EMPTY_LIST),
       ])
       setOrbat(loaded.orbat)
       setLand(loaded.land)
-      setArms(armChoices)
+      setUnitTypes(types)
+      setOpTypes(ops)
     } catch (error) {
       setOrbat(null)
       setLand(emptyLandBook())
@@ -139,36 +145,9 @@ function LandSideBook({ sideId, tab, canEdit, onOpenResource, onOpenOperation, o
 
   useEffect(() => { reload() }, [reload])
 
-  const persist = async (next) => {
-    if (!canEdit) return
-    setBusy(true)
-    try {
-      const saved = await saveLandBook(sideId, next, orbat)
-      setOrbat(saved.orbat)
-      setLand(saved.land)
-      push('Land Standard Data saved.', 'success')
-    } catch (error) {
-      push(error?.message || 'Land data could not be saved.', 'error')
-      await reload()
-    } finally {
-      setBusy(false)
-    }
-  }
-
   if (orbat === undefined) return <LoadingState label="Loading land data" />
   if (!orbat) {
     return <Alert severity="warning">This side has no standard ORBAT yet. Open ORBAT and create the side root first.</Alert>
-  }
-
-  if (tab === 'arm-bases') {
-    return (
-      <ArmBasesTab
-        land={land}
-        arms={arms}
-        disabled={!canEdit || busy}
-        onSave={persist}
-      />
-    )
   }
 
   if (tab === 'categories') {
@@ -202,7 +181,7 @@ function LandSideBook({ sideId, tab, canEdit, onOpenResource, onOpenOperation, o
       {land.unitResources.map((row) => (
         <EntityCard
           key={row.id}
-          title={row.unitType}
+          title={labelOfChoice(unitTypes, row.unitTypeId) || 'Unit type'}
           meta={row.resourcePotential != null ? `P ${row.resourcePotential}` : undefined}
           onClick={() => onOpenResource(row.id)}
           actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpenResource(row.id)} /> : null}
@@ -219,68 +198,11 @@ function LandSideBook({ sideId, tab, canEdit, onOpenResource, onOpenOperation, o
         <EntityCard
           key={row.id}
           title={row.name}
-          meta={row.operationType || undefined}
+          meta={labelOfChoice(opTypes, row.operationTypeId) || undefined}
           onClick={() => onOpenOperation(row.id)}
           actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpenOperation(row.id)} /> : null}
         />
       ))}
-    </Stack>
-  )
-}
-
-function ArmBasesTab({ land, arms, disabled, onSave }) {
-  const push = useToastStore((state) => state.push)
-  const [draft, setDraft] = useState(() => {
-    const map = new Map((land.armBases || []).map((row) => [String(row.armType).toUpperCase(), row]))
-    return (arms || []).map((arm) => ({
-      armType: arm.code,
-      basePotential: map.get(String(arm.code).toUpperCase())?.basePotential ?? 0,
-      label: arm.label,
-    }))
-  })
-
-  useEffect(() => {
-    const map = new Map((land.armBases || []).map((row) => [String(row.armType).toUpperCase(), row]))
-    setDraft((arms || []).map((arm) => ({
-      armType: arm.code,
-      basePotential: map.get(String(arm.code).toUpperCase())?.basePotential ?? 0,
-      label: arm.label,
-    })))
-  }, [land, arms])
-
-  return (
-    <Stack spacing={1.25} sx={{ maxWidth: 560 }}>
-      <QtyMatrix
-        rows={draft.map((row) => ({
-          id: row.armType,
-          label: row.label || row.armType,
-          value: row.basePotential,
-        }))}
-        disabled={disabled}
-        emptyLabel="No arm types in enum yet."
-        onChange={(id, value) => {
-          setDraft((current) => current.map((item) => (
-            String(item.armType) === String(id) ? { ...item, basePotential: value } : item
-          )))
-        }}
-        onSave={disabled ? undefined : () => {
-          for (const row of draft) {
-            const value = Number(row.basePotential)
-            if (row.basePotential !== '' && row.basePotential != null && (!Number.isFinite(value) || value < 0)) {
-              push(`${row.label || row.armType} base potential must be zero or more.`, 'warning')
-              return
-            }
-          }
-          onSave({
-            ...land,
-            armBases: draft.map((row) => ({
-              armType: row.armType,
-              basePotential: parseNum(row.basePotential) ?? 0,
-            })),
-          })
-        }}
-        saveLabel="Save arm bases"
-      />
     </Stack>
   )
 }
@@ -320,7 +242,7 @@ function ResourceEditor() {
         const existing = loaded.land.unitResources.find((row) => String(row.id) === String(id))
         setDraft(existing || {
           id: uid('res'),
-          unitType: types[0]?.code || '',
+          unitTypeId: types[0]?.id || '',
           detectionRange: null,
           engagementRange: null,
           speedDay: null,
@@ -345,7 +267,7 @@ function ResourceEditor() {
   const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
 
   const save = async () => {
-    if (!draft.unitType) {
+    if (!draft.unitTypeId) {
       push('Land unit type is required.', 'warning')
       return
     }
@@ -357,7 +279,7 @@ function ResourceEditor() {
         return
       }
     }
-    const dup = land.unitResources.find((row) => String(row.unitType).toUpperCase() === String(draft.unitType).toUpperCase()
+    const dup = land.unitResources.find((row) => String(row.unitTypeId) === String(draft.unitTypeId)
       && String(row.id) !== String(draft.id))
     if (dup) {
       push('A resource template already exists for this land unit type.', 'warning')
@@ -421,12 +343,12 @@ function ResourceEditor() {
           required
           label="Land unit type"
           options={unitTypes}
-          value={draft.unitType || ''}
-          onChange={(code) => set('unitType', code)}
+          value={draft.unitTypeId || ''}
+          onChange={(unitTypeId) => set('unitTypeId', unitTypeId)}
           canAdd={canAddEnum}
           sideId={sideId}
           onAdded={(created) => setUnitTypes((current) => (
-            current.some((row) => row.code === created.code) ? current : [...current, created]
+            current.some((row) => String(row.id) === String(created.id)) ? current : sortEnumChoices([...current, created])
           ))}
         />
         <FormGrid>
@@ -499,8 +421,8 @@ function OperationEditor() {
         setDraft(existing || {
           id: uid('op'),
           name: '',
-          operationType: types[0]?.code || '',
-          terrainTypes: [],
+          operationTypeId: types[0]?.id || '',
+          terrainTypeIds: [],
         })
       } catch (error) {
         push(error?.message || 'Operation could not be loaded.', 'error')
@@ -515,7 +437,7 @@ function OperationEditor() {
   const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
 
   const save = async () => {
-    if (!draft.name.trim() || !draft.operationType) {
+    if (!draft.name.trim() || !draft.operationTypeId) {
       push('Name and operation type are required.', 'warning')
       return
     }
@@ -526,7 +448,7 @@ function OperationEditor() {
         operations: upsertById(land.operations, {
           ...draft,
           name: draft.name.trim(),
-          terrainTypes: Array.isArray(draft.terrainTypes) ? draft.terrainTypes : [],
+          terrainTypeIds: Array.isArray(draft.terrainTypeIds) ? draft.terrainTypeIds : [],
         }),
       }
       await saveLandBook(sideId, next, orbat)
@@ -563,12 +485,12 @@ function OperationEditor() {
           required
           label="Operation type"
           options={opTypes}
-          value={draft.operationType || ''}
-          onChange={(code) => set('operationType', code)}
+          value={draft.operationTypeId || ''}
+          onChange={(operationTypeId) => set('operationTypeId', operationTypeId)}
           canAdd={canAddEnum}
           sideId={sideId}
           onAdded={(created) => setOpTypes((current) => (
-            current.some((row) => row.code === created.code) ? current : [...current, created]
+            current.some((row) => String(row.id) === String(created.id)) ? current : sortEnumChoices([...current, created])
           ))}
         />
         <EnumChoiceField
@@ -576,12 +498,12 @@ function OperationEditor() {
           multiple
           label="Terrain types"
           options={terrains}
-          value={Array.isArray(draft.terrainTypes) ? draft.terrainTypes : []}
-          onChange={(codes) => set('terrainTypes', Array.isArray(codes) ? codes : [])}
+          value={Array.isArray(draft.terrainTypeIds) ? draft.terrainTypeIds : []}
+          onChange={(ids) => set('terrainTypeIds', Array.isArray(ids) ? ids : [])}
           canAdd={canAddEnum}
           sideId={sideId}
           onAdded={(created) => setTerrains((current) => (
-            current.some((row) => row.code === created.code) ? current : [...current, created]
+            current.some((row) => String(row.id) === String(created.id)) ? current : sortEnumChoices([...current, created])
           ))}
         />
         <Stack direction="row" spacing={1}>

@@ -65,10 +65,14 @@ const filterMemberSchema = z.object({
   footprintMinZoom: z.number().nullable().optional(),
   footprintMaxZoom: z.number().nullable().optional(),
   footprintIcon: z.string().nullable().optional(),
-  west: z.number().nullable().optional(),
-  south: z.number().nullable().optional(),
-  east: z.number().nullable().optional(),
-  north: z.number().nullable().optional(),
+  footprintPoints: z.array(z.object({
+    lon: z.number(),
+    lat: z.number(),
+    west: z.number().optional(),
+    south: z.number().optional(),
+    east: z.number().optional(),
+    north: z.number().optional(),
+  }).passthrough()).optional(),
 })
 
 const filterSchema = z.object({
@@ -91,10 +95,14 @@ const filterSchema = z.object({
   footprintMinZoom: z.number().nullable().optional(),
   footprintMaxZoom: z.number().nullable().optional(),
   footprintIcon: z.string().nullable().optional(),
-  west: z.number().nullable().optional(),
-  south: z.number().nullable().optional(),
-  east: z.number().nullable().optional(),
-  north: z.number().nullable().optional(),
+  footprintPoints: z.array(z.object({
+    lon: z.number(),
+    lat: z.number(),
+    west: z.number().optional(),
+    south: z.number().optional(),
+    east: z.number().optional(),
+    north: z.number().optional(),
+  }).passthrough()).optional(),
   members: z.array(filterMemberSchema).optional(),
 })
 

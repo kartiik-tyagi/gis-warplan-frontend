@@ -66,8 +66,8 @@ function FilterLayerRow({
     <Stack
       direction="row"
       spacing={1}
-      alignItems="center"
       sx={{
+        alignItems: 'center',
         px: 1,
         width: '100%',
         height: '100%',
@@ -260,7 +260,7 @@ export function FilterList() {
 
   if (!filters.length) {
     return (
-      <Stack spacing={1} alignItems="center" sx={{ py: 3, px: 1, textAlign: 'center' }}>
+      <Stack spacing={1} sx={{ alignItems: 'center', py: 3, px: 1, textAlign: 'center' }}>
         <LayersOutlinedIcon color="disabled" />
         <Typography variant="body2" sx={{ fontWeight: 650 }}>
           No map layers yet
@@ -274,7 +274,7 @@ export function FilterList() {
 
   return (
     <Stack spacing={1} sx={{ flex: 1, minHeight: 0, minWidth: 0 }}>
-      <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap" alignItems="center">
+      <Stack direction="row" spacing={0.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <Chip size="small" icon={<VisibilityOutlinedIcon />} color={shown ? 'primary' : 'default'} variant={shown ? 'filled' : 'outlined'} label={`${shown} shown`} />
         <Chip size="small" icon={<VisibilityOffOutlinedIcon />} variant="outlined" label={`${hidden} hidden`} />
         <Box sx={{ flex: 1, minWidth: 8 }} />
@@ -318,7 +318,7 @@ export function FilterList() {
                     boxSizing: 'border-box',
                   }}
                 >
-                  <Stack direction="row" alignItems="center" spacing={0.75} sx={{ px: 0.5, height: '100%', overflow: 'visible' }}>
+                  <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', px: 0.5, height: '100%', overflow: 'visible' }}>
                     <IconButton
                       size="small"
                       onClick={() => setExpanded((current) => {

@@ -263,7 +263,7 @@ export function IconPicker({ open, value = '', onClose, onSelect, theme = null }
             </Box>
             {chosenFile && canEdit ? (
               <Paper variant="outlined" sx={{ m: 1.5, mt: 0, p: 1.25, borderRadius: 2, bgcolor: 'background.default' }}>
-                <Stack direction="row" spacing={1} alignItems="center">
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                   <TextField size="small" label="Label" value={labelDraft} onChange={(event) => setLabelDraft(event.target.value)} error={!labelDraft.trim()} fullWidth />
                   <IconAction
                     label={savingLabel ? 'Saving' : 'Save'}
@@ -279,7 +279,7 @@ export function IconPicker({ open, value = '', onClose, onSelect, theme = null }
         ) : null}
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 1.5, justifyContent: 'space-between' }}>
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
           <Typography variant="body2" noWrap sx={{ minWidth: 0 }}>{chosenFile ? (chosenFile.label || fileNameOf(chosen)) : 'Nothing chosen'}</Typography>
           {value ? (
             <Button size="small" color="inherit" onClick={() => onSelect('')} sx={{ textTransform: 'none', flexShrink: 0 }}>
@@ -350,7 +350,7 @@ export function IconField({ value, onChange, label = 'Icon', theme = null }) {
   const display = value ? (labels && labels[value]) || fileNameOf(value) : ''
   return (
     <>
-      <Stack direction="row" spacing={1} alignItems="center">
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
         {value ? <IconPreview path={value} size={20} theme={theme} /> : null}
         {value ? <Typography variant="body2" noWrap sx={{ maxWidth: 160 }}>{display}</Typography> : null}
         <IconAction

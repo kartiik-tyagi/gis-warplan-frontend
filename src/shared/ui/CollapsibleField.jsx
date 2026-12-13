@@ -4,7 +4,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 
 /** Bold caps heading with expand/collapse body — optional trailing actions on the header. */
-export function CollapsibleField({ title, defaultOpen = true, children, error = false, actions = null }) {
+export function CollapsibleField({ title, defaultOpen = true, children, error = false, actions = null, leading = null }) {
   const [open, setOpen] = useState(defaultOpen)
   return (
     <Box
@@ -28,6 +28,11 @@ export function CollapsibleField({ title, defaultOpen = true, children, error = 
           minHeight: 44,
         }}
       >
+        {leading ? (
+          <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0 }} onClick={(event) => event.stopPropagation()}>
+            {leading}
+          </Box>
+        ) : null}
         <Box
           component="button"
           type="button"

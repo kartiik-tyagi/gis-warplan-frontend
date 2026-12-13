@@ -288,7 +288,7 @@ function GamePreview() {
 
   return (
     <Stack spacing={2.5}>
-      <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+      <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <Typography variant="h5" sx={{ flex: 1, fontWeight: 600, color: 'text.primary' }}>
           {row.name}
         </Typography>
@@ -320,7 +320,7 @@ function GamePreview() {
         <RichTextView html={row.description} />
       </Box>
 
-      <Stack direction="row" spacing={1} justifyContent="flex-end" useFlexGap flexWrap="wrap">
+      <Stack direction="row" spacing={1} useFlexGap sx={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
         <IconAction
           label="Back To List"
           icon={<ArrowBackIcon fontSize="small" />}
@@ -571,7 +571,7 @@ function GameEditor() {
         minHeight={140}
       />
 
-      <Stack direction="row" spacing={1} justifyContent="flex-end" flexWrap="wrap" useFlexGap>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
         {!isNew ? (
           <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} color="error" disabled={busy || active} onClick={() => setConfirmDelete(true)} />
         ) : null}

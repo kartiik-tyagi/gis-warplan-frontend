@@ -5,7 +5,6 @@
 
 export function emptyLandBook() {
   return {
-    armBases: [],
     unitResources: [],
     operations: [],
   }
@@ -15,7 +14,6 @@ export function landFromMetadata(metadata) {
   const raw = metadata?.std?.land
   if (!raw || typeof raw !== 'object') return emptyLandBook()
   return {
-    armBases: Array.isArray(raw.armBases) ? raw.armBases : [],
     unitResources: Array.isArray(raw.unitResources) ? raw.unitResources : [],
     operations: Array.isArray(raw.operations) ? raw.operations : [],
   }
@@ -84,17 +82,10 @@ export function assertUniqueResourceWeapons(weapons) {
   return weapons || []
 }
 
-export function resourceForUnitType(land, unitType) {
-  if (!unitType) return null
-  const code = String(unitType).toUpperCase()
-  return (land?.unitResources || []).find((row) => String(row.unitType).toUpperCase() === code) || null
-}
-
-export function armBasePotential(land, arm) {
-  if (!arm) return 0
-  const code = String(arm).toUpperCase()
-  const row = (land?.armBases || []).find((item) => String(item.armType).toUpperCase() === code)
-  return row ? asNonNeg(row.basePotential, 'Arm base potential') : 0
+/** Resource template for a land-unit-type enum id. */
+export function resourceForUnitType(land, unitTypeId) {
+  if (unitTypeId == null || unitTypeId === '') return null
+  return (land?.unitResources || []).find((row) => same(row.unitTypeId, unitTypeId)) || null
 }
 
 /**
@@ -103,7 +94,6 @@ export function armBasePotential(land, arm) {
  */
 export function validateLandBook(land, arsenal = null) {
   const next = {
-    armBases: Array.isArray(land?.armBases) ? land.armBases : [],
     unitResources: Array.isArray(land?.unitResources) ? land.unitResources : [],
     operations: Array.isArray(land?.operations) ? land.operations : [],
   }
@@ -114,20 +104,11 @@ export function validateLandBook(land, arsenal = null) {
       .map((row) => String(row.id)),
   )
 
-  const armSeen = new Set()
-  next.armBases.forEach((row) => {
-    if (!row.armType) throw new Error('Arm base requires an arm type.')
-    const key = String(row.armType).toUpperCase()
-    if (armSeen.has(key)) throw new Error(`Duplicate arm base for ${row.armType}.`)
-    armSeen.add(key)
-    asNonNeg(row.basePotential, 'Arm base potential')
-  })
-
   const typeSeen = new Set()
   next.unitResources = next.unitResources.map((row) => {
-    if (!row.unitType) throw new Error('Unit resource requires a land unit type.')
-    const key = String(row.unitType).toUpperCase()
-    if (typeSeen.has(key)) throw new Error(`Duplicate unit resource for type ${row.unitType}.`)
+    if (!row.unitTypeId) throw new Error('Unit resource requires a land unit type.')
+    const key = String(row.unitTypeId)
+    if (typeSeen.has(key)) throw new Error('Duplicate unit resource for this land unit type.')
     typeSeen.add(key)
     ;['detectionRange', 'engagementRange', 'speedDay', 'speedNight', 'frontage', 'depth', 'aVehicles', 'bVehicles', 'resourcePotential']
       .forEach((field) => {
@@ -141,8 +122,11 @@ export function validateLandBook(land, arsenal = null) {
         }
       })
     }
+    // eslint-disable-next-line no-unused-vars
+    const { unitType, ...rest } = row
     return {
-      ...row,
+      ...rest,
+      unitTypeId: Number(row.unitTypeId),
       resourcePotential: asNonNeg(row.resourcePotential, 'Resource potential'),
       weapons: weapons.map((w) => ({
         weaponId: w.weaponId,
@@ -154,7 +138,7 @@ export function validateLandBook(land, arsenal = null) {
   const opNames = new Set()
   next.operations.forEach((row) => {
     if (!row.name?.trim()) throw new Error('Land operation name is required.')
-    if (!row.operationType) throw new Error('Land operation type is required.')
+    if (!row.operationTypeId) throw new Error('Land operation type is required.')
     const nameKey = String(row.name).trim().toLowerCase()
     if (opNames.has(nameKey)) throw new Error(`Duplicate land operation name: ${row.name}`)
     opNames.add(nameKey)

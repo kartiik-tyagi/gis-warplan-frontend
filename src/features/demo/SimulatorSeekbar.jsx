@@ -214,7 +214,7 @@ export function SimulatorSeekbar() {
       >
         <Stack spacing={0.4}>
           {/* 1. Choose basis → 2. Choose how to run */}
-          <Stack direction="row" spacing={0.5} alignItems="center" useFlexGap flexWrap="wrap">
+          <Stack direction="row" spacing={0.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
             <ToggleButtonGroup exclusive size="small" value={mode} onChange={(_e, value) => value && setMode(value)} sx={toggleSx}>
               <ToggleButton value="time">Time</ToggleButton>
               <ToggleButton value="event">Event</ToggleButton>
@@ -269,7 +269,7 @@ export function SimulatorSeekbar() {
           </Stack>
 
           {/* Transport */}
-          <Stack direction="row" spacing={0.25} alignItems="center">
+          <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center' }}>
             <IconButton size="small" onClick={seekBack} aria-label="Seek back">
               <FastRewindIcon sx={{ fontSize: 18 }} />
             </IconButton>
@@ -369,7 +369,7 @@ export function SimulatorSeekbar() {
           {['air', 'land', 'water'].map((key) => {
             const meta = timeline?.domains?.[key]
             return (
-              <Stack key={key} direction="row" spacing={1} alignItems="center">
+              <Stack key={key} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: meta?.color || 'grey.500', flexShrink: 0 }} />
                 <Typography sx={{ width: 48, fontSize: 12, fontWeight: 700 }}>{meta?.label || key}</Typography>
                 <Select

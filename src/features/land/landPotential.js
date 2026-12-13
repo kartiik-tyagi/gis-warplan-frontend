@@ -1,6 +1,6 @@
 /**
  * Force potential + capability rollups for land ORBAT nodes.
- * unitPotential = armBase + sum(weapon.potential × qty) + resourcePotential + potential_extra
+ * unitPotential = sum(weapon.potential × qty) + resourcePotential + potential_extra
  * parentPotential = sum(children) + potential_extra
  */
 
@@ -41,17 +41,11 @@ function extraOf(node) {
  */
 export function computeUnitPotentialBreakdown(node, land, arsenal) {
   const warnings = []
-  const arm = node?.arm || ''
-  const unitType = node?.land_unit_type || ''
-  const armCode = arm ? String(arm).toUpperCase() : ''
-  const armRow = armCode
-    ? (land?.armBases || []).find((item) => String(item.armType).toUpperCase() === armCode)
-    : null
-  const armPart = armRow ? nonNeg(armRow.basePotential) : 0
-  if (arm && !armRow) warnings.push(`No arm base for ${arm}`)
+  // land_unit_type holds a land-unit-type enum id.
+  const unitType = node?.land_unit_type ?? ''
 
   const resource = resourceForUnitType(land, unitType)
-  if (unitType && !resource) warnings.push(`No unit resource template for ${unitType}`)
+  if (unitType !== '' && unitType != null && !resource) warnings.push('No unit resource template for this unit type')
 
   const resourcePart = resource ? nonNeg(resource.resourcePotential) : 0
   let weaponsPart = 0
@@ -66,9 +60,8 @@ export function computeUnitPotentialBreakdown(node, land, arsenal) {
   })
 
   const extra = extraOf(node)
-  const computed = armPart + weaponsPart + resourcePart
+  const computed = weaponsPart + resourcePart
   return {
-    arm: armPart,
     weapons: weaponsPart,
     resources: resourcePart,
     extra,

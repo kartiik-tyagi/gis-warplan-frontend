@@ -142,8 +142,8 @@ function MessengerWorkspace() {
       >
         <Stack
           direction="row"
-          alignItems="center"
           sx={{
+            alignItems: 'center',
             px: 1.5,
             height: 48,
             minHeight: 48,
@@ -220,7 +220,7 @@ function MessengerWorkspace() {
               const mine = message.senderId === roster?.me?.id || message.senderId === 'me'
               const person = personById(message.senderId, roster) || roster?.me
               return (
-                <Stack key={message.id} direction="row" spacing={1} justifyContent={mine ? 'flex-end' : 'flex-start'} alignItems="flex-end">
+                <Stack key={message.id} direction="row" spacing={1} sx={{ alignItems: 'flex-end', justifyContent: mine ? 'flex-end' : 'flex-start' }}>
                   {!mine ? <AvatarMark person={person} size={32} /> : null}
                   <Box
                     sx={{
@@ -260,7 +260,7 @@ function MessengerWorkspace() {
         </Box>
 
         <Divider />
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ px: 1.5, py: 1, flexShrink: 0, bgcolor: 'background.paper' }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 1.5, py: 1, flexShrink: 0, bgcolor: 'background.paper' }}>
           <InputBase
             fullWidth
             placeholder="Message the internal team…"

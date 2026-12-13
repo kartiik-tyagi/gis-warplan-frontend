@@ -1,7 +1,22 @@
 /**
  * Shared service arsenal — Phase 0 on standard ORBAT metadata.std.arsenal.
  * See docs/LAND-STANDARD-DATA-SCHEMA.docx. Services: AIR | LAND | NAVAL.
+ *
+ * Weapon categories are enum lists (air-weapon-category, land-weapon-category,
+ * naval-weapon-category), not part of the arsenal metadata. Weapons keep `categoryId`
+ * pointing at the enum id. Land weapons also carry `armTypeId` (land-arm-type enum id).
  */
+
+const CATEGORY_LIST_KEYS = Object.freeze({
+  AIR: 'air-weapon-category',
+  LAND: 'land-weapon-category',
+  NAVAL: 'naval-weapon-category',
+})
+
+/** Enum list key for the weapon categories of a service. */
+export function categoryListKey(service) {
+  return CATEGORY_LIST_KEYS[String(service).toUpperCase()] || CATEGORY_LIST_KEYS.AIR
+}
 
 export const FORCE_SERVICES = Object.freeze([
   { code: 'AIR', label: 'Air' },
@@ -16,8 +31,9 @@ export function emptyArsenal() {
 export function arsenalFromMetadata(metadata) {
   const raw = metadata?.std?.arsenal
   if (!raw || typeof raw !== 'object') return emptyArsenal()
+  // Legacy `categories` are ignored: categories now live in the enum catalog.
   return {
-    categories: Array.isArray(raw.categories) ? raw.categories : [],
+    categories: [],
     weapons: Array.isArray(raw.weapons) ? raw.weapons : [],
   }
 }
@@ -57,16 +73,8 @@ export function weaponsForService(arsenal, service) {
   return (arsenal?.weapons || []).filter((row) => same(row.service, service))
 }
 
-export function categoriesForService(arsenal, service) {
-  return (arsenal?.categories || []).filter((row) => same(row.service, service))
-}
-
 export function weaponById(arsenal, id) {
   return (arsenal?.weapons || []).find((row) => same(row.id, id)) || null
-}
-
-export function categoryById(arsenal, id) {
-  return (arsenal?.categories || []).find((row) => same(row.id, id)) || null
 }
 
 function asNonNeg(value, label) {
@@ -79,66 +87,25 @@ function asNonNeg(value, label) {
 }
 
 /**
- * Promote legacy metadata.std.air.weapons into arsenal when arsenal is empty.
- * Keeps weapon ids stable so air configs keep working.
+ * Legacy metadata.std.air.weapons used to be promoted into the arsenal together with generated
+ * categories. Categories are enum rows now and cannot be created offline, so nothing is promoted:
+ * the arsenal is returned as stored and `airWeaponsFromBooks` keeps falling back to air.weapons.
  */
 export function promoteAirWeaponsToArsenal(metadata) {
-  const arsenal = arsenalFromMetadata(metadata)
-  const airWeapons = Array.isArray(metadata?.std?.air?.weapons) ? metadata.std.air.weapons : []
-  if (arsenal.weapons.length || !airWeapons.length) {
-    return { arsenal, migrated: false }
-  }
-
-  const categories = []
-  const typeToCategory = new Map()
-  airWeapons.forEach((wpn) => {
-    const typeCode = String(wpn.type || 'OTHER').toUpperCase()
-    if (!typeToCategory.has(typeCode)) {
-      const cat = {
-        id: uid('cat'),
-        service: 'AIR',
-        armType: null,
-        name: wpn.type || typeCode,
-      }
-      typeToCategory.set(typeCode, cat)
-      categories.push(cat)
-    }
-  })
-
-  const weapons = airWeapons.map((wpn) => {
-    const typeCode = String(wpn.type || 'OTHER').toUpperCase()
-    const cat = typeToCategory.get(typeCode)
-    return {
-      id: wpn.id,
-      service: 'AIR',
-      categoryId: cat?.id || null,
-      armType: null,
-      name: wpn.name || 'Weapon',
-      props: {
-        weight: wpn.weight ?? null,
-        sskp: wpn.sskp ?? null,
-        cep: wpn.cep ?? null,
-        rep: wpn.rep ?? null,
-        dep: wpn.dep ?? null,
-        legacyType: wpn.type || null,
-      },
-    }
-  })
-
-  return {
-    arsenal: { categories, weapons },
-    migrated: true,
-  }
+  return { arsenal: arsenalFromMetadata(metadata), migrated: false }
 }
 
-/** Resolve weapons list for Air UI: arsenal AIR weapons, else legacy air.weapons. */
-export function airWeaponsFromBooks(air, arsenal) {
+/**
+ * Resolve weapons list for Air UI: arsenal AIR weapons, else legacy air.weapons.
+ * `categoryChoices` are the air-weapon-category enum choices used to label `type`.
+ */
+export function airWeaponsFromBooks(air, arsenal, categoryChoices = []) {
   const fromArsenal = weaponsForService(arsenal, 'AIR')
   if (fromArsenal.length) {
     return fromArsenal.map((row) => ({
       id: row.id,
       name: row.name,
-      type: categoryById(arsenal, row.categoryId)?.name || row.props?.legacyType || '',
+      type: (categoryChoices || []).find((choice) => same(choice.id, row.categoryId))?.label || row.props?.legacyType || '',
       categoryId: row.categoryId,
       weight: row.props?.weight ?? null,
       sskp: row.props?.sskp ?? null,
@@ -151,55 +118,43 @@ export function airWeaponsFromBooks(air, arsenal) {
   return Array.isArray(air?.weapons) ? air.weapons : []
 }
 
+function positiveId(value) {
+  const number = Number(value)
+  return Number.isInteger(number) && number > 0 ? number : null
+}
+
+/**
+ * Only weapons are persisted. `categoryId` must be a category enum id. LAND weapons also need
+ * `armTypeId` (land-arm-type enum id). Existing categories in the payload are dropped.
+ */
 export function validateArsenal(arsenal) {
-  const next = {
-    categories: Array.isArray(arsenal?.categories) ? arsenal.categories : [],
-    weapons: Array.isArray(arsenal?.weapons) ? arsenal.weapons : [],
-  }
-  const catIds = new Set(next.categories.map((row) => String(row.id)))
-  const catNames = new Set()
-  next.categories.forEach((row) => {
-    if (!row.name?.trim()) throw new Error('Weapon category name is required.')
-    if (!['AIR', 'LAND', 'NAVAL'].includes(String(row.service))) {
-      throw new Error('Weapon category service must be AIR, LAND, or NAVAL.')
-    }
-    if (row.service === 'LAND' && !row.armType) {
-      throw new Error(`Land category "${row.name}" requires an arm type.`)
-    }
-    const nameKey = `${row.service}:${String(row.name).trim().toLowerCase()}`
-    if (catNames.has(nameKey)) throw new Error(`Duplicate category name for ${row.service}: ${row.name}`)
-    catNames.add(nameKey)
-  })
+  const weapons = Array.isArray(arsenal?.weapons) ? arsenal.weapons : []
   const names = new Set()
-  next.weapons.forEach((row) => {
+  weapons.forEach((row) => {
     if (!row.name?.trim()) throw new Error('Weapon name is required.')
     if (!['AIR', 'LAND', 'NAVAL'].includes(String(row.service))) {
       throw new Error('Weapon service must be AIR, LAND, or NAVAL.')
     }
-    if (!row.categoryId) throw new Error(`Weapon "${row.name}" requires a category.`)
-    if (!catIds.has(String(row.categoryId))) {
-      throw new Error(`Weapon "${row.name}" references a missing category.`)
-    }
-    const cat = next.categories.find((item) => same(item.id, row.categoryId))
-    if (cat && String(cat.service) !== String(row.service)) {
-      throw new Error(`Weapon "${row.name}" category must belong to the same service.`)
-    }
+    if (positiveId(row.categoryId) == null) throw new Error(`Weapon "${row.name}" requires a category.`)
     if (row.service === 'LAND') {
       if (row.props?.potential == null && row.props?.oli == null && row.props?.wei == null) {
         throw new Error(`Land weapon "${row.name}" requires potential (OLI/WEI).`)
       }
-      if (!row.armType) throw new Error(`Land weapon "${row.name}" requires an arm type.`)
+      if (positiveId(row.armTypeId) == null) throw new Error(`Land weapon "${row.name}" requires an arm type.`)
     }
     const key = `${row.service}:${String(row.name).trim().toLowerCase()}`
     if (names.has(key)) throw new Error(`Duplicate weapon name for ${row.service}: ${row.name}`)
     names.add(key)
   })
-  next.weapons = next.weapons.map((row) => {
-    if (String(row.service) !== 'LAND') return row
+  const next = weapons.map((row) => {
+    // eslint-disable-next-line no-unused-vars
+    const { armType, ...rest } = row
+    const base = { ...rest, categoryId: positiveId(row.categoryId) }
+    if (String(row.service) !== 'LAND') return base
     const potential = asNonNeg(row.props?.potential ?? row.props?.oli ?? row.props?.wei, 'Weapon potential')
-    return { ...row, props: { potential } }
+    return { ...base, armTypeId: positiveId(row.armTypeId), props: { potential } }
   })
-  return next
+  return { categories: [], weapons: next }
 }
 
 export function weaponDependents(air, land, weaponId) {

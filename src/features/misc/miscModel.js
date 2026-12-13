@@ -1,14 +1,15 @@
 /**
  * Miscellaneous Standard Data — Phase 0 on standard ORBAT metadata.std.misc.
- * Catalogues: LRV, bases, radar, SAGW, UAV, UCAV.
+ * Catalogues: LRV, radar, SAGW, UAV, UCAV.
+ * Enum-backed fields (type, explosive type, radar type, frequency band) store numeric enum ids.
+ * Bases are no longer stored here; use the lrv-base enum list in Enum Management.
  */
 
-const KEYS = ['lrv', 'bases', 'radars', 'sagw', 'uav', 'ucav']
+const KEYS = ['lrv', 'radars', 'sagw', 'uav', 'ucav']
 
 export function emptyMiscBook() {
   return {
     lrv: [],
-    bases: [],
     radars: [],
     sagw: [],
     uav: [],
@@ -76,8 +77,11 @@ function requiredNumber(value, label, bounds) {
   return number
 }
 
-function round4(value) {
-  return Math.round(value * 1e4) / 1e4
+/** Enum ids are positive whole numbers. */
+function requiredId(value, label) {
+  const number = requiredNumber(value, label)
+  if (!Number.isInteger(number) || number <= 0) throw new Error(`${label} is required.`)
+  return number
 }
 
 function requiredText(value, label) {
@@ -105,8 +109,8 @@ export function validateMiscBook(misc) {
   next.lrv = asArray(misc?.lrv).map((row) => ({
     id: row.id,
     name: requiredText(row.name, 'LRV name'),
-    typeCode: requiredText(row.typeCode, 'LRV type'),
-    explosiveTypeCode: requiredText(row.explosiveTypeCode, 'Explosive type'),
+    typeId: requiredId(row.typeId, 'LRV type'),
+    explosiveTypeId: requiredId(row.explosiveTypeId, 'Explosive type'),
     rangeM: optionalNumber(row.rangeM, 'Range', { min: 0 }),
     payload: optionalNumber(row.payload, 'Payload'),
     cepM: optionalNumber(row.cepM, 'CEP', { min: 0 }),
@@ -115,19 +119,11 @@ export function validateMiscBook(misc) {
   }))
   uniqueNames(next.lrv, 'LRV')
 
-  next.bases = asArray(misc?.bases).map((row) => ({
-    id: row.id,
-    name: requiredText(row.name, 'Base name'),
-    latitude: round4(requiredNumber(row.latitude, 'Latitude', { min: -90, max: 90 })),
-    longitude: round4(requiredNumber(row.longitude, 'Longitude', { min: -180, max: 180 })),
-  }))
-  uniqueNames(next.bases, 'base')
-
   next.radars = asArray(misc?.radars).map((row) => ({
     id: row.id,
     name: requiredText(row.name, 'Radar name'),
-    radarTypeCode: requiredText(row.radarTypeCode, 'Radar type'),
-    frequencyBandCode: requiredText(row.frequencyBandCode, 'Frequency band'),
+    radarTypeId: requiredId(row.radarTypeId, 'Radar type'),
+    frequencyBandId: requiredId(row.frequencyBandId, 'Frequency band'),
     elevationCoverageDeg: optionalNumber(row.elevationCoverageDeg, 'Elevation coverage'),
     maxHeightM: optionalNumber(row.maxHeightM, 'Max height', { min: 0 }),
     maxRangeM: optionalNumber(row.maxRangeM, 'Max range', { min: 0 }),
@@ -152,7 +148,7 @@ export function validateMiscBook(misc) {
   next.uav = asArray(misc?.uav).map((row) => ({
     id: row.id,
     name: requiredText(row.name, 'UAV name'),
-    typeCode: requiredText(row.typeCode, 'UAV type'),
+    typeId: requiredId(row.typeId, 'UAV type'),
     maxSpeedMps: optionalNumber(row.maxSpeedMps, 'Max speed', { min: 0 }),
     rangeM: optionalNumber(row.rangeM, 'Range', { min: 0 }),
     enduranceHours: optionalNumber(row.enduranceHours, 'Endurance', { min: 0 }),
@@ -165,7 +161,7 @@ export function validateMiscBook(misc) {
   next.ucav = asArray(misc?.ucav).map((row) => ({
     id: row.id,
     name: requiredText(row.name, 'UCAV name'),
-    typeCode: requiredText(row.typeCode, 'UCAV type'),
+    typeId: requiredId(row.typeId, 'UCAV type'),
     maxSpeedMps: optionalNumber(row.maxSpeedMps, 'Max speed', { min: 0 }),
     combatRangeM: optionalNumber(row.combatRangeM, 'Combat range', { min: 0 }),
     enduranceHours: optionalNumber(row.enduranceHours, 'Endurance', { min: 0 }),

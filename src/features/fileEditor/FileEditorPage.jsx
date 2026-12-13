@@ -773,7 +773,7 @@ export function FileEditorPage() {
                 }}
               >
                 <DescriptionOutlinedIcon sx={{ fontSize: 44, color: 'text.disabled' }} />
-                <Typography variant="subtitle1" fontWeight={600}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
                   Select a file to start editing
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 380 }}>
@@ -799,7 +799,7 @@ export function FileEditorPage() {
               gap: 1,
             }}
           >
-            <Stack direction="row" spacing={1.25} alignItems="center">
+            <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
               {renderValidationChip()}
               {activeTab?.validation?.status === 'invalid' && activeTab.validation.message && (
                 <Typography variant="caption" color="error" noWrap sx={{ maxWidth: 420 }}>
@@ -809,7 +809,7 @@ export function FileEditorPage() {
             </Stack>
 
             {activeTab && (
-              <Stack direction="row" spacing={1.5} alignItems="center">
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                 <Typography variant="caption" color="text.secondary">
                   {activeTab.source === 'local' ? 'Local' : 'Server'}: {activeTab.displayPath}
                 </Typography>

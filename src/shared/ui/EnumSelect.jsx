@@ -3,13 +3,13 @@ import { FormControl, InputLabel, MenuItem, Select } from '@mui/material'
 function defaultLabel(option) {
   if (option == null) return ''
   if (typeof option === 'string' || typeof option === 'number') return String(option)
-  return option.label ?? option.name ?? String(option.code ?? option.id ?? '')
+  return option.label ?? option.name ?? String(option.id ?? option.code ?? '')
 }
 
 function defaultValue(option) {
   if (option == null) return ''
   if (typeof option === 'string' || typeof option === 'number') return option
-  return option.code ?? option.id ?? option.value ?? ''
+  return option.id ?? option.code ?? option.value ?? ''
 }
 
 /**

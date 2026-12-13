@@ -117,7 +117,7 @@ function TeamsList() {
               key={side.id}
               title={side.name}
               leading={
-                <Stack direction="row" spacing={0.75} alignItems="center">
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                   <Box
                     sx={{
                       width: 14,
@@ -296,7 +296,7 @@ function TeamEditor() {
         holderKind="SIDE"
         holderId={isNew ? undefined : id}
       />
-      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         <IconAction
           label={busy ? 'Saving…' : isNew ? 'Create Side' : 'Save Side'}
           icon={<SaveOutlinedIcon fontSize="small" />}

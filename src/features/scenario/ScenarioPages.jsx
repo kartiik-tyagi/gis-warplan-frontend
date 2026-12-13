@@ -215,7 +215,7 @@ function ScenarioPreview() {
 
   return (
     <Stack spacing={2.5}>
-      <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+      <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <Typography variant="h5" sx={{ flex: 1, fontWeight: 600, color: 'text.primary' }}>
           {row.name}
         </Typography>
@@ -240,7 +240,7 @@ function ScenarioPreview() {
 
       <ScenarioAttachment scenarioId={id} fileName={row.attachedFile || ''} disabled />
 
-      <Stack direction="row" spacing={1} justifyContent="flex-end" useFlexGap flexWrap="wrap">
+      <Stack direction="row" spacing={1} useFlexGap sx={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
         <IconAction label="Back To List" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/exercise/scenarios')} />
         <IconAction
           label="Manage Games"
@@ -381,7 +381,7 @@ function ScenarioEditor() {
       <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
         <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/exercise/scenarios')} disabled={busy} />
       </Box>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' } }}>
         <TextField
           label="Scenario Name"
           value={form.name}
@@ -451,7 +451,7 @@ function ScenarioEditor() {
         onChanged={(name) => setAttachedFile(name || '')}
       />
 
-      <Stack direction="row" spacing={1} justifyContent="flex-end" useFlexGap flexWrap="wrap">
+      <Stack direction="row" spacing={1} useFlexGap sx={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
         {!isNew ? (
           <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} color="error" disabled={busy || active} onClick={() => setConfirmDelete(true)} />
         ) : null}

@@ -95,7 +95,7 @@ export function RmExecutiveDirectivesPage() {
               >
                 <ListItemText
                   primary={
-                    <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+                    <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                       <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                         {item.sideName || 'Unassigned Side'}
                       </Typography>
@@ -250,13 +250,13 @@ export function RmExecutiveDirectivesEditorPage() {
           }}
         >
           <input ref={fileInputRef} type="file" hidden onChange={onFileChange} />
-          <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0, flex: 1 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, flex: 1 }}>
             <AttachFileIcon fontSize="small" color="action" />
             <Typography variant="body2" noWrap color={fileName ? 'text.primary' : 'text.secondary'}>
               {fileName || 'No file attached'}
             </Typography>
           </Stack>
-          <Stack direction="row" spacing={0.5} alignItems="center">
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
             {fileName ? (
               <IconAction
                 label="Remove file"
@@ -276,7 +276,7 @@ export function RmExecutiveDirectivesEditorPage() {
           </Stack>
         </Box>
 
-        <Stack direction="row" spacing={1} justifyContent="flex-end">
+        <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
           {!isNew ? (
             <IconAction
               label="Delete"
@@ -326,7 +326,7 @@ export function NationalTerrainPage() {
               >
                 <ListItemText
                   primary={
-                    <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+                    <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                       <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                         {item.sideName || 'Unassigned Side'}
                       </Typography>
@@ -478,13 +478,13 @@ export function NationalTerrainEditorPage() {
           }}
         >
           <input ref={fileInputRef} type="file" hidden onChange={onFileChange} />
-          <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0, flex: 1 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, flex: 1 }}>
             <AttachFileIcon fontSize="small" color="action" />
             <Typography variant="body2" noWrap color={fileName ? 'text.primary' : 'text.secondary'}>
               {fileName || 'No file selected'}
             </Typography>
           </Stack>
-          <Stack direction="row" spacing={0.5} alignItems="center">
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
             {fileName ? (
               <IconAction
                 label="Remove file"
@@ -504,7 +504,7 @@ export function NationalTerrainEditorPage() {
           </Stack>
         </Box>
 
-        <Stack direction="row" spacing={1} justifyContent="flex-end">
+        <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
           {!isNew ? (
             <IconAction
               label="Delete"

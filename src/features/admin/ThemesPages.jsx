@@ -225,7 +225,7 @@ function ThemeEditor() {
         <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/standard/themes')} disabled={busy || busyDelete} />
       </Box>
       {!isNew ? (
-        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
           <Chip size="small" variant="outlined" label={holderChip} />
           {defaultTheme ? <Chip size="small" color="primary" label="Default" /> : null}
         </Stack>
@@ -243,7 +243,7 @@ function ThemeEditor() {
         control={<Checkbox checked={defaultTheme} onChange={(event) => setDefaultTheme(event.target.checked)} />}
         label="Default Theme"
       />
-      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         <IconAction
           label={busy ? 'Saving…' : isNew ? 'Create Theme' : 'Save Theme'}
           icon={<SaveOutlinedIcon fontSize="small" />}

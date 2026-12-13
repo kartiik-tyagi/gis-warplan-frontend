@@ -114,7 +114,7 @@ export function FileExplorer({
           gap: 1,
         }}
       >
-        <Typography variant="subtitle2" fontWeight={700} noWrap>
+        <Typography variant="subtitle2" noWrap sx={{ fontWeight: 700 }}>
           File Explorer
         </Typography>
         <Tooltip title="Refresh directory">
@@ -216,7 +216,7 @@ export function FileExplorer({
           {breadcrumbs.map((crumb, idx) => {
             const isLast = idx === breadcrumbs.length - 1;
             return isLast ? (
-              <Typography key={crumb.path || 'root'} variant="caption" fontWeight={700} color="text.primary">
+              <Typography key={crumb.path || 'root'} variant="caption" color="text.primary" sx={{ fontWeight: 700 }}>
                 {crumb.name}
               </Typography>
             ) : (
@@ -301,7 +301,7 @@ export function FileExplorer({
                       <ListItemText
                         primary={
                           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.75 }}>
-                            <Typography variant="body2" noWrap fontWeight={isSelected ? 700 : 500} sx={{ fontSize: 13 }}>
+                            <Typography variant="body2" noWrap sx={{ fontSize: 13, fontWeight: isSelected ? 700 : 500 }}>
                               {entry.name}
                             </Typography>
                             {visual.badge && (

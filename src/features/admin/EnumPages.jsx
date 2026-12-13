@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+﻿import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
@@ -21,10 +21,9 @@ import { get, post, put } from '../../shared/api/http'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
 import { LoadingState } from '../../shared/ui/LoadingState'
+import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { useToastStore } from '../feedback/useToastStore'
-
-const CODE_PATTERN = /^[A-Z][A-Z0-9_]{0,39}$/
 
 function matches(value, query) {
   const needle = query.trim().toLowerCase()
@@ -182,17 +181,14 @@ export function EnumValuesPage() {
         ) : (
           visible.map((row) => (
             <EntityCard
-              key={`${row.code}-${row.sideId || ''}`}
+              key={row.id}
               title={row.label}
               chip={meta.sideSpecific && row.sideName ? <Chip size="small" variant="outlined" label={row.sideName} /> : null}
               actions={
                 <IconAction
                   label="Edit"
                   icon={<EditOutlinedIcon fontSize="small" />}
-                  onClick={() => {
-                    const search = row.sideId ? `?sideId=${row.sideId}` : ''
-                    navigate(`/standard/enums/${list}/${row.code}${search}`)
-                  }}
+                  onClick={() => navigate(`/standard/enums/${list}/${row.id}`)}
                 />
               }
             />
@@ -203,10 +199,30 @@ export function EnumValuesPage() {
   )
 }
 
+function attrLabel(key) {
+  if (key === 'allowedRoleIds') return 'Allowed roles'
+  if (key === 'latitude') return 'Latitude'
+  if (key === 'longitude') return 'Longitude'
+  return key.replace(/([A-Z])/g, ' $1').replace(/^./, (ch) => ch.toUpperCase())
+}
+
+function emptyAttr(attr) {
+  if (attr.type === 'roleIds') return []
+  if (attr.type === 'boolean') return false
+  return ''
+}
+
+function attrFromRow(attr, row) {
+  const raw = row?.[attr.key]
+  if (attr.type === 'roleIds') return Array.isArray(raw) ? raw : []
+  if (attr.type === 'boolean') return Boolean(raw)
+  return raw == null ? '' : String(raw)
+}
+
 export function EnumEditorPage() {
-  const { list, code: pathCode } = useParams()
+  const { list, id: pathId } = useParams()
   const [searchParams] = useSearchParams()
-  const isNew = !pathCode || pathCode === 'new'
+  const isNew = !pathId || pathId === 'new'
   const openedSide = searchParams.get('sideId') || ''
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
@@ -214,12 +230,11 @@ export function EnumEditorPage() {
   const [busy, setBusy] = useState(false)
   const [meta, setMeta] = useState(null)
   const [sides, setSides] = useState(EMPTY_LIST)
-  const [code, setCode] = useState('')
+  const [roles, setRoles] = useState(EMPTY_LIST)
   const [label, setLabel] = useState('')
-  const [order, setOrder] = useState('0')
   const [available, setAvailable] = useState(true)
   const [sideId, setSideId] = useState(openedSide)
-  const [locatedSide, setLocatedSide] = useState(openedSide)
+  const [attrs, setAttrs] = useState({})
   const [errors, setErrors] = useState({})
   const [banner, setBanner] = useState('')
 
@@ -235,23 +250,29 @@ export function EnumEditorPage() {
           return
         }
         if (!live) return
+        const attributes = found.attributes || EMPTY_LIST
         setMeta(found)
         if (found.sideSpecific) {
           const allSides = (await get('/sides')) || EMPTY_LIST
           if (!live) return
           setSides(allSides.filter((side) => side.kind === 'country'))
         }
-        if (!isNew) {
-          const query = openedSide ? { sideId: openedSide } : undefined
-          const row = await get(`/enums/${list}/${pathCode}`, query)
+        if (attributes.some((attr) => attr.type === 'roleIds')) {
+          const roleRows = (await get('/roles')) || EMPTY_LIST
           if (!live) return
-          setCode(row.code || '')
+          setRoles(roleRows)
+        }
+        const initial = {}
+        attributes.forEach((attr) => { initial[attr.key] = emptyAttr(attr) })
+        if (!isNew) {
+          const row = await get(`/enums/${list}/${pathId}`)
+          if (!live) return
           setLabel(row.label || '')
-          setOrder(String(row.sortOrder ?? 0))
           setAvailable(Boolean(row.active))
           setSideId(row.sideId ? String(row.sideId) : '')
-          setLocatedSide(row.sideId ? String(row.sideId) : '')
+          attributes.forEach((attr) => { initial[attr.key] = attrFromRow(attr, row) })
         }
+        setAttrs(initial)
         if (live) setReady(true)
       } catch (error) {
         if (!live) return
@@ -262,19 +283,45 @@ export function EnumEditorPage() {
     return () => {
       live = false
     }
-  }, [isNew, list, navigate, openedSide, pathCode, push])
+  }, [isNew, list, navigate, pathId, push])
 
   const back = () => navigate(`/standard/enums/${list}`)
 
+  const setAttr = (key, value) => setAttrs((current) => ({ ...current, [key]: value }))
+
   const save = async () => {
     const next = {}
-    const storedCode = code.trim().toUpperCase()
-    if (isNew && !CODE_PATTERN.test(storedCode)) next.code = 'Use letters, digits, and underscores, starting with a letter.'
+    const attributes = meta?.attributes || EMPTY_LIST
     if (!label.trim()) next.label = 'Enter a label.'
     else if (label.trim().length > 120) next.label = 'Use at most 120 characters.'
-    const parsedOrder = Number(order)
-    if (!Number.isInteger(parsedOrder) || parsedOrder < 0 || parsedOrder > 10000) next.sortOrder = 'Enter a number from 0 to 10000.'
     if (meta?.sideSpecific && !sideId) next.sideId = 'Choose a side.'
+    const extra = {}
+    attributes.forEach((attr) => {
+      const raw = attrs[attr.key]
+      if (attr.type === 'roleIds') {
+        const ids = Array.isArray(raw) ? raw.map(Number).filter((n) => Number.isFinite(n)) : []
+        if (attr.required && !ids.length) next[attr.key] = 'Choose at least one role.'
+        extra[attr.key] = ids
+      } else if (attr.type === 'number') {
+        const text = String(raw ?? '').trim()
+        if (!text) {
+          if (attr.required) next[attr.key] = 'Enter a number.'
+          extra[attr.key] = null
+        } else {
+          const value = Number(text)
+          if (!Number.isFinite(value)) next[attr.key] = 'Enter a number.'
+          else if (attr.key === 'latitude' && (value < -90 || value > 90)) next[attr.key] = 'Use a value from -90 to 90.'
+          else if (attr.key === 'longitude' && (value < -180 || value > 180)) next[attr.key] = 'Use a value from -180 to 180.'
+          extra[attr.key] = value
+        }
+      } else if (attr.type === 'boolean') {
+        extra[attr.key] = Boolean(raw)
+      } else {
+        const text = String(raw ?? '').trim()
+        if (attr.required && !text) next[attr.key] = 'Enter a value.'
+        extra[attr.key] = text || null
+      }
+    })
     setErrors(next)
     if (Object.keys(next).length) {
       setBanner('Fix the highlighted fields before saving.')
@@ -282,22 +329,16 @@ export function EnumEditorPage() {
     }
     setBusy(true)
     setBanner('')
-    const body = {
-      code: isNew ? storedCode : code,
-      label: label.trim(),
-      sortOrder: parsedOrder,
-      active: available,
-      sideId: meta?.sideSpecific ? Number(sideId) : null,
-    }
+    const body = { label: label.trim(), active: available, ...extra }
+    if (meta?.sideSpecific) body.sideId = Number(sideId)
     try {
       if (isNew) {
-        await post(`/enums/${list}`, body)
-        logger.info('enum.created', { list, code: storedCode })
+        const created = await post(`/enums/${list}`, body)
+        logger.info('enum.created', { list, id: created?.id })
         push('Choice created.', 'success')
       } else {
-        const query = locatedSide ? { sideId: locatedSide } : undefined
-        await put(`/enums/${list}/${pathCode}`, body, { query })
-        logger.info('enum.updated', { list, code: pathCode })
+        await put(`/enums/${list}/${pathId}`, body)
+        logger.info('enum.updated', { list, id: pathId })
         push('Choice saved.', 'success')
       }
       navigate(`/standard/enums/${list}`, { replace: true })
@@ -322,16 +363,6 @@ export function EnumEditorPage() {
         </Typography>
         {banner ? <Alert severity="error">{banner}</Alert> : null}
         <TextField
-          label="Code"
-          value={code}
-          onChange={(event) => setCode(event.target.value.toUpperCase())}
-          disabled={!isNew || busy}
-          required
-          fullWidth
-          error={Boolean(errors.code)}
-          helperText={errors.code || ' '}
-        />
-        <TextField
           label="Label"
           value={label}
           onChange={(event) => setLabel(event.target.value)}
@@ -340,17 +371,6 @@ export function EnumEditorPage() {
           fullWidth
           error={Boolean(errors.label)}
           helperText={errors.label || ' '}
-        />
-        <TextField
-          label="Order in the list"
-          value={order}
-          onChange={(event) => setOrder(event.target.value)}
-          disabled={busy}
-          required
-          fullWidth
-          type="number"
-          error={Boolean(errors.sortOrder)}
-          helperText={errors.sortOrder || 'A smaller number appears higher in the dropdown. The number itself is not shown there.'}
         />
         {meta.sideSpecific ? (
           <TextField
@@ -371,6 +391,51 @@ export function EnumEditorPage() {
             ))}
           </TextField>
         ) : null}
+        {(meta.attributes || EMPTY_LIST).map((attr) => {
+          const title = attrLabel(attr.key)
+          if (attr.type === 'roleIds') {
+            return (
+              <SearchSelect
+                key={attr.key}
+                multiple
+                label={title}
+                options={roles}
+                value={attrs[attr.key] || []}
+                onChange={(value) => setAttr(attr.key, value)}
+                getOptionLabel={(role) => role.name}
+                getOptionValue={(role) => role.id}
+                required={attr.required}
+                disabled={busy}
+                error={Boolean(errors[attr.key])}
+                helperText={errors[attr.key] || 'Only people holding one of these roles can use this value.'}
+              />
+            )
+          }
+          if (attr.type === 'boolean') {
+            return (
+              <FormControlLabel
+                key={attr.key}
+                control={<Checkbox checked={Boolean(attrs[attr.key])} onChange={(event) => setAttr(attr.key, event.target.checked)} disabled={busy} />}
+                label={title}
+              />
+            )
+          }
+          return (
+            <TextField
+              key={attr.key}
+              label={title}
+              value={attrs[attr.key] ?? ''}
+              onChange={(event) => setAttr(attr.key, event.target.value)}
+              disabled={busy}
+              required={attr.required}
+              fullWidth
+              type={attr.type === 'number' ? 'number' : 'text'}
+              slotProps={attr.type === 'number' ? { htmlInput: { step: 'any' } } : undefined}
+              error={Boolean(errors[attr.key])}
+              helperText={errors[attr.key] || ' '}
+            />
+          )
+        })}
         <FormControlLabel
           control={<Checkbox checked={available} onChange={(event) => setAvailable(event.target.checked)} disabled={busy} />}
           label="Available as a choice"

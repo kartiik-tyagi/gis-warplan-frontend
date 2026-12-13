@@ -22,7 +22,7 @@ import { QtyMatrix } from '../../shared/ui/QtyMatrix'
 import { StandardDataHub } from '../../shared/ui/StandardDataHub'
 import { StickyBack } from '../../shared/ui/StickyBack'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
-import { listEnumChoices } from '../../shared/api/enumChoices'
+import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { get } from '../../shared/api/http'
 import { EMPTY_LIST } from '../../shared/lib/empty'
@@ -127,14 +127,21 @@ function AirSideBook({ sideId, tab, canEdit, onOpen }) {
   const [orbat, setOrbat] = useState(undefined)
   const [air, setAir] = useState(emptyAirBook())
   const [busy, setBusy] = useState(false)
+  const [aircraftCategories, setAircraftCategories] = useState(EMPTY_LIST)
 
   const reload = useCallback(async () => {
     try {
-      const [loaded, arsenalLoaded] = await Promise.all([loadAirBook(sideId), loadArsenalBook(sideId)])
+      const [loaded, arsenalLoaded, weaponCategories, aircraftCats] = await Promise.all([
+        loadAirBook(sideId),
+        loadArsenalBook(sideId),
+        listEnumChoices('air-weapon-category', sideId).catch(() => EMPTY_LIST),
+        listEnumChoices('aircraft-category', sideId).catch(() => EMPTY_LIST),
+      ])
       setOrbat(loaded.orbat)
+      setAircraftCategories(aircraftCats)
       setAir({
         ...loaded.air,
-        weapons: airWeaponsFromBooks(loaded.air, arsenalLoaded.arsenal),
+        weapons: airWeaponsFromBooks(loaded.air, arsenalLoaded.arsenal, weaponCategories),
       })
     } catch (error) {
       setOrbat(null)
@@ -174,7 +181,10 @@ function AirSideBook({ sideId, tab, canEdit, onOpen }) {
           <EntityCard
             key={row.id}
             title={row.name}
-            meta={[row.short_name, row.category].filter(Boolean).join(' · ') || undefined}
+            meta={[
+              row.short_name,
+              aircraftCategories.find((choice) => String(choice.id) === String(row.category))?.label,
+            ].filter(Boolean).join(' · ') || undefined}
             onClick={() => onOpen('aircraft', row.id)}
             actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpen('aircraft', row.id)} /> : null}
           />
@@ -412,7 +422,7 @@ function WeaponConfigTab({ air, disabled, onSave }) {
           {loadout.map((row) => {
             const weapon = draft.weapons.find((item) => String(item.id) === String(row.weaponId))
             return (
-              <Stack key={row.id} direction="row" spacing={1} alignItems="center">
+              <Stack key={row.id} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <Typography variant="body2" noWrap sx={{ flex: 1 }} title={weapon?.name}>
                   {weapon?.name || 'Weapon'}
                 </Typography>
@@ -438,7 +448,7 @@ function WeaponConfigTab({ air, disabled, onSave }) {
         </Stack>
       )}
 
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="center">
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: 'center' }}>
         <SearchSelect
           size="small"
           label="Weapon"
@@ -514,7 +524,7 @@ function AircraftEditor() {
         const existing = loaded.air.aircraft.find((row) => String(row.id) === String(id))
         const base = existing || {
           id: uid('ac'),
-          category: cats[0]?.code || '',
+          category: cats[0]?.id || '',
           sub_type: '',
           name: '',
           short_name: '',
@@ -606,7 +616,7 @@ function AircraftEditor() {
   }
 
   const remember = (setter) => (created) => {
-    setter((current) => (current.some((row) => row.code === created.code) ? current : [...current, created]))
+    setter((current) => (current.some((row) => String(row.id) === String(created.id)) ? current : sortEnumChoices([...current, created])))
   }
 
   return (
@@ -624,7 +634,7 @@ function AircraftEditor() {
             label="Category"
             options={categories}
             value={draft.category || ''}
-            onChange={(code) => set('category', code)}
+            onChange={(categoryId) => set('category', categoryId)}
             canAdd={canAddEnum}
             sideId={sideId}
             onAdded={remember(setCategories)}
@@ -635,7 +645,7 @@ function AircraftEditor() {
             clearLabel="None"
             options={subTypes}
             value={draft.sub_type || ''}
-            onChange={(code) => set('sub_type', code)}
+            onChange={(subTypeId) => set('sub_type', subTypeId)}
             canAdd={canAddEnum}
             sideId={sideId}
             onAdded={remember(setSubTypes)}
@@ -647,7 +657,7 @@ function AircraftEditor() {
           label="Roles"
           options={roles}
           value={Array.isArray(draft.roles) ? draft.roles : []}
-          onChange={(codes) => set('roles', Array.isArray(codes) ? codes : [])}
+          onChange={(roleIds) => set('roles', Array.isArray(roleIds) ? roleIds : [])}
           canAdd={canAddEnum}
           sideId={sideId}
           onAdded={remember(setRoles)}

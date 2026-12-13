@@ -6,18 +6,28 @@ import VectorLayer from 'ol/layer/Vector'
 import TileWMS from 'ol/source/TileWMS'
 import VectorSource from 'ol/source/Vector'
 import Feature from 'ol/Feature'
-import Polygon from 'ol/geom/Polygon'
 import Point from 'ol/geom/Point'
-import { Style, Stroke, Fill, Circle as CircleStyle } from 'ol/style'
+import { Style, Stroke, Fill, Text, Circle as CircleStyle } from 'ol/style'
 import Zoom from 'ol/control/Zoom'
 import ScaleLine from 'ol/control/ScaleLine'
-import { fromLonLat, toLonLat } from 'ol/proj'
+import { fromLonLat, toLonLat, get as getProjection } from 'ol/proj'
+import { createXYZ } from 'ol/tilegrid'
 import { Box } from '@mui/material'
 import 'ol/ol.css'
 import { useLocationPick } from '../shared/map/useLocationPick'
 import { loadIcon, mapSymbol } from './orbatMarkers'
 
 const FRAME_BUDGET_MS = 8
+
+/**
+ * Every catalog layer is its own WMS source, so a full screen at 256 px means hundreds of
+ * requests. 512 px tiles cut that about four times at the same sharpness.
+ */
+let wmsTileGrid = null
+function sharedTileGrid() {
+  if (!wmsTileGrid) wmsTileGrid = createXYZ({ extent: getProjection('EPSG:3857').getExtent(), tileSize: 512 })
+  return wmsTileGrid
+}
 
 function createTileLayer(serviceUrl, filter) {
   if (!serviceUrl || !filter?.layers) return null
@@ -31,59 +41,31 @@ function createTileLayer(serviceUrl, filter) {
         TRANSPARENT: Boolean(filter.transparent),
       },
       serverType: 'geoserver',
+      tileGrid: sharedTileGrid(),
       transition: 0,
-      cacheSize: 128,
+      cacheSize: 64,
       hidpi: false,
     }),
     preload: 0,
     visible: filter.visible !== false,
     opacity: filter.opacity ?? 1,
-    zIndex: 0,
+    zIndex: filter.zIndex ?? -1,
   })
   layer.set('filterId', filter.id)
   layer.set('wmsLayers', filter.layers)
   layer.set('transparent', Boolean(filter.transparent))
   layer.set('base', Boolean(filter.base))
-  layer.set('sortOrder', filter.sortOrder ?? 0)
   return layer
-}
-
-function overlayIndex(map) {
-  const arr = map.getLayers().getArray()
-  const idx = arr.findIndex((layer) => !layer.get('filterId'))
-  return idx < 0 ? arr.length : idx
-}
-
-/** WMS layers under every non-tile layer, smaller sortOrder underneath. */
-function orderWms(map, wanted) {
-  const collection = map.getLayers()
-  const overlays = collection.getArray().filter((layer) => !layer.get('filterId'))
-  const byId = new Map(
-    collection.getArray().filter((layer) => layer.get('filterId')).map((layer) => [layer.get('filterId'), layer]),
-  )
-  const next = []
-  for (const filter of wanted) {
-    const layer = byId.get(filter.id)
-    if (layer) next.push(layer)
-  }
-  next.push(...overlays)
-  for (let index = 0; index < next.length; index += 1) {
-    if (collection.item(index) === next[index]) continue
-    collection.remove(next[index])
-    collection.insertAt(index, next[index])
-  }
 }
 
 /**
  * Add or refresh tile layers a few at a time so one click cannot hold the UI thread.
+ * Stacking comes from each layer's zIndex, so the order layers are added in does not matter.
  * Returns a cancel function. Tile downloads themselves stay on the browser network stack.
  */
 function scheduleLayerSync(map, serviceUrl, layers) {
   let cancelled = false
-  const wanted = [...(layers || [])].sort((left, right) => {
-    if (Boolean(left.base) !== Boolean(right.base)) return left.base ? -1 : 1
-    return (left.sortOrder ?? 0) - (right.sortOrder ?? 0)
-  })
+  const wanted = layers || []
   const wantedIds = new Set(wanted.map((item) => item.id))
   for (const layer of [...map.getLayers().getArray()]) {
     const id = layer.get('filterId')
@@ -104,15 +86,14 @@ function scheduleLayerSync(map, serviceUrl, layers) {
       if (needsRebuild) {
         if (current) map.removeLayer(current)
         const created = createTileLayer(serviceUrl, filter)
-        if (created) map.getLayers().insertAt(overlayIndex(map), created)
+        if (created) map.addLayer(created)
       } else {
         current.setVisible(filter.visible !== false)
         current.setOpacity(filter.opacity ?? 1)
-        current.set('sortOrder', filter.sortOrder ?? 0)
+        if (current.getZIndex() !== (filter.zIndex ?? -1)) current.setZIndex(filter.zIndex ?? -1)
       }
     }
     if (index < wanted.length) requestAnimationFrame(step)
-    else orderWms(map, wanted)
   }
   requestAnimationFrame(step)
   return () => {
@@ -120,42 +101,117 @@ function scheduleLayerSync(map, serviceUrl, layers) {
   }
 }
 
-function ring(west, south, east, north) {
-  return [
-    fromLonLat([west, south]),
-    fromLonLat([east, south]),
-    fromLonLat([east, north]),
-    fromLonLat([west, north]),
-    fromLonLat([west, south]),
-  ]
+const FOOTPRINT_LINE = 'rgba(21, 101, 192, 0.95)'
+
+const dot = new CircleStyle({
+  radius: 5,
+  fill: new Fill({ color: FOOTPRINT_LINE }),
+  stroke: new Stroke({ color: '#fff', width: 1.5 }),
+})
+
+function markText(mark) {
+  return mark.minZoom != null ? `${mark.label} · zoom ${mark.minZoom}+` : mark.label
 }
 
-const boxStyle = new Style({
-  stroke: new Stroke({ color: 'rgba(25, 118, 210, 0.9)', width: 1.5, lineDash: [6, 4] }),
-  fill: new Fill({ color: 'rgba(25, 118, 210, 0.08)' }),
-})
+function placeKey(place) {
+  return `${place.lon},${place.lat},${place.west},${place.south},${place.east},${place.north}`
+}
 
-const dotStyle = new Style({
-  image: new CircleStyle({
-    radius: 5,
-    fill: new Fill({ color: 'rgba(25, 118, 210, 0.95)' }),
-    stroke: new Stroke({ color: '#fff', width: 1.5 }),
-  }),
-})
+function pointStyle(mark, symbol, showLabel) {
+  const half = symbol ? symbol.height / 2 : 5
+  return new Style({
+    image: symbol ? symbol.image : dot,
+    text: showLabel
+      ? new Text({
+        text: markText(mark),
+        font: '600 11px Roboto, system-ui, sans-serif',
+        offsetY: half + 10,
+        fill: new Fill({ color: '#0b2545' }),
+        stroke: new Stroke({ color: 'rgba(255, 255, 255, 0.95)', width: 3 }),
+      })
+      : undefined,
+  })
+}
 
+function markSignature(mark, iconStyles) {
+  const iconReady = mark.icon && iconStyles.has(mark.icon) ? 1 : 0
+  const places = (mark.places || []).map(placeKey).join(';')
+  return `${places}|${mark.icon || ''}|${iconReady}|${mark.label}|${mark.minZoom ?? ''}`
+}
+
+/** Topmost feature at the pixel, if it is a footprint marker (the icon or dot, not the box). */
+function footprintAt(map, pixel) {
+  let found = null
+  map.forEachFeatureAtPixel(pixel, (feature, layer) => {
+    found = layer?.get('role') === 'footprint' && feature.get('markPoint') ? feature : null
+    return true
+  }, { hitTolerance: 4 })
+  return found
+}
+
+function drawingInProgress(map) {
+  return map.getInteractions().getArray().some((interaction) => interaction.getActive() && typeof interaction.finishDrawing === 'function')
+}
+
+/** Add, update, or remove footprint marks. Unchanged marks stay on the map. */
 function paintMarks(source, marks, iconStyles) {
-  source.clear()
-  for (const mark of marks || []) {
-    const box = new Feature({ geometry: new Polygon([ring(mark.west, mark.south, mark.east, mark.north)]) })
-    box.setStyle(boxStyle)
-    const point = new Feature({
-      geometry: new Point(fromLonLat([(mark.west + mark.east) / 2, (mark.south + mark.north) / 2])),
+  const wanted = {}
+  for (const mark of marks || []) wanted[mark.id] = mark
+  const existing = {}
+  source.getFeatures().forEach((feature) => {
+    const id = feature.get('markId')
+    if (!id) return
+    if (!existing[id]) existing[id] = []
+    existing[id].push(feature)
+  })
+  Object.keys(existing).forEach((id) => {
+    const mark = wanted[id]
+    const features = existing[id]
+    if (mark && features[0]?.get('signature') === markSignature(mark, iconStyles)) return
+    features.forEach((feature) => source.removeFeature(feature))
+    delete existing[id]
+  })
+  Object.keys(wanted).forEach((id) => {
+    if (existing[id]) return
+    const mark = wanted[id]
+    const places = mark.places || []
+    if (!places.length) return
+    const signature = markSignature(mark, iconStyles)
+    const symbol = mark.icon ? iconStyles.get(mark.icon) : null
+    const showLabel = places.length === 1
+    places.forEach((place) => {
+      const point = new Feature({ geometry: new Point(fromLonLat([place.lon, place.lat])) })
+      point.set('markId', mark.id)
+      point.set('markPoint', true)
+      point.set('signature', signature)
+      point.set('extent', [place.west, place.south, place.east, place.north])
+      point.set('minZoom', mark.minZoom)
+      point.setStyle(pointStyle(mark, symbol, showLabel))
+      source.addFeature(point)
     })
-    const icon = mark.icon && iconStyles.get(mark.icon)
-    point.setStyle(icon ? new Style({ image: icon }) : dotStyle)
-    source.addFeature(box)
-    source.addFeature(point)
-  }
+  })
+}
+
+/** Fly to that place, close enough that the layer itself draws. */
+function zoomToFootprint(map, feature) {
+  const [west, south, east, north] = feature.get('extent') || []
+  const minZoom = feature.get('minZoom')
+  const view = map.getView()
+  const pad = 0.02
+  const left = Number.isFinite(west) ? west : 0
+  const bottom = Number.isFinite(south) ? south : 0
+  const right = Number.isFinite(east) ? east : 0
+  const top = Number.isFinite(north) ? north : 0
+  const spanLon = Math.max(right - left, pad)
+  const spanLat = Math.max(top - bottom, pad)
+  const extent = [
+    ...fromLonLat([left - spanLon * 0.2, bottom - spanLat * 0.2]),
+    ...fromLonLat([right + spanLon * 0.2, top + spanLat * 0.2]),
+  ]
+  const fitted = view.getZoomForResolution(view.getResolutionForExtent(extent, map.getSize()))
+  const zoom = Math.max(Number.isFinite(fitted) ? fitted : 0, Number.isFinite(minZoom) ? minZoom + 0.01 : 0)
+  view.cancelAnimations()
+  view.animate({ center: fromLonLat([(left + right) / 2, (bottom + top) / 2]), zoom, duration: 450 })
 }
 
 export default function SituationMap({ view, serviceUrl, layers, marks, resetToken, onPointer, onZoom, onView, onMap, focusKey = null, showControls = true, label = 'Situation map' }) {
@@ -166,7 +222,7 @@ export default function SituationMap({ view, serviceUrl, layers, marks, resetTok
   const marksRef = useRef(marks)
   const serviceRef = useRef(serviceUrl)
   const footprintSource = useRef(null)
-  const iconStyles = useRef(new Map())
+  const iconStyles = useRef(new globalThis.Map())
   const onPointerRef = useRef(onPointer)
   const onZoomRef = useRef(onZoom)
   const onViewRef = useRef(onView)
@@ -177,10 +233,10 @@ export default function SituationMap({ view, serviceUrl, layers, marks, resetTok
   marksRef.current = marks
   serviceRef.current = serviceUrl
   const layerKey = (layers || [])
-    .map((layer) => `${layer.id}:${layer.layers}:${layer.transparent ? 1 : 0}:${layer.base ? 1 : 0}:${layer.sortOrder ?? 0}`)
+    .map((layer) => `${layer.id}:${layer.layers}:${layer.transparent ? 1 : 0}:${layer.base ? 1 : 0}:${layer.zIndex ?? -1}`)
     .join('|')
   const visibilityKey = (layers || []).map((layer) => `${layer.id}:${layer.visible ? 1 : 0}:${layer.opacity ?? 1}`).join('|')
-  const markKey = (marks || []).map((mark) => `${mark.id}:${mark.west}:${mark.south}:${mark.east}:${mark.north}:${mark.icon || ''}`).join('|')
+  const markKey = (marks || []).map((mark) => `${mark.id}:${(mark.places || []).map(placeKey).join(';')}:${mark.icon || ''}:${mark.label}:${mark.minZoom ?? ''}`).join('|')
 
   useEffect(() => {
     onPointerRef.current = onPointer
@@ -195,6 +251,7 @@ export default function SituationMap({ view, serviceUrl, layers, marks, resetTok
     footprintSource.current = footprints
     const footprintLayer = new VectorLayer({
       source: footprints,
+      declutter: true,
       updateWhileAnimating: false,
       updateWhileInteracting: false,
     })
@@ -212,16 +269,19 @@ export default function SituationMap({ view, serviceUrl, layers, marks, resetTok
         minZoom: Number(home.minZoom) || 1,
         maxZoom: Number(home.maxZoom) || 18,
       }),
-      maxTilesLoading: 4,
+      maxTilesLoading: 16,
     })
     mapRef.current = map
     onMapRef.current?.(map)
 
     let pointerFrame = 0
     let pendingCoordinate = null
+    let pendingPixel = null
+    let pointing = false
     map.on('pointermove', (event) => {
       if (event.dragging) return
       pendingCoordinate = event.coordinate
+      pendingPixel = event.pixel
       if (pointerFrame) return
       pointerFrame = requestAnimationFrame(() => {
         pointerFrame = 0
@@ -229,11 +289,24 @@ export default function SituationMap({ view, serviceUrl, layers, marks, resetTok
         const [longitude, latitude] = toLonLat(pendingCoordinate)
         pendingCoordinate = null
         onPointerRef.current?.({ latitude, longitude })
+        const element = map.getTargetElement()
+        if (!element || !pendingPixel) return
+        const over = Boolean(footprintAt(map, pendingPixel)) && !useLocationPick.getState().armed
+        if (over && !pointing && !element.style.cursor) {
+          element.style.cursor = 'pointer'
+          pointing = true
+        } else if (!over && pointing) {
+          if (element.style.cursor === 'pointer') element.style.cursor = ''
+          pointing = false
+        }
       })
     })
     map.on('singleclick', (event) => {
       const [longitude, latitude] = toLonLat(event.coordinate)
-      useLocationPick.getState().offer(latitude, longitude)
+      if (useLocationPick.getState().offer(latitude, longitude)) return
+      if (drawingInProgress(map)) return
+      const mark = footprintAt(map, event.pixel)
+      if (mark) zoomToFootprint(map, mark)
     })
 
     const publishZoom = () => {
@@ -289,15 +362,15 @@ export default function SituationMap({ view, serviceUrl, layers, marks, resetTok
       .filter((path) => !iconStyles.current.has(path))
     Promise.all(pending.map((path) => loadIcon(path, null).then((record) => {
       const symbol = mapSymbol(record)
-      if (symbol?.image) iconStyles.current.set(path, symbol.image)
+      if (symbol?.image) iconStyles.current.set(path, { image: symbol.image, height: Math.abs(symbol.offsetY) * 2 - 12 })
     }))).finally(() => {
       if (live && footprintSource.current) paintMarks(footprintSource.current, marksRef.current, iconStyles.current)
     })
-    paintMarks(source, marks, iconStyles.current)
+    paintMarks(source, marksRef.current, iconStyles.current)
     return () => {
       live = false
     }
-  }, [markKey, marks])
+  }, [markKey])
 
   useEffect(() => {
     if (skipReset.current) {
