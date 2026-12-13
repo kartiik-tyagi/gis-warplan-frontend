@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react'
-import Map from 'ol/Map'
+import { memo, useEffect, useRef } from 'react'
+import OlMap from 'ol/Map'
 import View from 'ol/View'
 import TileLayer from 'ol/layer/Tile'
 import VectorLayer from 'ol/layer/Vector'
 import TileWMS from 'ol/source/TileWMS'
+import XYZ from 'ol/source/XYZ'
 import VectorSource from 'ol/source/Vector'
 import Feature from 'ol/Feature'
 import Point from 'ol/geom/Point'
@@ -15,85 +16,153 @@ import { createXYZ } from 'ol/tilegrid'
 import { Box } from '@mui/material'
 import 'ol/ol.css'
 import { useLocationPick } from '../shared/map/useLocationPick'
+import { composePaintJobs, footprintMarks } from '../shared/map/renderUnits'
+import { sharedTileLoadFunction } from '../shared/map/engine/tileLoad'
+import { setTilesPaused } from '../shared/map/engine/tilePause'
 import { loadIcon, mapSymbol } from './orbatMarkers'
 
 const FRAME_BUDGET_MS = 8
 
-/**
- * Every catalog layer is its own WMS source, so a full screen at 256 px means hundreds of
- * requests. 512 px tiles cut that about four times at the same sharpness.
- */
 let wmsTileGrid = null
 function sharedTileGrid() {
   if (!wmsTileGrid) wmsTileGrid = createXYZ({ extent: getProjection('EPSG:3857').getExtent(), tileSize: 512 })
   return wmsTileGrid
 }
 
-function createTileLayer(serviceUrl, filter) {
-  if (!serviceUrl || !filter?.layers) return null
-  const layer = new TileLayer({
-    source: new TileWMS({
-      url: serviceUrl,
-      params: {
-        LAYERS: filter.layers,
-        TILED: true,
-        VERSION: '1.1.1',
-        TRANSPARENT: Boolean(filter.transparent),
-      },
-      serverType: 'geoserver',
+function wmsParams(job) {
+  const params = {
+    LAYERS: job.layers,
+    TILED: true,
+    VERSION: '1.1.1',
+    TRANSPARENT: Boolean(job.transparent),
+  }
+  if (job.cqlFilter) params.CQL_FILTER = job.cqlFilter
+  if (job.viewParams) params.VIEWPARAMS = job.viewParams
+  return params
+}
+
+function wmtsTemplate(base, layerName, transparent) {
+  if (!base) return ''
+  if (base.includes('{z}')) return base.replaceAll('{layer}', encodeURIComponent(layerName))
+  const root = String(base).replace(/\?+$/, '')
+  const join = root.includes('?') ? '&' : '?'
+  const format = transparent === false ? 'image/jpeg' : 'image/png'
+  return `${root}${join}SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${encodeURIComponent(layerName)}&STYLE=&TILEMATRIXSET=EPSG:3857&TILEMATRIX=EPSG:3857:{z}&TILEROW={y}&TILECOL={x}&FORMAT=${encodeURIComponent(format)}`
+}
+
+function useWmts(wmtsUrl, job) {
+  if (!wmtsUrl || !job?.layers) return false
+  if (job.layers.includes(',') || job.cqlFilter || job.viewParams) return false
+  return true
+}
+
+function createTileSource(wmsUrl, wmtsUrl, job) {
+  if (useWmts(wmtsUrl, job)) {
+    return new XYZ({
+      url: wmtsTemplate(wmtsUrl, job.layers, job.transparent),
       tileGrid: sharedTileGrid(),
       transition: 0,
-      cacheSize: 64,
+      cacheSize: 256,
       hidpi: false,
-    }),
-    preload: 0,
-    visible: filter.visible !== false,
-    opacity: filter.opacity ?? 1,
-    zIndex: filter.zIndex ?? -1,
+      tileLoadFunction: sharedTileLoadFunction,
+      wrapX: true,
+    })
+  }
+  if (!wmsUrl || !job?.layers) return null
+  return new TileWMS({
+    url: wmsUrl,
+    params: wmsParams(job),
+    serverType: 'geoserver',
+    tileGrid: sharedTileGrid(),
+    transition: 0,
+    cacheSize: 256,
+    hidpi: false,
+    tileLoadFunction: sharedTileLoadFunction,
+    wrapX: true,
   })
-  layer.set('filterId', filter.id)
-  layer.set('wmsLayers', filter.layers)
-  layer.set('transparent', Boolean(filter.transparent))
-  layer.set('base', Boolean(filter.base))
+}
+
+function createTileLayer(wmsUrl, wmtsUrl, job) {
+  const source = createTileSource(wmsUrl, wmtsUrl, job)
+  if (!source) return null
+  const layer = new TileLayer({
+    source,
+    preload: 0,
+    visible: job.visible !== false,
+    opacity: job.opacity ?? 1,
+    zIndex: job.zIndex ?? -1,
+    updateWhileAnimating: false,
+    updateWhileInteracting: false,
+  })
+  layer.set('filterId', job.id)
+  layer.set('wmsLayers', job.layers)
+  layer.set('transparent', Boolean(job.transparent))
+  layer.set('base', Boolean(job.base))
+  layer.set('cqlFilter', job.cqlFilter || '')
+  layer.set('viewParams', job.viewParams || '')
+  layer.set('wmts', useWmts(wmtsUrl, job))
   return layer
 }
 
-/**
- * Add or refresh tile layers a few at a time so one click cannot hold the UI thread.
- * Stacking comes from each layer's zIndex, so the order layers are added in does not matter.
- * Returns a cancel function. Tile downloads themselves stay on the browser network stack.
- */
-function scheduleLayerSync(map, serviceUrl, layers) {
-  let cancelled = false
-  const wanted = layers || []
-  const wantedIds = new Set(wanted.map((item) => item.id))
-  for (const layer of [...map.getLayers().getArray()]) {
+function indexTileLayers(map) {
+  const index = new Map()
+  map.getLayers().forEach((layer) => {
     const id = layer.get('filterId')
-    if (id && !wantedIds.has(id)) map.removeLayer(layer)
-  }
-  let index = 0
+    if (id) index.set(id, layer)
+  })
+  return index
+}
+
+function scheduleLayerSync(map, wmsUrl, wmtsUrl, jobs) {
+  let cancelled = false
+  const wanted = jobs || []
+  const wantedIds = new Set(wanted.map((item) => item.id))
+  const index = indexTileLayers(map)
+  index.forEach((layer, id) => {
+    if (!wantedIds.has(id)) {
+      map.removeLayer(layer)
+      index.delete(id)
+    }
+  })
+  let cursor = 0
   const step = () => {
     if (cancelled) return
     const started = performance.now()
-    while (index < wanted.length && performance.now() - started < FRAME_BUDGET_MS) {
-      const filter = wanted[index]
-      index += 1
-      const current = map.getLayers().getArray().find((layer) => layer.get('filterId') === filter.id)
-      const needsRebuild = !current
-        || current.get('wmsLayers') !== filter.layers
-        || Boolean(current.get('transparent')) !== Boolean(filter.transparent)
-        || Boolean(current.get('base')) !== Boolean(filter.base)
-      if (needsRebuild) {
-        if (current) map.removeLayer(current)
-        const created = createTileLayer(serviceUrl, filter)
-        if (created) map.addLayer(created)
-      } else {
-        current.setVisible(filter.visible !== false)
-        current.setOpacity(filter.opacity ?? 1)
-        if (current.getZIndex() !== (filter.zIndex ?? -1)) current.setZIndex(filter.zIndex ?? -1)
+    while (cursor < wanted.length && performance.now() - started < FRAME_BUDGET_MS) {
+      const job = wanted[cursor]
+      cursor += 1
+      const current = index.get(job.id)
+      if (!current) {
+        const created = createTileLayer(wmsUrl, wmtsUrl, job)
+        if (created) {
+          map.addLayer(created)
+          index.set(job.id, created)
+        }
+        continue
       }
+      const source = current.getSource()
+      const same = current.get('wmsLayers') === job.layers
+        && Boolean(current.get('transparent')) === Boolean(job.transparent)
+        && (current.get('cqlFilter') || '') === (job.cqlFilter || '')
+        && (current.get('viewParams') || '') === (job.viewParams || '')
+      const wantWmts = useWmts(wmtsUrl, job)
+      const haveWmts = Boolean(current.get('wmts'))
+      if (wantWmts !== haveWmts) {
+        const next = createTileSource(wmsUrl, wmtsUrl, job)
+        if (next) current.setSource(next)
+        current.set('wmts', wantWmts)
+      } else if (!same && source?.updateParams) {
+        source.updateParams(wmsParams(job))
+      }
+      current.set('wmsLayers', job.layers)
+      current.set('transparent', Boolean(job.transparent))
+      current.set('cqlFilter', job.cqlFilter || '')
+      current.set('viewParams', job.viewParams || '')
+      current.setVisible(job.visible !== false)
+      current.setOpacity(job.opacity ?? 1)
+      if (current.getZIndex() !== (job.zIndex ?? -1)) current.setZIndex(job.zIndex ?? -1)
     }
-    if (index < wanted.length) requestAnimationFrame(step)
+    if (cursor < wanted.length) requestAnimationFrame(step)
   }
   requestAnimationFrame(step)
   return () => {
@@ -139,13 +208,12 @@ function markSignature(mark, iconStyles) {
   return `${places}|${mark.icon || ''}|${iconReady}|${mark.label}|${mark.minZoom ?? ''}`
 }
 
-/** Topmost feature at the pixel, if it is a footprint marker (the icon or dot, not the box). */
 function footprintAt(map, pixel) {
   let found = null
   map.forEachFeatureAtPixel(pixel, (feature, layer) => {
     found = layer?.get('role') === 'footprint' && feature.get('markPoint') ? feature : null
     return true
-  }, { hitTolerance: 4 })
+  }, { hitTolerance: 4, layerFilter: (layer) => layer.get('role') === 'footprint' })
   return found
 }
 
@@ -153,7 +221,6 @@ function drawingInProgress(map) {
   return map.getInteractions().getArray().some((interaction) => interaction.getActive() && typeof interaction.finishDrawing === 'function')
 }
 
-/** Add, update, or remove footprint marks. Unchanged marks stay on the map. */
 function paintMarks(source, marks, iconStyles) {
   const wanted = {}
   for (const mark of marks || []) wanted[mark.id] = mark
@@ -192,7 +259,6 @@ function paintMarks(source, marks, iconStyles) {
   })
 }
 
-/** Fly to that place, close enough that the layer itself draws. */
 function zoomToFootprint(map, feature) {
   const [west, south, east, north] = feature.get('extent') || []
   const minZoom = feature.get('minZoom')
@@ -214,13 +280,38 @@ function zoomToFootprint(map, feature) {
   view.animate({ center: fromLonLat([(left + right) / 2, (bottom + top) / 2]), zoom, duration: 450 })
 }
 
-export default function SituationMap({ view, serviceUrl, layers, marks, resetToken, onPointer, onZoom, onView, onMap, focusKey = null, showControls = true, label = 'Situation map' }) {
+function roundedZoom(map) {
+  const zoom = map.getView().getZoom()
+  if (zoom == null) return null
+  return Math.round(zoom * 10) / 10
+}
+
+function SituationMap({
+  view,
+  serviceUrl,
+  tileUrl,
+  filters,
+  layers: layersProp,
+  marks: marksProp,
+  sideContext,
+  resetToken,
+  onPointer,
+  onZoom,
+  onView,
+  onMap,
+  focusKey = null,
+  showControls = true,
+  label = 'Situation map',
+}) {
   const targetRef = useRef(null)
   const mapRef = useRef(null)
   const viewRef = useRef(view)
-  const layersRef = useRef(layers)
-  const marksRef = useRef(marks)
-  const serviceRef = useRef(serviceUrl)
+  const filtersRef = useRef(filters)
+  const layersPropRef = useRef(layersProp)
+  const marksPropRef = useRef(marksProp)
+  const sideRef = useRef(sideContext)
+  const wmsRef = useRef(serviceUrl)
+  const wmtsRef = useRef(tileUrl)
   const footprintSource = useRef(null)
   const iconStyles = useRef(new globalThis.Map())
   const onPointerRef = useRef(onPointer)
@@ -228,15 +319,21 @@ export default function SituationMap({ view, serviceUrl, layers, marks, resetTok
   const onViewRef = useRef(onView)
   const onMapRef = useRef(onMap)
   const skipReset = useRef(true)
+  const cancelSync = useRef(null)
+  const lastJobKey = useRef('')
   viewRef.current = view
-  layersRef.current = layers
-  marksRef.current = marks
-  serviceRef.current = serviceUrl
-  const layerKey = (layers || [])
-    .map((layer) => `${layer.id}:${layer.layers}:${layer.transparent ? 1 : 0}:${layer.base ? 1 : 0}:${layer.zIndex ?? -1}`)
-    .join('|')
-  const visibilityKey = (layers || []).map((layer) => `${layer.id}:${layer.visible ? 1 : 0}:${layer.opacity ?? 1}`).join('|')
-  const markKey = (marks || []).map((mark) => `${mark.id}:${(mark.places || []).map(placeKey).join(';')}:${mark.icon || ''}:${mark.label}:${mark.minZoom ?? ''}`).join('|')
+  filtersRef.current = filters
+  layersPropRef.current = layersProp
+  marksPropRef.current = marksProp
+  sideRef.current = sideContext
+  wmsRef.current = serviceUrl
+  wmtsRef.current = tileUrl
+
+  const catalogKey = (filters || []).map((filter) => {
+    const members = (filter.members || []).map((member) => `${member.id}:${member.visible ? 1 : 0}:${member.opacity ?? 1}:${member.layers}:${member.cqlFilter || member.cqlTemplate || ''}:${member.viewParams || ''}:${member.sideIds || ''}`).join(',')
+    return `${filter.id}:${filter.visible ? 1 : 0}:${filter.opacity ?? 1}:${filter.renderMode || ''}:${members}`
+  }).join('|')
+  const sideKey = `${sideContext?.sideId ?? ''}:${sideContext?.sideCode ?? ''}`
 
   useEffect(() => {
     onPointerRef.current = onPointer
@@ -244,6 +341,33 @@ export default function SituationMap({ view, serviceUrl, layers, marks, resetTok
     onViewRef.current = onView
     onMapRef.current = onMap
   })
+
+  const applyPicture = (map) => {
+    const zoom = roundedZoom(map)
+    const jobs = layersPropRef.current?.length
+      ? layersPropRef.current
+      : composePaintJobs(filtersRef.current, zoom, sideRef.current)
+    const key = jobs.map((job) => `${job.id}:${job.layers}:${job.opacity}:${job.cqlFilter || ''}:${job.viewParams || ''}:${job.zIndex}`).join('|')
+    if (key !== lastJobKey.current) {
+      lastJobKey.current = key
+      cancelSync.current?.()
+      cancelSync.current = scheduleLayerSync(map, wmsRef.current, wmtsRef.current, jobs)
+    }
+    const marks = marksPropRef.current || footprintMarks(filtersRef.current, zoom)
+    const source = footprintSource.current
+    if (!source) return
+    const pending = [...new Set((marks || []).map((mark) => mark.icon).filter(Boolean))]
+      .filter((path) => !iconStyles.current.has(path))
+    if (pending.length) {
+      Promise.all(pending.map((path) => loadIcon(path, null).then((record) => {
+        const symbol = mapSymbol(record)
+        if (symbol?.image) iconStyles.current.set(path, { image: symbol.image, height: Math.abs(symbol.offsetY) * 2 - 12 })
+      }))).then(() => {
+        if (footprintSource.current) paintMarks(footprintSource.current, footprintMarks(filtersRef.current, roundedZoom(map)), iconStyles.current)
+      })
+    }
+    paintMarks(source, marks, iconStyles.current)
+  }
 
   useEffect(() => {
     const home = viewRef.current || {}
@@ -257,7 +381,7 @@ export default function SituationMap({ view, serviceUrl, layers, marks, resetTok
     })
     footprintLayer.set('role', 'footprint')
     footprintLayer.setZIndex(1)
-    const map = new Map({
+    const map = new OlMap({
       target: targetRef.current,
       layers: [footprintLayer],
       controls: showControls
@@ -269,7 +393,10 @@ export default function SituationMap({ view, serviceUrl, layers, marks, resetTok
         minZoom: Number(home.minZoom) || 1,
         maxZoom: Number(home.maxZoom) || 18,
       }),
-      maxTilesLoading: 16,
+      maxTilesLoading: 6,
+      loadTilesWhileAnimating: false,
+      loadTilesWhileInteracting: false,
+      pixelRatio: 1,
     })
     mapRef.current = map
     onMapRef.current?.(map)
@@ -309,68 +436,49 @@ export default function SituationMap({ view, serviceUrl, layers, marks, resetTok
       if (mark) zoomToFootprint(map, mark)
     })
 
-    const publishZoom = () => {
+    const publishView = () => {
       const mapView = map.getView()
-      const zoom = mapView.getZoom()
+      const zoom = roundedZoom(map)
       const resolution = mapView.getResolution() ?? null
-      const rounded = zoom == null ? null : Math.round(zoom * 10) / 10
-      onViewRef.current?.({ zoom: rounded, resolution })
-      if (rounded != null) onZoomRef.current?.(rounded)
+      onViewRef.current?.({ zoom, resolution })
+      if (zoom != null) onZoomRef.current?.(zoom)
     }
-    map.getView().on('change:resolution', publishZoom)
-    publishZoom()
+    map.on('movestart', () => setTilesPaused(true))
+    map.on('moveend', () => {
+      setTilesPaused(false)
+      applyPicture(map)
+      publishView()
+    })
+    applyPicture(map)
+    publishView()
 
     const observer = new ResizeObserver(() => map.updateSize())
     if (targetRef.current) observer.observe(targetRef.current)
 
+    const onHidden = () => {
+      if (document.visibilityState === 'visible') applyPicture(map)
+    }
+    document.addEventListener('visibilitychange', onHidden)
+
     return () => {
+      setTilesPaused(false)
       if (pointerFrame) cancelAnimationFrame(pointerFrame)
+      cancelSync.current?.()
+      document.removeEventListener('visibilitychange', onHidden)
       observer.disconnect()
       onMapRef.current?.(null)
       map.setTarget(null)
       mapRef.current = null
       footprintSource.current = null
     }
-  }, [serviceUrl, showControls])
-
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map) return undefined
-    return scheduleLayerSync(map, serviceUrl, layersRef.current)
-  }, [layerKey, serviceUrl])
+  }, [serviceUrl, tileUrl, showControls])
 
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
-    const current = layersRef.current || []
-    map.getLayers().forEach((layer) => {
-      const id = layer.get('filterId')
-      if (!id) return
-      const match = current.find((item) => item.id === id)
-      if (match) {
-        layer.setVisible(Boolean(match.visible))
-        layer.setOpacity(match.opacity ?? 1)
-      }
-    })
-  }, [visibilityKey])
-
-  useEffect(() => {
-    const source = footprintSource.current
-    if (!source) return undefined
-    let live = true
-    const pending = [...new Set((marks || []).map((mark) => mark.icon).filter(Boolean))]
-      .filter((path) => !iconStyles.current.has(path))
-    Promise.all(pending.map((path) => loadIcon(path, null).then((record) => {
-      const symbol = mapSymbol(record)
-      if (symbol?.image) iconStyles.current.set(path, { image: symbol.image, height: Math.abs(symbol.offsetY) * 2 - 12 })
-    }))).finally(() => {
-      if (live && footprintSource.current) paintMarks(footprintSource.current, marksRef.current, iconStyles.current)
-    })
-    paintMarks(source, marksRef.current, iconStyles.current)
-    return () => {
-      live = false
-    }
-  }, [markKey])
+    lastJobKey.current = ''
+    applyPicture(map)
+  }, [catalogKey, sideKey, serviceUrl, tileUrl])
 
   useEffect(() => {
     if (skipReset.current) {
@@ -414,3 +522,5 @@ export default function SituationMap({ view, serviceUrl, layers, marks, resetTok
     </Box>
   )
 }
+
+export default memo(SituationMap)

@@ -5,11 +5,18 @@ import { useSessionStore } from '../session/useSessionStore'
 
 let subscription = null
 
+function withoutOpacity(value) {
+  if (!value || typeof value !== 'object') return value
+  const { opacity, ...rest } = value
+  return rest
+}
+
 function apply(set, get, data) {
   const previous = get().data
   const changed = JSON.stringify(previous) !== JSON.stringify(data)
   if (previous && !changed) return
-  set({ data, ready: true, revision: get().revision + 1 })
+  const opacityOnly = previous && JSON.stringify(withoutOpacity(previous)) === JSON.stringify(withoutOpacity(data))
+  set({ data, ready: true, revision: opacityOnly ? get().revision : get().revision + 1 })
 }
 
 export const useDirectoryStore = create((set, get) => ({

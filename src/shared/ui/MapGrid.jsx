@@ -4,8 +4,8 @@ import { SearchSelect } from './SearchSelect'
 import SituationMap from '../../components/SituationMap'
 import { useDirectoryStore } from '../../features/directory/useDirectoryStore'
 import { useSessionStore } from '../../features/session/useSessionStore'
-import { footprintMarks, renderUnitsFromFilters } from '../map/renderUnits'
-import { layersWithOpacity, pictureService } from './MapStage'
+import { filterCatalogBySide } from '../map/renderUnits'
+import { layersWithOpacity, pictureService, pictureTileUrl } from './MapStage'
 
 const OPENING = ['india', 'northern-approach', 'europe', 'east-asia']
 
@@ -28,8 +28,11 @@ export function MapGrid({ onReadout }) {
 
   const minZoom = session.mapView?.minZoom ?? 3
   const maxZoom = session.mapView?.maxZoom ?? 12
-  const painted = layersWithOpacity(session, directory)
+  const sideId = session?.me?.homeSideId ?? session?.me?.administeredSideId ?? null
+  const painted = filterCatalogBySide(layersWithOpacity(session, directory), sideId)
   const serviceUrl = pictureService(session, directory)
+  const tileUrl = pictureTileUrl(session, directory)
+  const sideContext = sideId == null ? null : { sideId }
 
   function setCellZoom(index, next) {
     ignore.current[index] = true
@@ -117,8 +120,9 @@ export function MapGrid({ onReadout }) {
                   showControls={false}
                   label={`${place.name} map`}
                   serviceUrl={serviceUrl}
-                  layers={renderUnitsFromFilters(painted, zoom)}
-                  marks={footprintMarks(painted, zoom)}
+                  tileUrl={tileUrl}
+                  filters={painted}
+                  sideContext={sideContext}
                   onPointer={(pointer) => publish({ latitude: pointer.latitude, longitude: pointer.longitude, zoom })}
                   onView={(next) => {
                     publish({ zoom: next.zoom, resolution: next.resolution })

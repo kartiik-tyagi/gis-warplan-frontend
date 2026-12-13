@@ -18,6 +18,7 @@ import { useSessionStore } from '../../features/session/useSessionStore'
 import * as api from '../../shared/api/client'
 import { EMPTY_LIST, EMPTY_OBJECT } from '../lib/empty'
 import { IconAction } from './IconAction'
+import { filterCatalogBySide } from '../map/renderUnits'
 
 const HEADER_HEIGHT = 58
 const MEMBER_HEIGHT = 44
@@ -163,7 +164,9 @@ function flattenFilters(filters, expanded) {
 }
 
 export function FilterList() {
-  const filters = useSessionStore((state) => state.session?.filters ?? EMPTY_LIST)
+  const rawFilters = useSessionStore((state) => state.session?.filters ?? EMPTY_LIST)
+  const sideId = useSessionStore((state) => state.session?.me?.homeSideId ?? state.session?.me?.administeredSideId)
+  const filters = useMemo(() => filterCatalogBySide(rawFilters, sideId), [rawFilters, sideId])
   const refreshSession = useSessionStore((state) => state.refresh)
   const setFilter = useSessionStore((state) => state.setFilter)
   const setMemberFilter = useSessionStore((state) => state.setMemberFilter)

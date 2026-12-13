@@ -196,16 +196,23 @@ export function SituationLayer({ map }) {
       view.cancelAnimations()
       view.animate({ center: hit.getGeometry().getCoordinates(), zoom, duration: 280 })
     }
+    let moveFrame = 0
     const onMove = (event) => {
       if (event.dragging) return
+      const clientX = event.originalEvent.clientX
+      const clientY = event.originalEvent.clientY
       const pixel = map.getEventPixel(event.originalEvent)
-      const hit = map.forEachFeatureAtPixel(pixel, (feature) => feature, { layerFilter: (item) => item === layer })
-      const items = membersOf(hit).map(detailOf).filter((item) => item.id)
-      if (!items.length) {
-        useSituation.getState().clearHover()
-        return
-      }
-      useSituation.getState().showHover({ x: event.originalEvent.clientX, y: event.originalEvent.clientY, items })
+      if (moveFrame) return
+      moveFrame = requestAnimationFrame(() => {
+        moveFrame = 0
+        const hit = map.forEachFeatureAtPixel(pixel, (feature) => feature, { layerFilter: (item) => item === layer })
+        const items = membersOf(hit).map(detailOf).filter((item) => item.id)
+        if (!items.length) {
+          useSituation.getState().clearHover()
+          return
+        }
+        useSituation.getState().showHover({ x: clientX, y: clientY, items })
+      })
     }
     const onLeave = () => useSituation.getState().clearHover()
     map.getViewport().addEventListener('pointerleave', onLeave)
@@ -215,6 +222,7 @@ export function SituationLayer({ map }) {
     layer.set('situationSource', source)
 
     return () => {
+      if (moveFrame) cancelAnimationFrame(moveFrame)
       map.getViewport().removeEventListener('pointerleave', onLeave)
       map.un('pointermove', onMove)
       map.un('singleclick', onClick)
@@ -273,21 +281,28 @@ export function SituationLayer({ map }) {
       source.addFeature(feature)
       byFeature.set(node.id, feature)
     })
+    const styles = new Map()
     layer.setStyle((feature) => {
       const members = membersOf(feature)
       if (members.length > 1) {
-        return new Style({
-          image: new Circle({
-            radius: 15,
-            fill: new Fill({ color: viewerTheme.palette.primary.main }),
-            stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 2 }),
-          }),
-          text: new Text({
-            text: String(members.length),
-            font: '600 12px Roboto',
-            fill: new Fill({ color: viewerTheme.palette.primary.contrastText }),
-          }),
-        })
+        const key = `c:${members.length}`
+        let style = styles.get(key)
+        if (!style) {
+          style = new Style({
+            image: new Circle({
+              radius: 15,
+              fill: new Fill({ color: viewerTheme.palette.primary.main }),
+              stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 2 }),
+            }),
+            text: new Text({
+              text: String(members.length),
+              font: '600 12px Roboto',
+              fill: new Fill({ color: viewerTheme.palette.primary.contrastText }),
+            }),
+          })
+          styles.set(key, style)
+        }
+        return style
       }
       const member = members[0]
       const nodeId = member?.get('nodeId')
@@ -295,18 +310,24 @@ export function SituationLayer({ map }) {
       const iconTheme = member.get('iconTheme')
       const symbol = iconTheme ? mapSymbol(cachedIcon(member.get('iconPath'), iconTheme)) : null
       const colour = member.get('colour') || '#2f6fed'
-      return new Style({
-        image: symbol
-          ? symbol.image
-          : new Circle({ radius: 6, fill: new Fill({ color: colour }), stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 2 }) }),
-        text: new Text({
-          text: member.get('name') || '',
-          offsetY: symbol ? symbol.offsetY : -12,
-          font: '12px Roboto',
-          fill: new Fill({ color: viewerTheme.palette.text.primary }),
-          stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 3 }),
-        }),
-      })
+      const key = `n:${nodeId}:${member.get('name')}:${colour}:${symbol ? 1 : 0}`
+      let style = styles.get(key)
+      if (!style) {
+        style = new Style({
+          image: symbol
+            ? symbol.image
+            : new Circle({ radius: 6, fill: new Fill({ color: colour }), stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 2 }) }),
+          text: new Text({
+            text: member.get('name') || '',
+            offsetY: symbol ? symbol.offsetY : -12,
+            font: '12px Roboto',
+            fill: new Fill({ color: viewerTheme.palette.text.primary }),
+            stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 3 }),
+          }),
+        })
+        styles.set(key, style)
+      }
+      return style
     })
   }, [map, orbats, editorOpen, iconsReady, teamThemes, viewerTheme])
 

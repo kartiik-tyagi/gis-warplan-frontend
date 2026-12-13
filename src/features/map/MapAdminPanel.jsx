@@ -47,10 +47,10 @@ import { useSessionStore } from '../session/useSessionStore'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { DISPLAY_FLAGS, Field, FieldGrid, Flag, SectionLabel, toNumber } from './MapFormParts'
 
-const EMPTY_SERVER = { code: '', name: '', wmsUrl: '', wfsUrl: '', restUrl: '', workspaceDefault: '', restUsername: '', restPassword: '', enabled: true, defaultServer: false }
+const EMPTY_SERVER = { code: '', name: '', wmsUrl: '', wmtsUrl: '', wfsUrl: '', restUrl: '', workspaceDefault: '', restUsername: '', restPassword: '', enabled: true, defaultServer: false }
 const EMPTY_LAYER = {
   gisServerId: '', code: '', label: '', wmsLayers: '', format: 'image/png', transparent: true, baseLayer: false,
-  sortOrder: '', defaultVisible: true, defaultOpacity: 1, minZoom: '', maxZoom: '', cqlFilter: '', attribution: '', active: true,
+  sortOrder: '', defaultVisible: true, defaultOpacity: 1, minZoom: '', maxZoom: '', cqlFilter: '', viewParams: '', sideIds: '', attribution: '', active: true,
   footprintEnabled: false, footprintMinZoom: '', footprintIcon: '', footprintPoints: [],
 }
 const EMPTY_VIEW = {
@@ -58,8 +58,8 @@ const EMPTY_VIEW = {
   dataCrs: 'EPSG:4326', viewCrs: 'EPSG:3857', elevationLayerId: '', elevationAttribute: '', elevationPositiveUp: true,
 }
 
-const SERVER_TEXT = [['code', 'Code'], ['name', 'Name'], ['wmsUrl', 'WMS URL'], ['wfsUrl', 'WFS URL'], ['restUrl', 'REST URL'], ['workspaceDefault', 'Default workspace'], ['restUsername', 'REST username'], ['restPassword', 'REST password']]
-const LAYER_TEXT = [['code', 'Code'], ['label', 'Label'], ['wmsLayers', 'WMS layers'], ['format', 'Format'], ['cqlFilter', 'CQL filter'], ['attribution', 'Attribution']]
+const SERVER_TEXT = [['code', 'Code'], ['name', 'Name'], ['wmsUrl', 'WMS URL'], ['wmtsUrl', 'WMTS / GWC URL'], ['wfsUrl', 'WFS URL'], ['restUrl', 'REST URL'], ['workspaceDefault', 'Default workspace'], ['restUsername', 'REST username'], ['restPassword', 'REST password']]
+const LAYER_TEXT = [['code', 'Code'], ['label', 'Label'], ['wmsLayers', 'WMS layers'], ['format', 'Format'], ['cqlFilter', 'CQL filter'], ['viewParams', 'VIEWPARAMS'], ['sideIds', 'Side ids'], ['attribution', 'Attribution']]
 const VIEW_NUMBER = [['centerLat', 'Latitude'], ['centerLon', 'Longitude'], ['zoom', 'Zoom'], ['minZoom', 'Min Zoom'], ['maxZoom', 'Max Zoom']]
 const VIEW_ZOOM = [['zoom', 'Zoom'], ['minZoom', 'Min Zoom'], ['maxZoom', 'Max Zoom']]
 
@@ -977,7 +977,7 @@ function LayerFields({ form, errors, change, servers, isNew }) {
               form={form}
               errors={errors}
               onChange={change}
-              sx={name === 'wmsLayers' || name === 'attribution' || name === 'cqlFilter'
+              sx={name === 'wmsLayers' || name === 'attribution' || name === 'cqlFilter' || name === 'viewParams' || name === 'sideIds'
                 ? { flex: '1 1 100%', minWidth: '100%' }
                 : { flex: { xs: '1 1 100%', sm: '1 1 10rem' }, minWidth: { xs: '100%', sm: '10rem' }, maxWidth: '100%', width: 'auto' }}
             />

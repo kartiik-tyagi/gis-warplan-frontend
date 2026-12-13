@@ -1026,6 +1026,7 @@ export function MapLayerGroupEditorPage() {
   const [form, setForm] = useState({
     gisServerId: '', code: '', label: '', sortOrder: '',
     defaultVisible: true, active: true, transparent: true, baseLayer: false,
+    sideIds: '',
     members: [],
   })
   const [codeTouched, setCodeTouched] = useState(!isNew)
@@ -1144,6 +1145,7 @@ export function MapLayerGroupEditorPage() {
         active: Boolean(form.active),
         transparent: Boolean(form.transparent),
         baseLayer: Boolean(form.baseLayer),
+        sideIds: String(form.sideIds || '').trim() || null,
         members: rows.map((row, index) => ({
           mapLayerId: Number(row.mapLayerId),
           sortOrder: (rows.length - index) * 10,
@@ -1265,6 +1267,15 @@ export function MapLayerGroupEditorPage() {
                 slotProps={{ inputLabel: { shrink: true } }}
                 helperText={isNew ? 'Higher draws on top. Blank puts it on top.' : 'Higher draws on top.'}
                 sx={{ flex: '1 1 9rem' }}
+              />
+              <Field
+                name="sideIds"
+                label="Side ids"
+                form={form}
+                errors={errors}
+                onChange={change}
+                helperText="Blank = every side. Comma-separated ids for who may see this group."
+                sx={{ flex: '1 1 12rem' }}
               />
             </Stack>
           </Stack>

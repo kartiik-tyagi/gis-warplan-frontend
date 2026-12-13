@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Typography } from '@mui/material'
 import { MapWorkbench } from '../../components/MapWorkbench'
 import SituationMap from '../../components/SituationMap'
@@ -9,7 +9,7 @@ import { useSituation } from '../../features/situation/useSituation'
 import { useSessionStore } from '../../features/session/useSessionStore'
 import { get } from '../api/http'
 import { useLocationPick } from '../map/useLocationPick'
-import { footprintMarks, renderUnitsFromFilters } from '../map/renderUnits'
+import { filterCatalogBySide } from '../map/renderUnits'
 
 function formatCoordinate(value, positive, negative) {
   const number = Number(value)
@@ -38,13 +38,70 @@ export function layersWithOpacity(session, directory) {
   })
 }
 
-export function pictureLayers(session, directory, zoom) {
-  return renderUnitsFromFilters(layersWithOpacity(session, directory), zoom)
-}
-
 export function pictureService(session, directory) {
   if (!session) return ''
   return directory?.settings?.geoserverUrl || session.mapService || ''
+}
+
+export function pictureTileUrl(session, directory) {
+  if (!session) return ''
+  return directory?.settings?.geoserverTileUrl || session.mapTileUrl || ''
+}
+
+function MapReadout({ bind, overlay }) {
+  const [pointer, setPointer] = useState(null)
+  const [zoom, setZoom] = useState(null)
+  useEffect(() => {
+    bind?.({ setPointer, setZoom })
+    return () => bind?.(null)
+  }, [bind])
+  const coordinates = pointer
+    ? `${formatCoordinate(pointer.latitude, 'N', 'S')}, ${formatCoordinate(pointer.longitude, 'E', 'W')}`
+    : 'Move the pointer over the map'
+  if (overlay) {
+    return (
+      <Box
+        sx={{
+          position: 'absolute',
+          left: 12,
+          bottom: 36,
+          zIndex: 2,
+          px: 1,
+          py: 0.5,
+          bgcolor: 'background.paper',
+          border: 1,
+          borderColor: 'divider',
+          maxWidth: 'calc(100% - 72px)',
+        }}
+      >
+        <Typography variant="caption" noWrap>
+          {coordinates} · zoom {zoom ?? '—'}
+        </Typography>
+      </Box>
+    )
+  }
+  return (
+    <Box
+      sx={{
+        height: 32,
+        px: 1.5,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 2,
+        borderTop: 1,
+        borderColor: 'divider',
+        bgcolor: 'background.paper',
+      }}
+    >
+      <Typography variant="caption" noWrap>
+        {coordinates}
+      </Typography>
+      <Typography variant="caption" noWrap>
+        EPSG:3857 · zoom {zoom ?? '—'}
+      </Typography>
+    </Box>
+  )
 }
 
 export function MapStage({ readout = 'bar', onReadout }) {
@@ -53,9 +110,9 @@ export function MapStage({ readout = 'bar', onReadout }) {
   const resetToken = useSessionStore((state) => state.resetToken)
   const directory = useDirectoryStore((state) => state.data)
   const measure = useDirectoryStore((state) => state.measure)
-  const [pointer, setPointer] = useState(null)
-  const [zoom, setZoom] = useState(session?.mapView?.zoom ?? null)
-  const [resolution, setResolution] = useState(null)
+  const pointerRef = useRef(null)
+  const zoomRef = useRef(session?.mapView?.zoom ?? null)
+  const readoutBind = useRef(null)
   const [map, setMap] = useState(null)
   const onReadoutRef = useRef(onReadout)
   onReadoutRef.current = onReadout
@@ -64,6 +121,8 @@ export function MapStage({ readout = 'bar', onReadout }) {
   const playingOrbatId = session?.me?.playingOrbatId
   const canWork = session?.me?.canWork
   const picking = useLocationPick((state) => state.armed)
+  const sideId = session?.me?.homeSideId ?? session?.me?.administeredSideId ?? null
+  const sideContext = sideId == null ? null : { sideId }
 
   useEffect(() => {
     const element = map?.getTargetElement?.()
@@ -91,6 +150,7 @@ export function MapStage({ readout = 'bar', onReadout }) {
     let live = true
     let last = 0
     const pull = (force) => {
+      if (document.visibilityState === 'hidden') return
       const now = Date.now()
       if (!force && now - last < 1500) return
       last = now
@@ -112,52 +172,29 @@ export function MapStage({ readout = 'bar', onReadout }) {
     }
   }, [session, userId, playingOrbatId, canWork, situationRevision])
 
-  useEffect(() => {
+  const publishReadout = (nextPointer, nextZoom, resolution) => {
+    if (nextPointer) pointerRef.current = nextPointer
+    if (nextZoom != null) zoomRef.current = nextZoom
+    const current = pointerRef.current
     onReadoutRef.current?.({
-      latitude: pointer?.latitude ?? null,
-      longitude: pointer?.longitude ?? null,
-      zoom,
-      resolution,
+      latitude: current?.latitude ?? null,
+      longitude: current?.longitude ?? null,
+      zoom: zoomRef.current,
+      resolution: resolution ?? null,
       dataCrs: session?.mapView?.dataCrs || 'EPSG:4326',
       viewCrs: session?.mapView?.viewCrs || 'EPSG:3857',
       height: null,
     })
-  }, [pointer, zoom, resolution, session?.mapView?.dataCrs, session?.mapView?.viewCrs])
-  const liveFilters = filters || session?.filters
-  const viewZoom = zoom ?? session?.mapView?.zoom ?? null
-  const deferredFilters = useDeferredValue(liveFilters)
-  const deferredZoom = useDeferredValue(viewZoom)
-  if (!session) return null
-  const pictureSession = { ...session, filters: deferredFilters }
-  const layers = pictureLayers(pictureSession, directory, deferredZoom)
-  const marks = footprintMarks(layersWithOpacity(pictureSession, directory), deferredZoom)
+  }
 
-  const coordinates = pointer
-    ? `${formatCoordinate(pointer.latitude, 'N', 'S')}, ${formatCoordinate(pointer.longitude, 'E', 'W')}`
-    : 'Move the pointer over the map'
-
-  const readoutBar = (
-    <Box
-      sx={{
-        height: 32,
-        px: 1.5,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 2,
-        borderTop: 1,
-        borderColor: 'divider',
-        bgcolor: 'background.paper',
-      }}
-    >
-      <Typography variant="caption" noWrap>
-        {coordinates}
-      </Typography>
-      <Typography variant="caption" noWrap>
-        EPSG:3857 · zoom {zoom ?? '—'}
-      </Typography>
-    </Box>
+  const painted = useMemo(
+    () => filterCatalogBySide(layersWithOpacity({ ...session, filters: filters || session?.filters }, directory), sideId),
+    [session, filters, directory, sideId],
   )
+  if (!session) return null
+  const attachReadout = (api) => {
+    readoutBind.current = api
+  }
 
   return (
     <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -167,14 +204,19 @@ export function MapStage({ readout = 'bar', onReadout }) {
         <SituationMap
           view={session.mapView}
           serviceUrl={pictureService(session, directory)}
-          layers={layers}
-          marks={marks}
+          tileUrl={pictureTileUrl(session, directory)}
+          filters={painted}
+          sideContext={sideContext}
           resetToken={resetToken}
-          onPointer={setPointer}
-          onZoom={setZoom}
+          onPointer={(next) => {
+            pointerRef.current = next
+            readoutBind.current?.setPointer?.(next)
+            publishReadout(next, zoomRef.current)
+          }}
           onView={(next) => {
-            setZoom(next.zoom)
-            setResolution(next.resolution)
+            if (next.zoom != null) zoomRef.current = next.zoom
+            readoutBind.current?.setZoom?.(next.zoom)
+            publishReadout(pointerRef.current, next.zoom, next.resolution)
           }}
           onMap={setMap}
         />
@@ -214,28 +256,9 @@ export function MapStage({ readout = 'bar', onReadout }) {
             </Typography>
           </Box>
         ) : null}
-        {readout === 'overlay' ? (
-          <Box
-            sx={{
-              position: 'absolute',
-              left: 12,
-              bottom: 36,
-              zIndex: 2,
-              px: 1,
-              py: 0.5,
-              bgcolor: 'background.paper',
-              border: 1,
-              borderColor: 'divider',
-              maxWidth: 'calc(100% - 72px)',
-            }}
-          >
-            <Typography variant="caption" noWrap>
-              {coordinates} · zoom {zoom ?? '—'}
-            </Typography>
-          </Box>
-        ) : null}
+        {readout === 'overlay' ? <MapReadout bind={attachReadout} overlay /> : null}
       </Box>
-      {readout === 'bar' ? readoutBar : null}
+      {readout === 'bar' ? <MapReadout bind={attachReadout} /> : null}
     </Box>
   )
 }

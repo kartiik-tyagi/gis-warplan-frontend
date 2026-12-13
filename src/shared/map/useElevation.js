@@ -5,13 +5,14 @@ import { get } from '../api/http'
  * Land height or ocean depth at the pointer, from the elevation layer chosen in map settings.
  * No layer chosen, or no reading from that layer, leaves the value empty.
  */
-export function useElevation(latitude, longitude) {
+export function useElevation(latitude, longitude, { enabled = true } = {}) {
   const [elevation, setElevation] = useState(null)
   const [kind, setKind] = useState(null)
   const requestId = useRef(0)
 
   useEffect(() => {
-    if (latitude == null || longitude == null || Number.isNaN(Number(latitude)) || Number.isNaN(Number(longitude))) {
+    if (!enabled || document.visibilityState === 'hidden'
+      || latitude == null || longitude == null || Number.isNaN(Number(latitude)) || Number.isNaN(Number(longitude))) {
       setElevation(null)
       setKind(null)
       return undefined
@@ -35,10 +36,10 @@ export function useElevation(latitude, longitude) {
         setElevation(null)
         setKind(null)
       }
-    }, 400)
+    }, 800)
 
     return () => window.clearTimeout(timer)
-  }, [latitude, longitude])
+  }, [latitude, longitude, enabled])
 
   return { elevation, kind }
 }
