@@ -65,7 +65,7 @@ function LandHub() {
     let live = true
     ;(async () => {
       try {
-        const rows = ((await get('/sides')) || EMPTY_LIST).filter((side) => side.kind === 'country')
+        const rows = ((await get('/sides')) || EMPTY_LIST).filter((side) => side.kind === 'side')
         if (!live) return
         setSides(rows)
         if (!sideId && rows[0]) {

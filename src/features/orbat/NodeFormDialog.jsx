@@ -8,8 +8,7 @@ import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { LocationFields } from '../../shared/map/LocationFields'
 import { roundCoordinate, useLocationPick } from '../../shared/map/useLocationPick'
-import { allowedChildren, fieldsOf, parentsForType, typeCode } from './nodeRules'
-import { computeUnitPotentialBreakdown } from '../land/landPotential'
+import { allowedChildren, fieldsOf, parentsForType } from './nodeRules'
 import { submarinePotentialOf, surfacePotentialOf } from '../naval/navalModel'
 
 const ROLLUP_KEYS = new Set(['rollup_a_vehicles', 'rollup_b_vehicles'])
@@ -32,7 +31,6 @@ export function NodeFormDialog({
   preset,
   presetTypeId,
   iconTheme,
-  landBook,
   arsenalBook,
   navalBook,
   landUnitTypeOptions = [],
@@ -75,18 +73,8 @@ export function NodeFormDialog({
         ? suggestedParentId
         : (options.length === 1 ? options[0].id : '')
       setParentChoice(suggested || '')
-      const chosen = options.find((node) => node.id === suggested)
-      if (start.code === 'GOC' && chosen) {
-        const chosenType = types.find((item) => String(item.id) === String(chosen.nodeTypeId))
-        next.formation_type = typeCode(chosenType).toLowerCase()
-        next.formation_id = chosen.id
-      }
     } else {
       setParentChoice('')
-      if (!initial && parent && start?.code === 'GOC') {
-        next.formation_type = typeCode(parent).toLowerCase()
-        next.formation_id = parent.id
-      }
     }
     setValues(next)
     setError('')
@@ -100,14 +88,6 @@ export function NodeFormDialog({
   )
   const pickParent = (id) => {
     setParentChoice(id)
-    if (type?.code !== 'GOC') return
-    const chosen = nodes.find((node) => node.id === id)
-    const chosenType = types.find((item) => String(item.id) === String(chosen?.nodeTypeId))
-    setValues((current) => ({
-      ...current,
-      formation_type: typeCode(chosenType).toLowerCase(),
-      formation_id: id,
-    }))
   }
 
   const submit = async () => {
@@ -131,10 +111,6 @@ export function NodeFormDialog({
       } else if (field.type === 'number') node[field.key] = raw === '' || raw == null ? null : Number(raw)
       else if (raw === '') node[field.key] = null
     })
-    if (type.code === 'LAND_UNIT') {
-      const breakdown = computeUnitPotentialBreakdown(node, landBook, arsenalBook)
-      node.potential = breakdown.total
-    }
     if (type.code === 'NAVAL_SURFACE') node.potential = surfacePotentialOf(node, navalBook, arsenalBook)
     if (type.code === 'NAVAL_SUBMARINE') node.potential = submarinePotentialOf(node, navalBook, arsenalBook)
     setBusy(true)
@@ -152,9 +128,6 @@ export function NodeFormDialog({
   const latitude = catalogue.find((field) => field.key === 'latitude')
   const longitude = catalogue.find((field) => field.key === 'longitude')
   const otherFields = catalogue.filter((field) => field.key !== 'latitude' && field.key !== 'longitude')
-  const landBreakdown = type?.code === 'LAND_UNIT'
-    ? computeUnitPotentialBreakdown(values, landBook, arsenalBook)
-    : null
   const navalPotential = type?.code === 'NAVAL_SURFACE'
     ? surfacePotentialOf(values, navalBook, arsenalBook)
     : type?.code === 'NAVAL_SUBMARINE'
@@ -297,11 +270,10 @@ export function NodeFormDialog({
                 />
               )
             }
-            const autoPotential = field.key === 'potential' && (Boolean(landBreakdown) || navalPotential != null)
+            const autoPotential = field.key === 'potential' && navalPotential != null
             const rollupOnly = ROLLUP_KEYS.has(field.key)
             const derived = autoPotential || rollupOnly
             let displayValue = values[field.key] ?? ''
-            if (field.key === 'potential' && landBreakdown) displayValue = landBreakdown.total
             if (field.key === 'potential' && navalPotential != null) displayValue = navalPotential
             if (rollupOnly && displayValue === '') displayValue = 0
             return (

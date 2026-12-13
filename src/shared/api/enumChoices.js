@@ -1,7 +1,7 @@
 import { get, post } from './http'
 
 /**
- * Lists whose rows belong to a country side. Fallback when list meta is not loaded yet.
+ * Lists whose rows belong to a side. Fallback when list meta is not loaded yet.
  * Prefer {@link getEnumListMeta}.sideSpecific from GET /enums.
  */
 const SIDE_ENUMS = new Set([

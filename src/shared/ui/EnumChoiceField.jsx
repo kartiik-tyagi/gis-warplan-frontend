@@ -64,7 +64,7 @@ export function EnumChoiceField({
         if (found.sideSpecific) {
           const allSides = (await get('/sides')) || EMPTY_LIST
           if (!live) return
-          countrySides = allSides.filter((side) => side.kind === 'country')
+          countrySides = allSides.filter((side) => side.kind === 'side')
           setSides(countrySides)
           if (!sideId && countrySides.length === 1) {
             setDraftSideId(String(countrySides[0].id))

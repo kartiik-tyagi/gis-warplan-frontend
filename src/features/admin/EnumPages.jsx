@@ -113,7 +113,7 @@ export function EnumValuesPage() {
     setRows(values)
     if (found.sideSpecific) {
       const allSides = (await get('/sides')) || EMPTY_LIST
-      setSides(allSides.filter((side) => side.kind === 'country'))
+      setSides(allSides.filter((side) => side.kind === 'side'))
     }
   }, [list, navigate, push])
 
@@ -235,7 +235,7 @@ export function EnumEditorPage() {
         if (found.sideSpecific) {
           const allSides = (await get('/sides')) || EMPTY_LIST
           if (!live) return
-          setSides(allSides.filter((side) => side.kind === 'country'))
+          setSides(allSides.filter((side) => side.kind === 'side'))
         }
         let roleRows = EMPTY_LIST
         if (needsRoles(attributes)) {

@@ -15,7 +15,7 @@ const KEY = /^[a-z][a-z0-9_]*$/
 const CODE = /^[A-Za-z][A-Za-z0-9_]*$/
 const PARENT = /^[A-Z][A-Z0-9_]*$/
 const RESERVED = new Set(['id', 'parentid', 'nodetypeid', 'homesideid', 'name', 'iconpath', 'sourcenodeid'])
-const MAPPED = /^(code|name|description|iconPath|properties|properties\.(root|parents|fields|seeded)|properties\.parents\[\d+\]|properties\.fields\[\d+\](\.(key|label|type|required|options)(\[\d+\])?)?)$/
+const MAPPED = /^(code|name|description|iconPath|properties|properties\.(root|parents|fields)|properties\.parents\[\d+\]|properties\.fields\[\d+\](\.(key|label|type|required|options)(\[\d+\])?)?)$/
 
 export function attributeKey(label) {
   const slug = String(label || '')
@@ -111,7 +111,6 @@ export function formFromProperties(properties) {
 
 export function propertiesFromForm({ root, parentCodes, fields }) {
   const properties = {
-    seeded: false,
     root: Boolean(root),
     fields: (fields || []).map((field) => {
       const item = {
@@ -134,19 +133,16 @@ export function validateNodeType(input) {
   const name = String(input.name || '').trim()
   const description = String(input.description || '')
   const iconPath = String(input.iconPath || '')
-  if (!input.seeded) {
-    if (!code) errors.code = 'Enter a code.'
-    else if (code.length > LIMITS.code) errors.code = `Code must be ${LIMITS.code} characters or fewer.`
-    else if (!CODE.test(code)) errors.code = 'Use a letter, then letters, numbers, or underscores.'
-    else if (input.catalogueReady && takenCode(input, code)) errors.code = 'A node type with this code already exists.'
-  }
+  if (!code) errors.code = 'Enter a code.'
+  else if (code.length > LIMITS.code) errors.code = `Code must be ${LIMITS.code} characters or fewer.`
+  else if (!CODE.test(code)) errors.code = 'Use a letter, then letters, numbers, or underscores.'
+  else if (input.catalogueReady && takenCode(input, code)) errors.code = 'A node type with this code already exists.'
   if (!name) errors.name = 'Enter a name.'
   else if (name.length > LIMITS.name) errors.name = `Name must be ${LIMITS.name} characters or fewer.`
   if (description.trim().length > LIMITS.description) {
     errors.description = `Description must be ${LIMITS.description} characters or fewer.`
   }
   if (iconPath.length > LIMITS.iconPath) errors.iconPath = `Icon path must be ${LIMITS.iconPath} characters or fewer.`
-  if (input.seeded) return errors
 
   const parentCodes = input.parentCodes || []
   const own = code.toUpperCase()

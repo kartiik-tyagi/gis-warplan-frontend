@@ -150,7 +150,7 @@ export function MarkAsUserDialog({ open, node, user, roles = EMPTY_LIST, themes 
   )
 }
 
-/** Creates a country side and the standard ORBAT root in one step. */
+/** Creates a side. The standard ORBAT root is added when the SIDE node type exists. */
 export function ForceDialog({ open, themes = EMPTY_LIST, onClose, onSubmit }) {
   const [name, setName] = useState('')
   const [colour, setColour] = useState(SIDE_ICON_COLOR_FALLBACK)

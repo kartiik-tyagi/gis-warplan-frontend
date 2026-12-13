@@ -201,15 +201,15 @@ export default function OrbatPanel() {
   }, [tab, sideId, orbatId])
 
   const sidesById = useMemo(() => new Map((sides || []).map((side) => [side.id, side])), [sides])
-  const countrySides = useMemo(() => (sides || []).filter((side) => side.kind === 'country'), [sides])
+  const sideRows = useMemo(() => (sides || []).filter((side) => side.kind === 'side'), [sides])
   const takenSideIds = useMemo(() => {
     const ids = new Set(orbats.map((item) => Number(item.sideId)))
     alliances.forEach((item) => (item.memberSideIds || []).forEach((id) => ids.add(Number(id))))
     return ids
   }, [alliances, orbats])
   const freeCountries = useMemo(
-    () => countrySides.filter((side) => !takenSideIds.has(Number(side.id))),
-    [countrySides, takenSideIds],
+    () => sideRows.filter((side) => !takenSideIds.has(Number(side.id))),
+    [sideRows, takenSideIds],
   )
   const index = useMemo(() => indexNodes(nodes), [nodes])
   const selected = index.byId.get(selectedId) || null
@@ -230,7 +230,7 @@ export default function OrbatPanel() {
       .then((rows) => {
         if (!live) return
         setSides(rows)
-        const countries = rows.filter((side) => side.kind === 'country')
+        const countries = rows.filter((side) => side.kind === 'side')
         const own = countries.find((side) => side.id === session?.me?.administeredSideId)
         setSideId((current) => current || String((own || countries[0])?.id ?? ''))
       })
@@ -806,7 +806,7 @@ export default function OrbatPanel() {
             size="small"
             label="Side"
             fullWidth={false}
-            options={countrySides}
+            options={sideRows}
             value={sideId}
             onChange={(id) => guard(() => setSideId(id))}
             getOptionLabel={(side) => side.name}
@@ -903,7 +903,7 @@ export default function OrbatPanel() {
       {!loading && !record && !loadError ? (
         <Caption>
           {tab === 'standard'
-            ? !countrySides.length
+            ? !sideRows.length
               ? 'No sides yet. Open Users and sides to add a side first.'
               : standard === null
                 ? 'This side has no standard ORBAT yet.'
@@ -988,7 +988,6 @@ export default function OrbatPanel() {
         preset={dialog?.preset}
         presetTypeId={dialog?.presetTypeId}
         iconTheme={pictureTheme}
-        landBook={landBook}
         arsenalBook={arsenalBook}
         navalBook={navalBook}
         landUnitTypeOptions={landUnitTypeOptions}

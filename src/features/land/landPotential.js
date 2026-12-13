@@ -4,9 +4,6 @@
  * parentPotential = sum(children) + potential_extra
  */
 
-import { resourceForUnitType } from './landModel'
-import { weaponById } from '../arsenal/arsenalModel'
-
 export const LAND_FORMATION_CODES = Object.freeze([
   'THEATRE',
   'CORPS',
@@ -14,8 +11,6 @@ export const LAND_FORMATION_CODES = Object.freeze([
   'BRIGADE',
   'BATTALION',
 ])
-
-export const LAND_UNIT_CODE = 'LAND_UNIT'
 
 function same(a, b) {
   return String(a) === String(b)
@@ -34,43 +29,6 @@ function typeCodeOf(node, nodeTypesById) {
 
 function extraOf(node) {
   return nonNeg(node.potential_extra)
-}
-
-/**
- * Breakdown for a LAND_UNIT leaf.
- */
-export function computeUnitPotentialBreakdown(node, land, arsenal) {
-  const warnings = []
-  // land_unit_type holds a land-unit-type enum id.
-  const unitType = node?.land_unit_type ?? ''
-
-  const resource = resourceForUnitType(land, unitType)
-  if (unitType !== '' && unitType != null && !resource) warnings.push('No unit resource template for this unit type')
-
-  const resourcePart = resource ? nonNeg(resource.resourcePotential) : 0
-  let weaponsPart = 0
-  ;(resource?.weapons || []).forEach((row) => {
-    const weapon = weaponById(arsenal, row.weaponId)
-    if (!weapon) {
-      warnings.push(`Missing weapon ${row.weaponId}`)
-      return
-    }
-    const weaponPotential = weapon.props?.potential ?? weapon.props?.oli ?? weapon.props?.wei
-    weaponsPart += nonNeg(weaponPotential) * nonNeg(row.quantity)
-  })
-
-  const extra = extraOf(node)
-  const computed = weaponsPart + resourcePart
-  return {
-    weapons: weaponsPart,
-    resources: resourcePart,
-    extra,
-    computed,
-    total: computed + extra,
-    warnings,
-    aVehicles: resource ? nonNeg(resource.aVehicles) : 0,
-    bVehicles: resource ? nonNeg(resource.bVehicles) : 0,
-  }
 }
 
 function childrenOf(nodes, parentId) {
@@ -98,19 +56,6 @@ export function syncLandRollups(nodes, land, arsenal, nodeTypesById) {
     }
 
     const code = typeCodeOf(node, nodeTypesById)
-    if (code === LAND_UNIT_CODE) {
-      const breakdown = computeUnitPotentialBreakdown(node, land, arsenal)
-      node.potential = breakdown.total
-      const result = {
-        potential: breakdown.total,
-        aVehicles: breakdown.aVehicles,
-        bVehicles: breakdown.bVehicles,
-      }
-      memo.set(key, result)
-      byId.set(key, node)
-      return result
-    }
-
     if (!LAND_FORMATION_CODES.includes(code)) {
       const result = { potential: nonNeg(node.potential), aVehicles: 0, bVehicles: 0 }
       memo.set(key, result)

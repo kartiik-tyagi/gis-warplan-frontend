@@ -4,7 +4,6 @@ import {
   Alert,
   Autocomplete,
   Box,
-  Chip,
   FormControlLabel,
   FormHelperText,
   IconButton,
@@ -20,11 +19,13 @@ import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined'
+import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
-import { del, get, post, put } from '../../shared/api/http'
+import { del, get, httpBlob, post, postForm, put } from '../../shared/api/http'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
@@ -39,12 +40,10 @@ import {
   attributeKey,
   blankAttribute,
   commitOptions,
-  fieldsLabel,
   firstError,
   formFromProperties,
   holdersOf,
   optionLabel,
-  parentsLabel,
   propertiesFromForm,
   unmappedErrors,
   validateNodeType,
@@ -70,47 +69,10 @@ function Section({ title, children, error }) {
   )
 }
 
-function PlacementSummary({ root, parentCodes }) {
-  const parts = []
-  if (root) parts.push('Root')
-  if (parentCodes?.length) parts.push(...parentCodes)
-  else if (!root) parts.push('Any parent')
-  return <Typography variant="body2">{parts.join(' · ') || '—'}</Typography>
-}
+const PROTECTED_CODES = new Set(['SIDE', 'ALLIANCE'])
 
-function AttributeSummary({ fields }) {
-  if (!fields.length) {
-    return (
-      <Typography variant="body2" color="text.secondary">
-        No attributes.
-      </Typography>
-    )
-  }
-  return (
-    <Stack spacing={1.25}>
-      {fields.map((field) => (
-        <Box key={field.localId}>
-          <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-              {field.label || field.key}
-            </Typography>
-            <Chip size="small" variant="outlined" label={field.type === 'choice' ? 'Choice' : field.type === 'number' ? 'Number' : 'Text'} />
-            <Chip size="small" variant={field.required ? 'filled' : 'outlined'} label={field.required ? 'Required' : 'Optional'} />
-            <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'ui-monospace, monospace' }}>
-              {field.key}
-            </Typography>
-          </Stack>
-          {field.type === 'choice' && field.options.length ? (
-            <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', mt: 0.75 }}>
-              {field.options.map((option) => (
-                <Chip key={option} size="small" label={optionLabel(option)} />
-              ))}
-            </Stack>
-          ) : null}
-        </Box>
-      ))}
-    </Stack>
-  )
+function isProtectedCode(code) {
+  return PROTECTED_CODES.has(String(code || '').toUpperCase())
 }
 
 function AttributeRow({ field, index, count, errors, onChange, onMove, onRemove }) {
@@ -255,9 +217,12 @@ function AttributeRow({ field, index, count, errors, onChange, onMove, onRemove 
 function NodeTypesList() {
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
+  const fileRef = useRef(null)
   const [rows, setRows] = useState(null)
   const [deleting, setDeleting] = useState(null)
   const [busyDelete, setBusyDelete] = useState(false)
+  const [busyCsv, setBusyCsv] = useState(false)
+  const [importError, setImportError] = useState('')
 
   const load = useCallback(async () => {
     try {
@@ -297,10 +262,66 @@ function NodeTypesList() {
     setDeleting(row)
   }
 
+  const exportCsv = async () => {
+    setBusyCsv(true)
+    setImportError('')
+    try {
+      const blob = await httpBlob('/node-types/export', { accept: 'text/csv' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'node-types.csv'
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (error) {
+      push(error?.message || 'The CSV could not be exported.', 'error')
+    } finally {
+      setBusyCsv(false)
+    }
+  }
+
+  const importCsv = async (file) => {
+    if (!file) return
+    setBusyCsv(true)
+    setImportError('')
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      const result = await postForm('/node-types/import', form)
+      const created = result?.created ?? 0
+      const updated = result?.updated ?? 0
+      push(`Imported ${created} new and updated ${updated}.`, 'success')
+      await load()
+    } catch (error) {
+      const details = Object.entries(error?.fieldErrors || {}).map(([key, message]) => `${key}: ${message}`)
+      setImportError([error?.message, ...details].filter(Boolean).join('\n'))
+      push(error?.message || 'The CSV could not be imported.', 'error')
+    } finally {
+      setBusyCsv(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
   if (!rows) return <LoadingState label="Loading node types" />
 
   return (
     <Stack spacing={1.25}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".csv,text/csv"
+          hidden
+          onChange={(event) => importCsv(event.target.files?.[0])}
+        />
+        <IconAction label={busyCsv ? 'Working…' : 'Import CSV'} icon={<FileUploadOutlinedIcon fontSize="small" />} disabled={busyCsv} onClick={() => fileRef.current?.click()} />
+        <IconAction label="Export CSV" icon={<FileDownloadOutlinedIcon fontSize="small" />} disabled={busyCsv || !rows.length} onClick={exportCsv} />
+      </Stack>
+      {importError ? (
+        <Alert severity="error" sx={{ whiteSpace: 'pre-wrap' }}>
+          {importError}
+        </Alert>
+      ) : null}
       {!rows.length ? (
         <Box
           sx={{
@@ -313,8 +334,11 @@ function NodeTypesList() {
             borderRadius: 2,
           }}
         >
-          <Typography variant="h6" sx={{ mb: 2 }}>
+          <Typography variant="h6" sx={{ mb: 1 }}>
             No Node Types Yet
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Import a CSV, or create a type. A standard sample is in the backend docs at docs/samples/node-types-standard.csv.
           </Typography>
           <CreateAction label="New Node Type" onClick={() => navigate('/standard/node-types/new')} />
         </Box>
@@ -325,19 +349,12 @@ function NodeTypesList() {
               key={row.id}
               title={row.name}
               leading={row.iconPath ? <IconPreview path={row.iconPath} size={20} /> : null}
-              chip={
-                <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                  <Chip size="small" variant="outlined" label={row.code} />
-                  {row.properties?.seeded ? <Chip size="small" color="primary" label="Catalogue" /> : null}
-                </Stack>
-              }
-              meta={`${parentsLabel(row)} · ${fieldsLabel(row)}`}
               actions={
                 <>
                   <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => navigate(`/standard/node-types/${row.id}`)} />
-                  {!row.properties?.seeded ? (
+                  {isProtectedCode(row.code) ? null : (
                     <IconAction label="Remove" icon={<DeleteOutlinedIcon fontSize="small" />} color="error" disabled={busyDelete} onClick={() => askDelete(row)} />
-                  ) : null}
+                  )}
                 </>
               }
             />
@@ -381,11 +398,10 @@ function NodeTypeEditor() {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [iconPath, setIconPath] = useState('')
-  const [loadedProperties, setLoadedProperties] = useState({ seeded: false })
   const [root, setRoot] = useState(false)
   const [parentCodes, setParentCodes] = useState([])
   const [fields, setFields] = useState([])
-  const seeded = Boolean(loadedProperties?.seeded)
+  const codeLocked = !isNew && isProtectedCode(code)
 
   const applyRow = useCallback((row) => {
     const form = formFromProperties(row?.properties)
@@ -393,7 +409,6 @@ function NodeTypeEditor() {
     setName(row?.name || '')
     setDescription(row?.description || '')
     setIconPath(row?.iconPath || '')
-    setLoadedProperties(row?.properties || { seeded: false })
     setRoot(form.root)
     setParentCodes(form.parentCodes)
     setFields(form.fields)
@@ -446,7 +461,6 @@ function NodeTypeEditor() {
       name,
       description,
       iconPath,
-      seeded,
       root,
       parentCodes,
       fields,
@@ -454,7 +468,7 @@ function NodeTypeEditor() {
       currentId: isNew ? null : id,
       catalogueReady: catalogueState === 'ready',
     }),
-    [code, name, description, iconPath, seeded, root, parentCodes, fields, catalogue, currentIdSafe(isNew, id), catalogueState],
+    [code, name, description, iconPath, root, parentCodes, fields, catalogue, currentIdSafe(isNew, id), catalogueState],
   )
   const liveErrors = useMemo(() => (submitted ? validateNodeType(draft) : {}), [submitted, draft])
   const errors = submitted ? { ...serverErrors, ...liveErrors } : serverErrors
@@ -495,7 +509,7 @@ function NodeTypeEditor() {
     setSubmitted(true)
     setBanner('')
     setServerErrors({})
-    const nextErrors = validateNodeType({ ...draft, seeded })
+    const nextErrors = validateNodeType(draft)
     if (Object.keys(nextErrors).length) {
       push('Fix the highlighted fields before saving.', 'error')
       reveal()
@@ -508,7 +522,7 @@ function NodeTypeEditor() {
         name: name.trim(),
         description: description.trim(),
         iconPath: iconPath || null,
-        properties: seeded ? loadedProperties : propertiesFromForm({ root, parentCodes, fields }),
+        properties: propertiesFromForm({ root, parentCodes, fields }),
       }
       if (isNew) {
         const created = await post('/node-types', body)
@@ -618,10 +632,10 @@ function NodeTypeEditor() {
               setCode(event.target.value)
             }}
             fullWidth
-            required={!seeded}
-            disabled={seeded}
+            required
+            disabled={codeLocked}
             error={Boolean(errors.code)}
-            helperText={errors.code || ' '}
+            helperText={errors.code || (codeLocked ? `${code} cannot be renamed. ORBAT roots use this code.` : ' ')}
             slotProps={{ htmlInput: { maxLength: LIMITS.code, autoComplete: 'off' } }}
           />
           <TextField
@@ -662,10 +676,7 @@ function NodeTypeEditor() {
         title="Where It Can Sit"
         error={Boolean(errors['properties.root'] || parentError)}
       >
-        {seeded ? (
-          <PlacementSummary root={root} parentCodes={parentCodes} />
-        ) : (
-          <Stack spacing={1.5}>
+        <Stack spacing={1.5}>
             <FormControlLabel
               sx={{ ml: 0 }}
               label="Root type"
@@ -696,16 +707,13 @@ function NodeTypeEditor() {
               }}
             />
           </Stack>
-        )}
       </Section>
 
       <Section
         title="Attributes"
         error={Boolean(firstError(errors, 'properties.fields'))}
       >
-        {seeded ? (
-          <AttributeSummary fields={fields} />
-        ) : !fields.length ? (
+        {!fields.length ? (
           <Box
             sx={{
               py: 3,
@@ -755,7 +763,7 @@ function NodeTypeEditor() {
           onClick={save}
           variant="contained"
         />
-        {!isNew && !seeded ? (
+        {!isNew && !codeLocked ? (
           <IconAction label="Remove" icon={<DeleteOutlinedIcon fontSize="small" />} color="error" disabled={busy || busyDelete} onClick={askDelete} />
         ) : null}
       </Stack>
