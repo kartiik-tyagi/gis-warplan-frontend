@@ -9,8 +9,19 @@ import { PagedTabBar } from '../../shared/ui/PagedTabBar'
 import { scrollbarSx } from '../../shared/ui/scrollbar'
 import { useSessionStore } from '../session/useSessionStore'
 
-/** Scrollable page body inside the work window. The map stays mounted behind it. */
-export function ExerciseLayout({ actions, children, hideHeader = false }) {
+/**
+ * Scrollable page body inside the work window. The map stays mounted behind it.
+ * Header tabs: pass {@code tabs}/{@code tab}/{@code onTabChange} for in-page tabs (VA/VP),
+ * otherwise sibling menu sections with the same kicker (Map Servers / Layers / …).
+ */
+export function ExerciseLayout({
+  actions,
+  children,
+  hideHeader = false,
+  tabs = null,
+  tab = '',
+  onTabChange = null,
+}) {
   const refresh = useSessionStore((state) => state.refresh)
   const sections = useSessionStore((state) => state.session?.sections ?? EMPTY_LIST)
   const location = useLocation()
@@ -28,7 +39,12 @@ export function ExerciseLayout({ actions, children, hideHeader = false }) {
     return sections.filter((section) => section.kicker === self.kicker && SECTION_ROUTE[section.id])
   }, [current, sections])
 
-  const showTabs = siblings.length > 1
+  const pageTabs = Array.isArray(tabs) && tabs.length > 1 ? tabs : null
+  const siblingTabs = !pageTabs && siblings.length > 1
+    ? siblings.map((section) => ({ id: section.id, label: titleCase(section.label) }))
+    : null
+  const headerTabs = pageTabs || siblingTabs
+  const showTabs = Boolean(headerTabs?.length)
   const showHeader = !hideHeader && (showTabs || Boolean(actions))
 
   return (
@@ -61,9 +77,13 @@ export function ExerciseLayout({ actions, children, hideHeader = false }) {
         >
           {showTabs ? (
             <PagedTabBar
-              tabs={siblings.map((section) => ({ id: section.id, label: titleCase(section.label) }))}
-              value={current?.id || ''}
+              tabs={headerTabs}
+              value={pageTabs ? tab : (current?.id || '')}
               onChange={(id) => {
+                if (pageTabs) {
+                  onTabChange?.(id)
+                  return
+                }
                 const route = SECTION_ROUTE[id]
                 if (route) navigate(route)
               }}

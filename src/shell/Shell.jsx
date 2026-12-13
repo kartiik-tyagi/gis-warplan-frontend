@@ -63,6 +63,7 @@ import {
   TheatreInstructionsPage,
 } from '../features/scenario/ExercisePlaceholderPages'
 import { ScenarioDetailsPage, ScenarioEditorPage, ScenarioListPage, ScenarioPreviewPage } from '../features/scenario/ScenarioPages'
+import { VulnerabilitiesPage, VulnerabilityEditorPage } from '../features/vulnerability/VulnerabilityPages'
 import { useChrome } from '../features/session/useChrome'
 import { useSessionStore } from '../features/session/useSessionStore'
 import { ApplicationMenu } from '../shared/ui/ApplicationMenu'
@@ -167,6 +168,8 @@ export default function Shell() {
         <Route path="/exercise/cosc-instructions/:id" element={<CoscInstructionsEditorPage />} />
         <Route path="/exercise/theatre-instructions" element={<TheatreInstructionsPage />} />
         <Route path="/exercise/theatre-instructions/:id" element={<TheatreInstructionsEditorPage />} />
+        <Route path="/va-vp" element={<VulnerabilitiesPage />} />
+        <Route path="/va-vp/:id" element={<VulnerabilityEditorPage />} />
         <Route path="/map/servers" element={<MapServersPage />} />
         <Route path="/map/servers/:id" element={<MapServerEditorPage />} />
         <Route path="/map/layers" element={<MapLayersPage />} />

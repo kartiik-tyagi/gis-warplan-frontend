@@ -95,6 +95,9 @@ export function sectionsForFunctionalities(functionalities) {
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_THEATRE_INSTRUCTIONS)) {
     sections.push({ id: 'theatre-instructions', kicker: 'Exercise', label: 'Theatre Instructions', icon: 'plans' })
   }
+  if (hasAny(functionalities, FunctionalityCodes.MANAGE_VA_VP, FunctionalityCodes.VIEW_VA_VP)) {
+    sections.push({ id: 'vulnerabilities', kicker: 'VA / VP', label: 'VA / VP', icon: 'layers' })
+  }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_MAP)) {
     sections.push({ id: 'map-servers', kicker: 'Map', label: 'Map Servers', icon: 'settings' })
     sections.push({ id: 'map-layers', kicker: 'Map', label: 'Map Layers', icon: 'layers' })
@@ -154,6 +157,7 @@ export const SECTION_ROUTE = Object.freeze({
   'theatre-instructions': '/exercise/theatre-instructions',
   game: '/exercise/games',
   'national-terrain': '/exercise/national-terrain',
+  vulnerabilities: '/va-vp',
   'map-servers': '/map/servers',
   'map-layers': '/map/layers',
   'map-publish': '/map/publish',
@@ -186,6 +190,7 @@ const SECTION_TITLE = Object.freeze({
   'theatre-instructions': 'Theatre Instructions',
   game: 'Game Management',
   'national-terrain': 'National and Military Aim',
+  vulnerabilities: 'VA / VP',
   'map-servers': 'Map Servers',
   'map-layers': 'Map Layers',
   'map-publish': 'Publish Layers',

@@ -12,6 +12,11 @@ import { getArea, getLength } from 'ol/sphere'
 import { Circle as CircleStyle, Fill, RegularShape, Stroke, Style, Text } from 'ol/style'
 import { click } from 'ol/events/condition'
 import { locationPickedJustNow, useLocationPick } from '../shared/map/useLocationPick'
+import { usePolygonDraw } from '../shared/map/usePolygonDraw'
+
+function mapFormArmed() {
+  return useLocationPick.getState().armed || usePolygonDraw.getState().armed || locationPickedJustNow()
+}
 import * as api from '../shared/api/client'
 import { useCommit, useDirectoryStore } from '../features/directory/useDirectoryStore'
 import { useSessionStore } from '../features/session/useSessionStore'
@@ -263,7 +268,7 @@ export function MapWorkbench({ map }) {
         type: drawing[tool],
         freehand: tool === 'freehand',
         geometryFunction: tool === 'rectangle' ? createBox() : undefined,
-        condition: () => !useLocationPick.getState().armed && !locationPickedJustNow(),
+        condition: () => !mapFormArmed(),
       })
       if (isMeasure) {
         draw.on('drawstart', () => {
@@ -301,13 +306,13 @@ export function MapWorkbench({ map }) {
     } else if (tool === 'edit') {
       const modify = new Modify({
         source,
-        condition: () => !useLocationPick.getState().armed && !locationPickedJustNow(),
+        condition: () => !mapFormArmed(),
       })
       modify.on('modifyend', onModify)
       track(modify)
     } else if (tool === 'select') {
       const picker = new Select({
-        condition: (event) => click(event) && !useLocationPick.getState().armed && !locationPickedJustNow(),
+        condition: (event) => click(event) && !mapFormArmed(),
         layers: [layer],
       })
       picker.on('select', (event) => {

@@ -15,7 +15,9 @@ import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { useCommit, useDirectoryStore } from '../../features/directory/useDirectoryStore'
 import { useSessionStore } from '../../features/session/useSessionStore'
+import { useVulnerabilityOverlay } from '../../features/vulnerability/useVulnerabilityOverlay'
 import * as api from '../../shared/api/client'
+import { FunctionalityCodes, hasFunctionality } from '../auth/functionalityCodes'
 import { EMPTY_LIST, EMPTY_OBJECT } from '../lib/empty'
 import { IconAction } from './IconAction'
 import { filterCatalogBySide } from '../map/renderUnits'
@@ -166,12 +168,18 @@ function flattenFilters(filters, expanded) {
 export function FilterList() {
   const rawFilters = useSessionStore((state) => state.session?.filters ?? EMPTY_LIST)
   const sideId = useSessionStore((state) => state.session?.me?.homeSideId ?? state.session?.me?.administeredSideId)
+  const canSeeVaVp = useSessionStore((state) => hasFunctionality(state.session?.functionalities, FunctionalityCodes.MANAGE_VA_VP)
+    || hasFunctionality(state.session?.functionalities, FunctionalityCodes.VIEW_VA_VP))
   const filters = useMemo(() => filterCatalogBySide(rawFilters, sideId), [rawFilters, sideId])
   const refreshSession = useSessionStore((state) => state.refresh)
   const setFilter = useSessionStore((state) => state.setFilter)
   const setMemberFilter = useSessionStore((state) => state.setMemberFilter)
   const ensureMembersRenderMode = useSessionStore((state) => state.ensureMembersRenderMode)
   const setAllFilters = useSessionStore((state) => state.setAllFilters)
+  const showVa = useVulnerabilityOverlay((state) => state.showVa)
+  const showVp = useVulnerabilityOverlay((state) => state.showVp)
+  const setShowVa = useVulnerabilityOverlay((state) => state.setShowVa)
+  const setShowVp = useVulnerabilityOverlay((state) => state.setShowVp)
   const opacity = useDirectoryStore((state) => state.data?.opacity ?? EMPTY_OBJECT)
   const opacityEnabled = useDirectoryStore((state) => state.data?.flags?.layerOpacity !== false)
   const commit = useCommit()
@@ -274,6 +282,18 @@ export function FilterList() {
 
   return (
     <Stack spacing={1} sx={{ flex: 1, minHeight: 0, minWidth: 0 }}>
+      {canSeeVaVp ? (
+        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', px: 0.5 }}>
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+            <Typography variant="body2">VA</Typography>
+            <Switch size="small" checked={showVa} onChange={(event) => setShowVa(event.target.checked)} inputProps={{ 'aria-label': 'Show VAs' }} />
+          </Stack>
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+            <Typography variant="body2">VP</Typography>
+            <Switch size="small" checked={showVp} onChange={(event) => setShowVp(event.target.checked)} inputProps={{ 'aria-label': 'Show VPs' }} />
+          </Stack>
+        </Stack>
+      ) : null}
       <Stack direction="row" spacing={0.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <Chip size="small" icon={<VisibilityOutlinedIcon />} color={shown ? 'primary' : 'default'} variant={shown ? 'filled' : 'outlined'} label={`${shown} shown`} />
         <Chip size="small" icon={<VisibilityOffOutlinedIcon />} variant="outlined" label={`${hidden} hidden`} />

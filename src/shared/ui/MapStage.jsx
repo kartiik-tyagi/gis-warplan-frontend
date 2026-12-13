@@ -7,8 +7,11 @@ import { SituationLayer } from '../../components/SituationLayer.jsx'
 import { useDirectoryStore } from '../../features/directory/useDirectoryStore'
 import { useSituation } from '../../features/situation/useSituation'
 import { useSessionStore } from '../../features/session/useSessionStore'
+import { PolygonDrawBridge } from '../../features/vulnerability/PolygonDrawBridge'
+import { VulnerabilityLayer } from '../../features/vulnerability/VulnerabilityLayer'
 import { get } from '../api/http'
 import { useLocationPick } from '../map/useLocationPick'
+import { usePolygonDraw } from '../map/usePolygonDraw'
 import { filterCatalogBySide } from '../map/renderUnits'
 
 function formatCoordinate(value, positive, negative) {
@@ -121,6 +124,8 @@ export function MapStage({ readout = 'bar', onReadout }) {
   const playingOrbatId = session?.me?.playingOrbatId
   const canWork = session?.me?.canWork
   const picking = useLocationPick((state) => state.armed)
+  const drawingArea = usePolygonDraw((state) => state.armed)
+  const mapArmed = picking || drawingArea
   const sideId = session?.me?.homeSideId ?? session?.me?.administeredSideId ?? null
   const sideContext = sideId == null ? null : { sideId }
 
@@ -128,22 +133,24 @@ export function MapStage({ readout = 'bar', onReadout }) {
     const element = map?.getTargetElement?.()
     if (!element) return undefined
     const previous = element.style.cursor
-    if (picking) element.style.cursor = 'crosshair'
+    if (mapArmed) element.style.cursor = 'crosshair'
     const frame = requestAnimationFrame(() => map.updateSize())
     return () => {
       cancelAnimationFrame(frame)
       element.style.cursor = previous
     }
-  }, [map, picking])
+  }, [map, mapArmed])
 
   useEffect(() => {
-    if (!picking) return undefined
+    if (!mapArmed) return undefined
     const onKey = (event) => {
-      if (event.key === 'Escape') useLocationPick.getState().disarm()
+      if (event.key !== 'Escape') return
+      useLocationPick.getState().disarm()
+      usePolygonDraw.getState().disarm()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [picking])
+  }, [mapArmed])
 
   useEffect(() => {
     if (!session) return undefined
@@ -201,6 +208,8 @@ export function MapStage({ readout = 'bar', onReadout }) {
       <Box sx={{ flex: 1, minHeight: 0, position: 'relative' }}>
         <SituationLayer map={map} />
         <OrbatLayer map={map} />
+        <VulnerabilityLayer map={map} />
+        <PolygonDrawBridge map={map} />
         <SituationMap
           view={session.mapView}
           serviceUrl={pictureService(session, directory)}
@@ -226,7 +235,7 @@ export function MapStage({ readout = 'bar', onReadout }) {
             <Typography variant="caption">{measure}</Typography>
           </Box>
         ) : null}
-        {picking ? (
+        {mapArmed ? (
           <Box
             sx={(theme) => ({
               position: 'absolute',
@@ -249,7 +258,10 @@ export function MapStage({ readout = 'bar', onReadout }) {
             <Typography
               component="button"
               variant="caption"
-              onClick={() => useLocationPick.getState().disarm()}
+              onClick={() => {
+                useLocationPick.getState().disarm()
+                usePolygonDraw.getState().disarm()
+              }}
               sx={{ border: 0, bgcolor: 'transparent', color: 'primary.main', cursor: 'pointer', font: 'inherit' }}
             >
               Back to form
