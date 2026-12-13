@@ -1048,7 +1048,7 @@ export default function OrbatPanel() {
             value={scenarioId}
             onChange={(id) => guard(() => setScenarioId(id))}
             disabled={!scenarios.length}
-            getOptionLabel={(item) => `${item.name}${item.active ? ' · active' : ''}`}
+            getOptionLabel={(item) => `${item.name}${item.active ? ' · Active' : ''}`}
             getOptionValue={(item) => item.id}
             sx={fieldGrow}
           />
@@ -1061,7 +1061,7 @@ export default function OrbatPanel() {
             onChange={(id) => guard(() => setGameId(id))}
             disabled={!games.length}
             helperText={scenarioId && !games.length ? 'No games' : undefined}
-            getOptionLabel={(item) => `${item.name}${item.active ? ' · active' : ''}`}
+            getOptionLabel={(item) => `${item.name}${item.active ? ' · Active' : ''}`}
             getOptionValue={(item) => item.id}
             sx={fieldGrow}
           />

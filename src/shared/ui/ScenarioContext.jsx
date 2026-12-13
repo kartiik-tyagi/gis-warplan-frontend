@@ -220,7 +220,7 @@ export function ScenarioContext() {
               value={session.activeScenarioId || ''}
               disabled={busy}
               onChange={askScenario}
-              getOptionLabel={(item) => `${item.name}${item.active || item.id === session.activeScenarioId ? ' · active' : ''}`}
+              getOptionLabel={(item) => `${item.name}${item.active || item.id === session.activeScenarioId ? ' · Active' : ''}`}
               getOptionValue={(item) => item.id}
               action={{ label: 'New Scenario', onSelect: () => navigate('/exercise/scenarios/new') }}
               optionSx={{ fontSize: 15, fontWeight: 700 }}
@@ -248,7 +248,7 @@ export function ScenarioContext() {
               disabled={busy || !session.activeScenarioId}
               onChange={askGame}
               isOptionDisabled={(item) => item.open === false}
-              getOptionLabel={(item) => `${item.open === false ? `${item.name} · Closed` : item.name}${item.active || item.id === session.activeGame.id ? ' · active' : ''}`}
+              getOptionLabel={(item) => `${item.open === false ? `${item.name} · Closed` : item.name}${item.active || item.id === session.activeGame.id ? ' · Active' : ''}`}
               getOptionValue={(item) => item.id}
               action={session.activeScenarioId ? { label: 'New Game', onSelect: () => navigate(`/exercise/games/new?scenarioId=${session.activeScenarioId}`) } : undefined}
               optionSx={{ fontSize: 15, fontWeight: 700 }}

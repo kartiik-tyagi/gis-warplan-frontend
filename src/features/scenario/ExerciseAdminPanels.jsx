@@ -389,7 +389,7 @@ export function GameAdminPanel() {
         value={scenarioId}
         onChange={setScenarioId}
         disabled={!scenarios.length}
-        getOptionLabel={(item) => `${item.name}${item.active ? ' · active' : ''}`}
+        getOptionLabel={(item) => `${item.name}${item.active ? ' · Active' : ''}`}
         getOptionValue={(item) => item.id}
         fullWidth={false}
         sx={{ flex: { xs: '1 1 100%', sm: '1 1 14rem' }, minWidth: { xs: '100%', sm: '14rem' }, maxWidth: '100%', width: 'auto' }}
