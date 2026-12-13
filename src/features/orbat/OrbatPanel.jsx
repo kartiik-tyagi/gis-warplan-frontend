@@ -669,6 +669,7 @@ export default function OrbatPanel() {
         colour: patch.colour,
         icon: patch.icon || null,
         themeId: Number(patch.themeId),
+        country: side.country || null,
       })
       setSides(await api.listSides())
       const rows = await get('/themes')

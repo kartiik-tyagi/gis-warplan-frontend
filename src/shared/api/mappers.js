@@ -73,6 +73,8 @@ export function sideFromEntity(side) {
     id: String(side.id),
     name: side.name,
     kind: side.kind || 'country',
+    country: side.country || '',
+    countryLabel: side.countryLabel || '',
     description: side.description || '',
     icon: side.icon || '',
     colour: side.colour || '',

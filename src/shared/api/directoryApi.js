@@ -92,12 +92,14 @@ function sideBody(draft, current) {
   const colour = swatch?.color || draft?.colour || current?.colour || null
   const icon = draft?.icon !== undefined ? draft.icon : current?.icon || null
   const themeId = draft?.themeId === '' || draft?.themeId == null ? numericId(current?.themeId) : numericId(draft.themeId)
+  const country = draft?.country !== undefined ? draft.country || null : current?.country || null
   return {
     name,
     description: draft?.description ?? current?.description ?? '',
     colour: colour || null,
     icon: icon || null,
     themeId: themeId ?? null,
+    country,
   }
 }
 

@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   Alert,
   Box,
-  Chip,
   Stack,
   TextField,
   Typography,
@@ -43,24 +42,42 @@ function ThemeField({ themes, value, onChange, holderKind, holderId }) {
   )
 }
 
-function themeName(themes, themeId) {
-  const found = themes.find((theme) => String(theme.id) === String(themeId))
-  return found?.name || '—'
+function CountryField({ options, value, onChange }) {
+  return (
+    <SearchSelect
+      required
+      label="Country"
+      options={options}
+      value={value}
+      onChange={onChange}
+      getOptionLabel={(country) => country.label}
+      getOptionValue={(country) => country.code}
+      noOptionsText="No free countries"
+    />
+  )
+}
+
+/** Countries not yet allotted to another side; the current side keeps its own choice. */
+function freeCountries(allCountries, sides, currentSideId) {
+  const taken = new Set(
+    (sides || [])
+      .filter((side) => side.kind !== 'alliance' && side.country && String(side.id) !== String(currentSideId || ''))
+      .map((side) => side.country),
+  )
+  return (allCountries || []).filter((country) => !taken.has(country.code))
 }
 
 function TeamsList() {
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
   const [sides, setSides] = useState(null)
-  const [themes, setThemes] = useState(EMPTY_LIST)
   const [deleting, setDeleting] = useState(null)
   const [busyDelete, setBusyDelete] = useState(false)
 
   const load = useCallback(async () => {
     try {
-      const [sideRows, themeRows] = await Promise.all([get('/sides'), get('/themes')])
+      const sideRows = await get('/sides')
       setSides(sideRows || EMPTY_LIST)
-      setThemes((themeRows || EMPTY_LIST).map(asTheme))
     } catch (error) {
       setSides(EMPTY_LIST)
       push(error?.message || 'Sides could not be loaded.', 'error')
@@ -111,7 +128,7 @@ function TeamsList() {
           <CreateAction label="New Side" onClick={() => navigate('/standard/teams/new')} />
         </Box>
       ) : (
-        <Stack spacing={0.75}>
+        <Stack spacing={0.5}>
           {countries.map((side) => (
             <EntityCard
               key={side.id}
@@ -132,8 +149,6 @@ function TeamsList() {
                   {side.icon ? <IconPreview path={side.icon} size={18} /> : null}
                 </Stack>
               }
-              chip={<Chip size="small" label={themeName(themes, side.themeId)} variant="outlined" />}
-              meta="—"
               actions={
                 <>
                   <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => navigate(`/standard/teams/${side.id}`)} />
@@ -186,6 +201,8 @@ function TeamEditor() {
   const push = useToastStore((state) => state.push)
   const refreshSession = useSessionStore((state) => state.refresh)
   const [themes, setThemes] = useState(EMPTY_LIST)
+  const [allCountries, setAllCountries] = useState(EMPTY_LIST)
+  const [sides, setSides] = useState(EMPTY_LIST)
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -195,14 +212,21 @@ function TeamEditor() {
   const [colour, setColour] = useState(SIDE_ICON_COLOR_FALLBACK)
   const [icon, setIcon] = useState('')
   const [themeId, setThemeId] = useState('')
+  const [country, setCountry] = useState('')
 
   useEffect(() => {
     let live = true
     ;(async () => {
       try {
-        const themeRows = ((await get('/themes')) || EMPTY_LIST).map(asTheme)
+        const [themeRows, countryRows, sideRows] = await Promise.all([
+          get('/themes'),
+          get('/sides/countries'),
+          get('/sides'),
+        ])
         if (!live) return
-        setThemes(themeRows)
+        setThemes((themeRows || EMPTY_LIST).map(asTheme))
+        setAllCountries(countryRows || EMPTY_LIST)
+        setSides(sideRows || EMPTY_LIST)
         if (isNew) {
           setReady(true)
           return
@@ -218,6 +242,7 @@ function TeamEditor() {
         setColour(side.colour || SIDE_ICON_COLOR_FALLBACK)
         setIcon(side.icon || '')
         setThemeId(side.themeId == null ? '' : String(side.themeId))
+        setCountry(side.country || '')
         setReady(true)
       } catch (error) {
         if (!live) return
@@ -230,8 +255,13 @@ function TeamEditor() {
     }
   }, [id, isNew, navigate, push])
 
+  const countryOptions = useMemo(
+    () => freeCountries(allCountries, sides, isNew ? null : id),
+    [allCountries, sides, isNew, id],
+  )
+
   const save = async () => {
-    if (!name.trim() || !themeId) return
+    if (!name.trim() || !themeId || !country) return
     setBusy(true)
     setMessage('')
     try {
@@ -241,6 +271,7 @@ function TeamEditor() {
         colour: colour || SIDE_ICON_COLOR_FALLBACK,
         icon: icon || null,
         themeId: Number(themeId),
+        country,
       }
       if (isNew) {
         const created = await post('/sides', body)
@@ -287,6 +318,7 @@ function TeamEditor() {
         <IconAction label="Back" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/standard/teams')} disabled={busy || busyDelete} />
       </Box>
       <TextField label="Name" value={name} onChange={(event) => setName(event.target.value)} fullWidth required />
+      <CountryField options={countryOptions} value={country} onChange={setCountry} />
       <SideIconColorField colour={colour} onChange={setColour} />
       <IconField value={icon} onChange={setIcon} />
       <ThemeField
@@ -300,7 +332,7 @@ function TeamEditor() {
         <IconAction
           label={busy ? 'Saving…' : isNew ? 'Create Side' : 'Save Side'}
           icon={<SaveOutlinedIcon fontSize="small" />}
-          disabled={busy || busyDelete || !name.trim() || !themeId}
+          disabled={busy || busyDelete || !name.trim() || !themeId || !country}
           onClick={save}
           variant="contained"
         />
