@@ -59,6 +59,8 @@ import {
   NationalTerrainPage,
   RmExecutiveDirectivesEditorPage,
   RmExecutiveDirectivesPage,
+  TheatreInstructionsEditorPage,
+  TheatreInstructionsPage,
 } from '../features/scenario/ExercisePlaceholderPages'
 import { ScenarioDetailsPage, ScenarioEditorPage, ScenarioListPage, ScenarioPreviewPage } from '../features/scenario/ScenarioPages'
 import { useChrome } from '../features/session/useChrome'
@@ -163,6 +165,8 @@ export default function Shell() {
         <Route path="/exercise/national-terrain/:id" element={<NationalTerrainEditorPage />} />
         <Route path="/exercise/cosc-instructions" element={<CoscInstructionsPage />} />
         <Route path="/exercise/cosc-instructions/:id" element={<CoscInstructionsEditorPage />} />
+        <Route path="/exercise/theatre-instructions" element={<TheatreInstructionsPage />} />
+        <Route path="/exercise/theatre-instructions/:id" element={<TheatreInstructionsEditorPage />} />
         <Route path="/map/servers" element={<MapServersPage />} />
         <Route path="/map/servers/:id" element={<MapServerEditorPage />} />
         <Route path="/map/layers" element={<MapLayersPage />} />

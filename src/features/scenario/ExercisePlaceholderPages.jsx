@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
+  Autocomplete,
   Box,
   Chip,
   Divider,
@@ -726,6 +727,7 @@ export function CoscInstructionsPage() {
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
   const session = useSessionStore((state) => state.session)
+  const canWrite = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_COSC_INSTRUCTIONS)
   const gameId = session?.activeGame?.id || ''
   const [items, setItems] = useState(null)
 
@@ -751,7 +753,7 @@ export function CoscInstructionsPage() {
   return (
     <ExerciseLayout
       actions={
-        gameId ? (
+        gameId && canWrite ? (
           <CreateAction
             label="Create COSC Instruction"
             onClick={() => navigate(`/exercise/cosc-instructions/new?gameId=${gameId}`)}
@@ -803,8 +805,10 @@ export function CoscInstructionsEditorPage() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
+  const session = useSessionStore((state) => state.session)
+  const canWrite = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_COSC_INSTRUCTIONS)
   const isNew = !id || id === 'new'
-  const gameId = searchParams.get('gameId') || ''
+  const gameId = searchParams.get('gameId') || session?.activeGame?.id || ''
   const listPath = gameId ? `/exercise/cosc-instructions?gameId=${gameId}` : '/exercise/cosc-instructions'
 
   const [theatres, setTheatres] = useState(EMPTY_LIST)
@@ -821,7 +825,14 @@ export function CoscInstructionsEditorPage() {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!gameId || !isNew) return undefined
+    if (isNew && !canWrite) {
+      push('You can only read COSC instructions.', 'error')
+      navigate(listPath)
+    }
+  }, [canWrite, isNew, listPath, navigate, push])
+
+  useEffect(() => {
+    if (!gameId || !isNew || !canWrite) return undefined
     let live = true
     get(`/games/${gameId}/cosc-theatres`)
       .then((rows) => {
@@ -831,7 +842,7 @@ export function CoscInstructionsEditorPage() {
         if (live) setTheatres(EMPTY_LIST)
       })
     return () => { live = false }
-  }, [gameId, isNew])
+  }, [canWrite, gameId, isNew])
 
   useEffect(() => {
     if (isNew) return undefined
@@ -859,6 +870,7 @@ export function CoscInstructionsEditorPage() {
 
   const onSave = async (event) => {
     event.preventDefault()
+    if (!canWrite) return
     if (!gameId && isNew) {
       setError('An active game is required.')
       return
@@ -895,7 +907,7 @@ export function CoscInstructionsEditorPage() {
   }
 
   const onDelete = async () => {
-    if (isNew) return
+    if (isNew || !canWrite) return
     setBusy(true)
     try {
       await del(`/cosc-instructions/${id}`)
@@ -925,11 +937,347 @@ export function CoscInstructionsEditorPage() {
             getOptionLabel={(row) => row.label || row.playingNodeId}
             getOptionValue={(row) => row.playingNodeId}
             noOptionsText="No theatres under your seat"
+            disabled={busy || !canWrite}
+          />
+        ) : (
+          <TextField label="Theatre" value={theatreLabel} fullWidth disabled />
+        )}
+        <TextField
+          type="datetime-local"
+          label="Issue date and time"
+          value={issueDateTime}
+          onChange={(event) => setIssueDateTime(event.target.value)}
+          fullWidth
+          disabled={busy || !canWrite}
+          slotProps={{ inputLabel: { shrink: true } }}
+        />
+        {[
+          ['Mission statement', missionStatement, setMissionStatement],
+          ['Coordination instructions', coordInstructions, setCoordInstructions],
+          ['Special instructions', specialInstructions, setSpecialInstructions],
+          ['Remarks', remarks, setRemarks],
+        ].map(([title, value, onChange]) => (
+          <CollapsibleField key={title} title={title} defaultOpen={!canWrite}>
+            {canWrite ? (
+              <RichTextEditor label="" value={value} onChange={onChange} minHeight={120} />
+            ) : (
+              <RichTextView value={value} emptyLabel="—" />
+            )}
+          </CollapsibleField>
+        ))}
+        {isNew ? (
+          <ExerciseFileAttachments
+            pendingFiles={pendingFiles}
+            onPendingFilesChange={setPendingFiles}
+            canWrite={canWrite}
+            disabled={busy || !canWrite}
+          />
+        ) : (
+          <ExerciseFileAttachments filesBasePath={`/cosc-instructions/${id}`} canWrite={canWrite} disabled={busy || !canWrite} />
+        )}
+        {canWrite ? (
+          <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
+            {!isNew ? (
+              <IconAction
+                label="Delete"
+                icon={<DeleteOutlinedIcon fontSize="small" />}
+                color="error"
+                disabled={busy}
+                onClick={onDelete}
+              />
+            ) : null}
+            <IconAction
+              type="submit"
+              label={busy ? 'Saving' : 'Save'}
+              icon={<SaveOutlinedIcon fontSize="small" />}
+              variant="contained"
+              disabled={busy}
+            />
+          </Stack>
+        ) : null}
+      </Stack>
+    </ExerciseLayout>
+  )
+}
+
+export function TheatreInstructionsPage() {
+  const navigate = useNavigate()
+  const push = useToastStore((state) => state.push)
+  const session = useSessionStore((state) => state.session)
+  const gameId = session?.activeGame?.id || ''
+  const [items, setItems] = useState(null)
+
+  useEffect(() => {
+    if (!gameId) {
+      setItems(EMPTY_LIST)
+      return undefined
+    }
+    let live = true
+    setItems(null)
+    get(`/games/${gameId}/theatre-instructions`)
+      .then((rows) => {
+        if (live) setItems(Array.isArray(rows) ? rows : EMPTY_LIST)
+      })
+      .catch((error) => {
+        if (!live) return
+        setItems(EMPTY_LIST)
+        push(error?.message || 'Theatre instructions could not be loaded.', 'error')
+      })
+    return () => { live = false }
+  }, [gameId, push])
+
+  return (
+    <ExerciseLayout
+      actions={
+        gameId ? (
+          <CreateAction
+            label="Create Theatre Instruction"
+            onClick={() => navigate(`/exercise/theatre-instructions/new?gameId=${gameId}`)}
+          />
+        ) : null
+      }
+    >
+      {!gameId ? (
+        <EmptyState title="No active game" />
+      ) : items == null ? (
+        <LoadingState label="Loading theatre instructions" />
+      ) : !items.length ? (
+        <EmptyState title="No theatre instructions yet" />
+      ) : (
+        <List disablePadding sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
+          {items.map((item, index) => (
+            <Box key={item.id}>
+              {index > 0 ? <Divider /> : null}
+              <ListItemButton
+                onClick={() => navigate(`/exercise/theatre-instructions/${item.id}?gameId=${gameId}`)}
+                sx={{ py: 1.25, px: 2 }}
+              >
+                <ListItemText
+                  primary={
+                    <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                        {item.theatreLabel || item.theatrePlayingNodeId}
+                      </Typography>
+                      {item.issueDateTime ? (
+                        <Typography variant="caption" color="text.secondary">
+                          {formatDateTime(item.issueDateTime)}
+                        </Typography>
+                      ) : null}
+                      {(item.addressees || []).map((row) => (
+                        <Chip key={row.playingNodeId || row.label} size="small" label={row.label || row.playingNodeId} />
+                      ))}
+                    </Stack>
+                  }
+                  secondary={richTextPlain(item.missionStatement, 100) || 'No mission statement yet.'}
+                />
+              </ListItemButton>
+            </Box>
+          ))}
+        </List>
+      )}
+    </ExerciseLayout>
+  )
+}
+
+export function TheatreInstructionsEditorPage() {
+  const { id } = useParams()
+  const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const push = useToastStore((state) => state.push)
+  const session = useSessionStore((state) => state.session)
+  const isNew = !id || id === 'new'
+  const gameId = searchParams.get('gameId') || session?.activeGame?.id || ''
+  const listPath = gameId ? `/exercise/theatre-instructions?gameId=${gameId}` : '/exercise/theatre-instructions'
+
+  const [theatres, setTheatres] = useState(EMPTY_LIST)
+  const [addresseeOptions, setAddresseeOptions] = useState(EMPTY_LIST)
+  const [theatreId, setTheatreId] = useState('')
+  const [theatreLabel, setTheatreLabel] = useState('')
+  const [selectedAddressees, setSelectedAddressees] = useState([])
+  const [issueDateTime, setIssueDateTime] = useState('')
+  const [missionStatement, setMissionStatement] = useState('')
+  const [coordInstructions, setCoordInstructions] = useState('')
+  const [specialInstructions, setSpecialInstructions] = useState('')
+  const [remarks, setRemarks] = useState('')
+  const [pendingFiles, setPendingFiles] = useState([])
+  const [loaded, setLoaded] = useState(isNew)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!gameId || !isNew) return undefined
+    let live = true
+    get(`/games/${gameId}/theatre-theatres`)
+      .then((rows) => {
+        if (live) setTheatres(Array.isArray(rows) ? rows : EMPTY_LIST)
+      })
+      .catch(() => {
+        if (live) setTheatres(EMPTY_LIST)
+      })
+    return () => { live = false }
+  }, [gameId, isNew])
+
+  useEffect(() => {
+    if (!gameId || !theatreId || !isNew) {
+      if (isNew) setAddresseeOptions(EMPTY_LIST)
+      return undefined
+    }
+    let live = true
+    get(`/games/${gameId}/theatre-addressees`, { theatrePlayingNodeId: theatreId })
+      .then((rows) => {
+        if (!live) return
+        setAddresseeOptions(Array.isArray(rows) ? rows : EMPTY_LIST)
+      })
+      .catch(() => {
+        if (live) setAddresseeOptions(EMPTY_LIST)
+      })
+    return () => { live = false }
+  }, [gameId, isNew, theatreId])
+
+  useEffect(() => {
+    if (isNew) return undefined
+    let live = true
+    setLoaded(false)
+    get(`/theatre-instructions/${id}`)
+      .then((row) => {
+        if (!live) return
+        setTheatreId(row.theatrePlayingNodeId || '')
+        setTheatreLabel(row.theatreLabel || row.theatrePlayingNodeId || '')
+        setSelectedAddressees(
+          Array.isArray(row.addressees)
+            ? row.addressees.map((item) => ({
+                playingNodeId: item.playingNodeId,
+                label: item.label || item.playingNodeId,
+              }))
+            : [],
+        )
+        setIssueDateTime(toLocalInput(row.issueDateTime))
+        setMissionStatement(row.missionStatement || '')
+        setCoordInstructions(row.coordInstructions || '')
+        setSpecialInstructions(row.specialInstructions || '')
+        setRemarks(row.remarks || '')
+        setLoaded(true)
+        if (row.gameId && row.theatrePlayingNodeId) {
+          get(`/games/${row.gameId}/theatre-addressees`, { theatrePlayingNodeId: row.theatrePlayingNodeId })
+            .then((rows) => {
+              if (live) setAddresseeOptions(Array.isArray(rows) ? rows : EMPTY_LIST)
+            })
+            .catch(() => {
+              if (live) setAddresseeOptions(EMPTY_LIST)
+            })
+        }
+      })
+      .catch((err) => {
+        if (!live) return
+        push(err?.message || 'Instruction could not be loaded.', 'error')
+        navigate(listPath)
+      })
+    return () => { live = false }
+  }, [id, isNew, listPath, navigate, push])
+
+  const onTheatreChange = (nextId) => {
+    setTheatreId(nextId)
+    setSelectedAddressees([])
+  }
+
+  const onSave = async (event) => {
+    event.preventDefault()
+    if (!gameId && isNew) {
+      setError('An active game is required.')
+      return
+    }
+    if (isNew && !theatreId) {
+      setError('Select a theatre.')
+      return
+    }
+    if (!selectedAddressees.length) {
+      setError('Select at least one direct child.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const body = {
+        addresseePlayingNodeIds: selectedAddressees.map((row) => row.playingNodeId),
+        issueDateTime: issueDateTime || null,
+        missionStatement: missionStatement || null,
+        coordInstructions: coordInstructions || null,
+        specialInstructions: specialInstructions || null,
+        remarks: remarks || null,
+      }
+      if (isNew) {
+        const created = await post(`/games/${gameId}/theatre-instructions`, {
+          ...body,
+          theatrePlayingNodeId: theatreId,
+        })
+        if (pendingFiles.length) {
+          await uploadExerciseFiles(`/theatre-instructions/${created.id}`, pendingFiles)
+        }
+      } else {
+        await put(`/theatre-instructions/${id}`, body)
+      }
+      push(isNew ? 'Theatre instruction created.' : 'Theatre instruction saved.', 'success')
+      navigate(listPath)
+    } catch (err) {
+      setError(err?.message || 'The instruction could not be saved.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onDelete = async () => {
+    if (isNew) return
+    setBusy(true)
+    try {
+      await del(`/theatre-instructions/${id}`)
+      push('Theatre instruction deleted.', 'info')
+      navigate(listPath)
+    } catch (err) {
+      push(err?.message || 'The instruction could not be deleted.', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!loaded) return <LoadingState label="Loading instruction" />
+
+  return (
+    <ExerciseLayout>
+      <Stack component="form" onSubmit={onSave} spacing={2}>
+        {error ? <Alert severity="error">{error}</Alert> : null}
+        <StickyBack title={formModeTitle('Theatre Instruction', isNew)} onClick={() => navigate(listPath)} />
+        {isNew ? (
+          <SearchSelect
+            required
+            label="Theatre"
+            options={theatres}
+            value={theatreId}
+            onChange={onTheatreChange}
+            getOptionLabel={(row) => row.label || row.playingNodeId}
+            getOptionValue={(row) => row.playingNodeId}
+            noOptionsText="No theatres under your seat"
             disabled={busy}
           />
         ) : (
           <TextField label="Theatre" value={theatreLabel} fullWidth disabled />
         )}
+        <Autocomplete
+          multiple
+          options={addresseeOptions}
+          value={selectedAddressees}
+          onChange={(_, value) => setSelectedAddressees(value)}
+          getOptionLabel={(row) => row.label || row.playingNodeId || ''}
+          isOptionEqualToValue={(option, value) => option.playingNodeId === value.playingNodeId}
+          disabled={busy || (isNew && !theatreId)}
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              required
+              label="Addressed to"
+              helperText="Direct children of the theatre (GOC, AOC, FOC, Naval air, and others)."
+            />
+          )}
+        />
         <TextField
           type="datetime-local"
           label="Issue date and time"
@@ -957,7 +1305,7 @@ export function CoscInstructionsEditorPage() {
             disabled={busy}
           />
         ) : (
-          <ExerciseFileAttachments filesBasePath={`/cosc-instructions/${id}`} canWrite disabled={busy} />
+          <ExerciseFileAttachments filesBasePath={`/theatre-instructions/${id}`} canWrite disabled={busy} />
         )}
         <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
           {!isNew ? (

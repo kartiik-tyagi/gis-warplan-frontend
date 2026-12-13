@@ -83,8 +83,17 @@ export function sectionsForFunctionalities(functionalities) {
   ) {
     sections.push({ id: 'national-terrain', kicker: 'Exercise', label: 'National and Military Aim', icon: 'layers' })
   }
-  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_COSC_INSTRUCTIONS)) {
+  if (
+    hasAny(
+      functionalities,
+      FunctionalityCodes.MANAGE_COSC_INSTRUCTIONS,
+      FunctionalityCodes.VIEW_COSC_INSTRUCTIONS,
+    )
+  ) {
     sections.push({ id: 'cosc-instructions', kicker: 'Exercise', label: 'COSC Instructions', icon: 'plans' })
+  }
+  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_THEATRE_INSTRUCTIONS)) {
+    sections.push({ id: 'theatre-instructions', kicker: 'Exercise', label: 'Theatre Instructions', icon: 'plans' })
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_MAP)) {
     sections.push({ id: 'map-servers', kicker: 'Map', label: 'Map Servers', icon: 'settings' })
@@ -142,6 +151,7 @@ export const SECTION_ROUTE = Object.freeze({
   'scenario-details': '/exercise/scenario-details',
   'rm-executive-directives': '/exercise/rm-executive-directives',
   'cosc-instructions': '/exercise/cosc-instructions',
+  'theatre-instructions': '/exercise/theatre-instructions',
   game: '/exercise/games',
   'national-terrain': '/exercise/national-terrain',
   'map-servers': '/map/servers',
@@ -173,6 +183,7 @@ const SECTION_TITLE = Object.freeze({
   'scenario-details': 'Scenario Details',
   'rm-executive-directives': 'RM Executive Directives',
   'cosc-instructions': 'COSC Instructions',
+  'theatre-instructions': 'Theatre Instructions',
   game: 'Game Management',
   'national-terrain': 'National and Military Aim',
   'map-servers': 'Map Servers',

@@ -179,6 +179,8 @@ export async function buildSession(me) {
   const canNationalAim = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_NATIONAL_AIM)
   const canViewNationalAim = hasFunctionality(functionalities, FunctionalityCodes.VIEW_NATIONAL_AIM)
   const canCosc = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_COSC_INSTRUCTIONS)
+  const canViewCosc = hasFunctionality(functionalities, FunctionalityCodes.VIEW_COSC_INSTRUCTIONS)
+  const canTheatreInstructions = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_THEATRE_INSTRUCTIONS)
 
   const needScenarios =
     canScenario ||
@@ -187,7 +189,10 @@ export async function buildSession(me) {
     canDirectives ||
     canViewDirectives ||
     canNationalAim ||
-    canViewNationalAim
+    canViewNationalAim ||
+    canCosc ||
+    canViewCosc ||
+    canTheatreInstructions
 
   const [themeRows, sides, scenarioRows, mapConfig] = await Promise.all([
     soft(get('/themes'), []),
@@ -204,7 +209,8 @@ export async function buildSession(me) {
     })
   }
 
-  const gameLists = canGame || canNationalAim || canCosc
+  const needGames = canGame || canNationalAim || canCosc || canViewCosc || canTheatreInstructions
+  const gameLists = needGames
     ? await Promise.all(scenarioRows.map((row) => soft(get(`/scenarios/${row.id}/games`), [])))
     : []
   const gameRows = gameLists.flat()
@@ -216,7 +222,10 @@ export async function buildSession(me) {
   const canSelectTheme = isApex && hasFunctionality(functionalities, FunctionalityCodes.CHOOSE_THEME)
 
   const scenarios = scenarioRows.map((row) => ({ id: String(row.id), name: row.name, active: Boolean(row.active) }))
-  const activeScenario = scenarios.find((item) => item.active)
+  const activeScenario =
+    scenarios.find((item) => item.active) ||
+    (me.activeScenarioId != null ? scenarios.find((item) => item.id === String(me.activeScenarioId)) : null) ||
+    (me.activeScenarioId != null ? { id: String(me.activeScenarioId), name: '', active: true } : null)
   const games = gameRows.map((row) => ({
     id: String(row.id),
     name: row.name,
@@ -229,7 +238,22 @@ export async function buildSession(me) {
     moonphases: row.moonphases || '',
     description: row.description || '',
   }))
-  const activeGame = games.find((item) => item.active)
+  const activeGame =
+    games.find((item) => item.active) ||
+    (me.activeGameId != null
+      ? games.find((item) => item.id === String(me.activeGameId)) || {
+          id: String(me.activeGameId),
+          name: me.activeGameName || '',
+          open: true,
+          scenarioId: activeScenario?.id || '',
+          active: true,
+          dateTime: '',
+          sunrise: '',
+          sunset: '',
+          moonphases: '',
+          description: '',
+        }
+      : null)
   const navigation = navigationForFunctionalities(functionalities)
   const sections = sectionsForFunctionalities(functionalities)
   if (!navigation.length && !sections.length) {
@@ -245,9 +269,12 @@ export async function buildSession(me) {
     themes: canSelectTheme && selectable.length ? selectable : [chosen],
     canSelectTheme,
     scenarios,
-    selectedScenarioId: activeScenario?.id || '',
-    activeScenarioId: activeScenario?.id || '',
-    activeGame: { id: activeGame?.id || '', name: activeGame?.name || '' },
+    selectedScenarioId: activeScenario?.id || (me.activeScenarioId != null ? String(me.activeScenarioId) : ''),
+    activeScenarioId: activeScenario?.id || (me.activeScenarioId != null ? String(me.activeScenarioId) : ''),
+    activeGame: {
+      id: activeGame?.id || (me.activeGameId != null ? String(me.activeGameId) : ''),
+      name: activeGame?.name || me.activeGameName || '',
+    },
     games,
     navigation,
     sections,

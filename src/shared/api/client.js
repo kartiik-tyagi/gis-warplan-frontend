@@ -141,8 +141,10 @@ const meSchema = z.object({
   playingOrbatId: z.number().nullable(),
   playingNodeId: z.string().nullable(),
   canWork: z.boolean(),
-  workBlockedReason: z.string(),
-  roleCodes: z.array(z.string()),
+  workBlockedReason: z.string().nullable().optional(),
+  activeScenarioId: z.number().nullable().optional(),
+  activeGameId: z.number().nullable().optional(),
+  activeGameName: z.string().nullable().optional(),
 })
 
 const sessionSchema = z.object({
