@@ -26,6 +26,7 @@ import UndoIcon from '@mui/icons-material/Undo'
 import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { hasAny } from '../../shared/auth/access'
+import { rolesForAssignmentPicker } from '../../shared/auth/rolePicker'
 import { get, post, put } from '../../shared/api/http'
 import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { PagedTabBar } from '../../shared/ui/PagedTabBar'
@@ -143,11 +144,12 @@ export default function OrbatPanel() {
   const roleCodes = session?.me?.roleCodes || []
   const sideScoped = roleCodes.includes('SIDE_ADMINISTRATOR') && !roleCodes.includes('ADMINISTRATOR')
   const canStandard = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_STANDARD_ORBAT)
+  const canAir = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_AIR)
   const canCreateForce = canStandard && !sideScoped
   const canMark = hasFunctionality(functionalities, FunctionalityCodes.MARK_AS_USER)
   const canPlaying = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_PLAYING_ORBAT)
   const canAlliance = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_ALLIANCE)
-  const showStandard = canStandard || canMark || hasAny(functionalities, FunctionalityCodes.MANAGE_USERS)
+  const showStandard = canStandard || canAir || canMark || hasAny(functionalities, FunctionalityCodes.MANAGE_USERS)
   const showPlaying = canPlaying || canAlliance
 
   const [tab, setTab] = useState(showStandard ? 'standard' : 'playing')
@@ -193,8 +195,10 @@ export default function OrbatPanel() {
   const status = statusOf(record)
   const canRevise = tab === 'playing' && (canPlaying || canAlliance) && Boolean(record)
   const canEdit = tab === 'standard' ? canStandard && Boolean(record) : canRevise && status !== 'finalized'
+  const canEditAir = tab === 'standard' && canAir && Boolean(record)
   const [editMode, setEditMode] = useState(false)
   const editable = canEdit && editMode
+  const airEditable = canEditAir && (canEdit ? editMode : true)
 
   useEffect(() => {
     setEditMode(false)
@@ -237,7 +241,7 @@ export default function OrbatPanel() {
       .catch((error) => live && setLoadError(error?.message || 'The sides could not be loaded.'))
     soft(api.listNodeTypes(), (rows) => setNodeTypes(new Map(rows.map((type) => [type.id, type]))))
     soft(listEnumChoices('land-unit-type', sideId), setLandUnitTypeOptions)
-    if (canMark) soft(api.listRoles(), setRoles)
+    if (canMark) soft(api.listRoles(), (rows) => setRoles(rolesForAssignmentPicker(rows)))
     soft(get('/themes'), (rows) => setThemes(rows.map(asTheme)))
     if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_SCENARIO)) {
       soft(api.listScenarios(), (rows) =>
@@ -880,7 +884,7 @@ export default function OrbatPanel() {
           {tab === 'playing' ? <Chip size="small" label={status} color={status === 'finalized' ? 'success' : 'default'} /> : null}
           {dirty ? <Chip size="small" label="Unsaved" color="warning" /> : null}
           <Box sx={{ flex: 1 }} />
-          {editable ? (
+          {editable || (airEditable && airDirty) ? (
             <>
               <IconAction label="Discard" icon={<UndoIcon fontSize="small" />} disabled={!dirty || saving} onClick={resetDraft} />
               <IconAction label={saving ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={!dirty || saving} onClick={() => save(undefined)} />
@@ -920,7 +924,7 @@ export default function OrbatPanel() {
             <AirAllotmentPanel
               node={index.byId.get(airViewNodeId)}
               air={airBook}
-              editable={editable}
+              editable={airEditable}
               onChange={setAirBook}
               onBack={() => setAirViewNodeId(null)}
             />
@@ -959,7 +963,7 @@ export default function OrbatPanel() {
         anchorPosition={menu ? { top: menu.y, left: menu.x } : undefined}
       >
         {editable && menuNode?.parentId == null && tab === 'standard' ? <MenuItem onClick={() => { closeMenu(); setDialog({ kind: 'side' }) }}>Edit Side</MenuItem> : null}
-        {tab === 'standard' && isAirbase(menuNode) ? (
+        {tab === 'standard' && isAirbase(menuNode) && (canEditAir || canStandard) ? (
           <MenuItem onClick={() => { closeMenu(); openAirAllotment(menu.id) }}>Allot air resources…</MenuItem>
         ) : null}
         {editable ? <MenuItem onClick={() => { closeMenu(); openAdd(menu.id) }}>Add Child</MenuItem> : null}

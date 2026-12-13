@@ -16,7 +16,8 @@ import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { DiceIcon } from '../../shared/ui/exerciseIcons'
-import { del, get, post, put } from '../../shared/api/http'
+import { del, get, post, postForm, put } from '../../shared/api/http'
+import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
 import { CollapsibleField } from '../../shared/ui/CollapsibleField'
@@ -25,13 +26,14 @@ import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
 import { LoadingState } from '../../shared/ui/LoadingState'
+import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { RichTextEditor } from '../../shared/ui/richtext/RichTextEditor'
 import { formatDateTime } from '../../shared/lib/formatDateTime'
 import { RichTextView } from '../../shared/ui/richtext/RichTextView'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
 import { ExerciseLayout } from './ExerciseLayout'
-import { ScenarioAttachment, uploadAttachment } from './ScenarioAttachment'
+import { ExerciseFileAttachments, EXERCISE_FILE_ACCEPT } from './ExerciseFileAttachments'
 
 const EMPTY = {
   name: '',
@@ -238,7 +240,7 @@ function ScenarioPreview() {
         </CollapsibleField>
       ))}
 
-      <ScenarioAttachment scenarioId={id} fileName={row.attachedFile || ''} disabled />
+      <ExerciseFileAttachments filesBasePath={`/scenarios/${id}`} canWrite={false} />
 
       <Stack direction="row" spacing={1} useFlexGap sx={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
         <IconAction label="Back To List" icon={<ArrowBackIcon fontSize="small" />} onClick={() => navigate('/exercise/scenarios')} />
@@ -266,7 +268,6 @@ function ScenarioEditor() {
   const refreshSession = useSessionStore((state) => state.refresh)
   const changeScenario = useSessionStore((state) => state.changeScenario)
   const [form, setForm] = useState(EMPTY)
-  const [attachedFile, setAttachedFile] = useState('')
   const [pendingFile, setPendingFile] = useState(null)
   const [active, setActive] = useState(false)
   const [errors, setErrors] = useState({})
@@ -278,7 +279,6 @@ function ScenarioEditor() {
   useEffect(() => {
     if (isNew) {
       setForm(EMPTY)
-      setAttachedFile('')
       setPendingFile(null)
       setActive(false)
       setReady(true)
@@ -296,7 +296,6 @@ function ScenarioEditor() {
           openingNarrative: row.openingNarrative || '',
           specialIdea: row.specialIdea || '',
         })
-        setAttachedFile(row.attachedFile || '')
         setActive(Boolean(row.active))
         setReady(true)
       })
@@ -329,7 +328,9 @@ function ScenarioEditor() {
         logger.info('scenario.created', { id: created.id })
         if (pendingFile) {
           try {
-            await uploadAttachment(created.id, pendingFile)
+            const formData = new FormData()
+            formData.append('file', pendingFile)
+            await postForm(`/scenarios/${created.id}/files`, formData)
             logger.info('scenario.attachment.uploaded', { id: created.id, file: pendingFile.name })
           } catch (uploadError) {
             await refreshSession()
@@ -442,14 +443,34 @@ function ScenarioEditor() {
           minHeight={120}
         />
       </CollapsibleField>
-      <ScenarioAttachment
-        scenarioId={isNew ? null : id}
-        fileName={attachedFile}
-        pendingFile={isNew ? pendingFile : null}
-        onPendingChange={isNew ? setPendingFile : undefined}
-        disabled={busy}
-        onChanged={(name) => setAttachedFile(name || '')}
-      />
+      {isNew ? (
+        <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 2 }}>
+          <Typography variant="subtitle2" sx={{ mb: 1 }}>
+            Attachments
+          </Typography>
+          <input
+            type="file"
+            accept={EXERCISE_FILE_ACCEPT}
+            disabled={busy}
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              setPendingFile(file || null)
+            }}
+          />
+          {pendingFile ? (
+            <Typography variant="body2" sx={{ mt: 1 }}>
+              {pendingFile.name} (uploads after save)
+            </Typography>
+          ) : (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              Optional file to attach when the scenario is created.
+            </Typography>
+          )}
+        </Box>
+      ) : (
+        <ExerciseFileAttachments filesBasePath={`/scenarios/${id}`} canWrite disabled={busy} />
+      )}
 
       <Stack direction="row" spacing={1} useFlexGap sx={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
         {!isNew ? (
@@ -502,6 +523,122 @@ function ScenarioEditor() {
         onConfirm={remove}
       />
     </Stack>
+  )
+}
+
+function ScenarioDetails() {
+  const navigate = useNavigate()
+  const session = useSessionStore((state) => state.session)
+  const push = useToastStore((state) => state.push)
+  const canManage = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_SCENARIO)
+  const [scenarios, setScenarios] = useState(null)
+  const [scenarioId, setScenarioId] = useState(session?.activeScenarioId || '')
+  const [row, setRow] = useState(null)
+
+  useEffect(() => {
+    let live = true
+    get('/scenarios')
+      .then((rows) => {
+        if (!live) return
+        const list = Array.isArray(rows) ? rows : EMPTY_LIST
+        setScenarios(list)
+        if (!scenarioId && list.length) {
+          const active = list.find((item) => item.active)
+          setScenarioId(String((active || list[0]).id))
+        }
+      })
+      .catch((error) => {
+        if (!live) return
+        setScenarios(EMPTY_LIST)
+        push(error?.message || 'Scenarios could not be loaded.', 'error')
+      })
+    return () => {
+      live = false
+    }
+  }, [push, scenarioId])
+
+  useEffect(() => {
+    if (!scenarioId) {
+      setRow(null)
+      return undefined
+    }
+    let live = true
+    setRow(null)
+    get(`/scenarios/${scenarioId}`)
+      .then((data) => {
+        if (live) setRow(data)
+      })
+      .catch((error) => {
+        if (!live) return
+        push(error?.message || 'Scenario could not be loaded.', 'error')
+      })
+    return () => {
+      live = false
+    }
+  }, [push, scenarioId])
+
+  if (!scenarios) return <LoadingState label="Loading scenarios" />
+
+  return (
+    <Stack spacing={2.5}>
+      <SearchSelect
+        size="small"
+        label="Scenario"
+        options={scenarios}
+        value={scenarioId}
+        onChange={(id) => setScenarioId(id ? String(id) : '')}
+        getOptionLabel={(item) => item.name}
+        getOptionValue={(item) => String(item.id)}
+        noOptionsText="No scenarios"
+        sx={{ maxWidth: 360 }}
+      />
+      {!scenarioId ? (
+        <Typography variant="body2" color="text.secondary">
+          Choose a scenario to view its details.
+        </Typography>
+      ) : !row ? (
+        <LoadingState label="Loading scenario details" />
+      ) : (
+        <>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            <Typography variant="h5" sx={{ flex: 1, fontWeight: 600 }}>
+              {row.name}
+            </Typography>
+            {row.active ? <Chip color="success" label="Active Exercise" /> : null}
+          </Stack>
+          {row.dateTime ? (
+            <Typography variant="body2" color="text.secondary">
+              Scenario Date and Time: {formatDateTime(row.dateTime)}
+            </Typography>
+          ) : null}
+          {[
+            ['General Idea', row.generalIdea],
+            ['Opening Narrative', row.openingNarrative],
+            ['Special Idea', row.specialIdea],
+          ].map(([label, html]) => (
+            <CollapsibleField key={label} title={label} defaultOpen={false}>
+              <RichTextView html={html} />
+            </CollapsibleField>
+          ))}
+          <ExerciseFileAttachments filesBasePath={`/scenarios/${scenarioId}`} canWrite={false} />
+          {canManage ? (
+            <IconAction
+              label="Open Scenario Management"
+              icon={<EditOutlinedIcon fontSize="small" />}
+              onClick={() => navigate(`/exercise/scenarios/${scenarioId}`)}
+            />
+          ) : null}
+        </>
+      )}
+    </Stack>
+  )
+}
+
+export function ScenarioDetailsPage() {
+  return (
+    <ExerciseLayout>
+      <ScenarioDetails />
+    </ExerciseLayout>
   )
 }
 

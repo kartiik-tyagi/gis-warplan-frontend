@@ -52,8 +52,15 @@ import LoginPage from '../features/login/LoginPage'
 import { DemoChrome } from '../features/demo/DemoChrome'
 import { MessengerPage } from '../features/demo/MessengerPage'
 import { GameEditorPage, GameListPage, GamePreviewPage } from '../features/scenario/GamePages'
-import { NationalTerrainEditorPage, NationalTerrainPage, RmExecutiveDirectivesEditorPage, RmExecutiveDirectivesPage } from '../features/scenario/ExercisePlaceholderPages'
-import { ScenarioEditorPage, ScenarioListPage, ScenarioPreviewPage } from '../features/scenario/ScenarioPages'
+import {
+  CoscInstructionsEditorPage,
+  CoscInstructionsPage,
+  NationalTerrainEditorPage,
+  NationalTerrainPage,
+  RmExecutiveDirectivesEditorPage,
+  RmExecutiveDirectivesPage,
+} from '../features/scenario/ExercisePlaceholderPages'
+import { ScenarioDetailsPage, ScenarioEditorPage, ScenarioListPage, ScenarioPreviewPage } from '../features/scenario/ScenarioPages'
 import { useChrome } from '../features/session/useChrome'
 import { useSessionStore } from '../features/session/useSessionStore'
 import { ApplicationMenu } from '../shared/ui/ApplicationMenu'
@@ -142,6 +149,7 @@ export default function Shell() {
       <Route element={session ? <Workspace /> : <Navigate to="/login" replace />}>
         <Route path="/" element={null} />
         <Route path="/tools/file-editor" element={<FileEditorPage />} />
+        <Route path="/exercise/scenario-details" element={<ScenarioDetailsPage />} />
         <Route path="/exercise/scenarios" element={<ScenarioListPage />} />
         <Route path="/exercise/scenarios/:id/preview" element={<ScenarioPreviewPage />} />
         <Route path="/exercise/scenarios/:id" element={<ScenarioEditorPage />} />
@@ -152,6 +160,8 @@ export default function Shell() {
         <Route path="/exercise/games/:id" element={<GameEditorPage />} />
         <Route path="/exercise/national-terrain" element={<NationalTerrainPage />} />
         <Route path="/exercise/national-terrain/:id" element={<NationalTerrainEditorPage />} />
+        <Route path="/exercise/cosc-instructions" element={<CoscInstructionsPage />} />
+        <Route path="/exercise/cosc-instructions/:id" element={<CoscInstructionsEditorPage />} />
         <Route path="/map/servers" element={<MapServersPage />} />
         <Route path="/map/servers/:id" element={<MapServerEditorPage />} />
         <Route path="/map/layers" element={<MapLayersPage />} />

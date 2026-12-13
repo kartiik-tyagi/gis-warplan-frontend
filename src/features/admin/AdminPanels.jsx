@@ -26,6 +26,7 @@ import { LoadingState } from '../../shared/ui/LoadingState'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { useToastStore } from '../feedback/useToastStore'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
+import { rolesForAssignmentPicker } from '../../shared/auth/rolePicker'
 import { asTheme, selectableThemes } from './themeChoices'
 
 const cardSx = {
@@ -168,7 +169,7 @@ function UserEditor() {
     loadDirectory()
       .then((directory) => {
         if (!live) return
-        setRoles(directory.roles)
+        setRoles(rolesForAssignmentPicker(directory.roles))
         setSides(directory.sides)
         setThemes(directory.themes)
         if (isNew) {

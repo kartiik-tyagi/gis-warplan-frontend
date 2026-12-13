@@ -55,7 +55,7 @@ function LandHub() {
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
   const session = useSessionStore((state) => state.session)
-  const canEdit = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_STANDARD_ORBAT)
+  const canEdit = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_LAND)
   const [sides, setSides] = useState(null)
   const [searchParams, setSearchParams] = useSearchParams()
   const tab = searchParams.get('tab') || 'resources'
@@ -102,7 +102,7 @@ function LandHub() {
       tab={tab}
       onTabChange={(next) => setSearchParams({ tab: next, sideId })}
       canEdit={canEdit}
-      viewOnlyMessage="You can view Land Standard Data. Saving needs Manage Standard ORBAT."
+      viewOnlyMessage="You can view Land Standard Data. Saving needs Manage land."
       createAction={createAction}
     >
       <LandSideBook

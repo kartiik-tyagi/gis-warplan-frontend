@@ -34,11 +34,15 @@ function Mark({ label, children }) {
 }
 
 function Fact({ label, icon, children, grow = false, compact = false }) {
+  // Dropdown fields share the row; read-only labels only take the text they need.
+  const flex = compact || !grow
+    ? '0 1 auto'
+    : { xs: '1 1 100%', lg: '1 1 0' }
   return (
     <Box
       sx={{
         minWidth: 0,
-        flex: compact ? '0 1 auto' : grow ? { xs: '1 1 100%', lg: '1 1 0' } : { xs: '1 1 100%', lg: '0.7 1 0' },
+        flex,
         maxWidth: '100%',
         overflow: 'hidden',
         display: 'flex',
@@ -186,9 +190,23 @@ export function ScenarioContext() {
     }
   }
 
+  const selecting = session.canSelectScenario || session.canSelectGame
+
   return (
     <>
-      <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: { xs: 'wrap', lg: 'nowrap' }, minWidth: 0, width: '100%', overflow: 'hidden' }}>
+      <Stack
+        direction="row"
+        spacing={1.5}
+        useFlexGap
+        sx={{
+          alignItems: 'center',
+          flexWrap: { xs: 'wrap', lg: 'nowrap' },
+          minWidth: 0,
+          width: selecting ? '100%' : 'auto',
+          maxWidth: '100%',
+          overflow: 'hidden',
+        }}
+      >
         {session.canSelectScenario ? (
           <Fact grow label="Scenario" icon={<ChakravyuIcon fontSize="small" />}>
             <SearchSelect
@@ -210,7 +228,7 @@ export function ScenarioContext() {
             />
           </Fact>
         ) : (
-          <Fact label="Scenario" icon={<ChakravyuIcon fontSize="small" />}>
+          <Fact compact label="Scenario" icon={<ChakravyuIcon fontSize="small" />}>
             <Typography noWrap sx={{ fontSize: 15, lineHeight: '20px', fontWeight: 700 }} color={scenario?.name ? 'text.primary' : 'text.secondary'}>
               {scenario?.name || 'None active'}
             </Typography>
@@ -238,7 +256,7 @@ export function ScenarioContext() {
             />
           </Fact>
         ) : (
-          <Fact label="Game" icon={<DiceIcon fontSize="small" />}>
+          <Fact compact label="Game" icon={<DiceIcon fontSize="small" />}>
             <Typography noWrap sx={{ fontSize: 15, lineHeight: '20px', fontWeight: 700 }} color={session.activeGame.name ? 'text.primary' : 'text.secondary'}>
               {session.activeGame.name || 'None active'}
             </Typography>

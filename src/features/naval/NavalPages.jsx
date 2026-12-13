@@ -152,7 +152,7 @@ function NavalHub() {
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
   const session = useSessionStore((state) => state.session)
-  const canEdit = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_STANDARD_ORBAT)
+  const canEdit = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_NAVAL)
   const [sides, setSides] = useState(null)
   const [searchParams, setSearchParams] = useSearchParams()
   const tab = searchParams.get('tab') || 'aircraft'
@@ -203,7 +203,7 @@ function NavalHub() {
       tab={tab}
       onTabChange={(next) => setSearchParams({ tab: next, sideId })}
       canEdit={canEdit}
-      viewOnlyMessage="You can view Naval Standard Data. Saving needs Manage Standard ORBAT."
+      viewOnlyMessage="You can view Naval Standard Data. Saving needs Manage naval."
       createAction={createAction}
     >
       <NavalSideBook

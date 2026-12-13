@@ -24,6 +24,13 @@ export function clearEnumListMetaCache() {
   listsPending = null
 }
 
+/** Known lists that service managers may edit without Manage enums. */
+const WEAPON_CATEGORY_META = Object.freeze({
+  'air-weapon-category': { key: 'air-weapon-category', label: 'Air weapon category', sideSpecific: true, attributes: [] },
+  'land-weapon-category': { key: 'land-weapon-category', label: 'Land weapon category', sideSpecific: true, attributes: [] },
+  'naval-weapon-category': { key: 'naval-weapon-category', label: 'Naval weapon category', sideSpecific: true, attributes: [] },
+})
+
 /** All enum list definitions: `{ key, label, sideSpecific, attributes }`. Needs Manage enums. */
 export async function listEnumDefs() {
   if (listsCache) return listsCache
@@ -41,10 +48,19 @@ export async function listEnumDefs() {
 }
 
 export async function getEnumListMeta(listKey) {
-  const lists = await listEnumDefs()
-  const found = lists.find((item) => item.key === listKey)
-  if (!found) throw new Error('The list was not found.')
-  return found
+  try {
+    const lists = await listEnumDefs()
+    const found = lists.find((item) => item.key === listKey)
+    if (found) return found
+  } catch {
+    // Fall through to the local weapon-category definitions.
+  }
+  const fallback = WEAPON_CATEGORY_META[listKey]
+  if (fallback) return fallback
+  if (SIDE_ENUMS.has(listKey)) {
+    return { key: listKey, label: listKey, sideSpecific: true, attributes: [] }
+  }
+  throw new Error('The list was not found.')
 }
 
 export function enumUsesSide(listKey) {

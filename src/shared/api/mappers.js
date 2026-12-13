@@ -54,6 +54,8 @@ export function paletteFallback() {
 }
 
 export function roleLabel(code) {
+  if (code === 'SIDE_ADMINISTRATOR') return 'Side Apex'
+  if (code === 'COSC') return 'COSC'
   return String(code || '')
     .toLowerCase()
     .split('_')

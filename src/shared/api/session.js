@@ -1,4 +1,4 @@
-import { FunctionalityCodes, hasFunctionality } from '../auth/functionalityCodes'
+import { ALL_FUNCTIONALITY_CODES, FunctionalityCodes, hasFunctionality } from '../auth/functionalityCodes'
 import { navigationForFunctionalities, sectionsForFunctionalities } from '../auth/access'
 import { logger } from '../lib/logger'
 import { clockStart, plannedCenters, mapView as fallbackMapView } from './fixtures'
@@ -155,14 +155,32 @@ export async function buildSession(me) {
   if (!applicationName) {
     throw new ApiError('The application title was not provided.', 'BAD_RESPONSE')
   }
-  const functionalities = me.functionalityCodes || []
+  const isAdministrator = (me.roleCodes || []).includes('ADMINISTRATOR')
+  const functionalities = isAdministrator
+    ? [...ALL_FUNCTIONALITY_CODES]
+    : (me.functionalityCodes || [])
   const canScenario = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_SCENARIO)
+  const canViewScenario = hasFunctionality(functionalities, FunctionalityCodes.VIEW_SCENARIO)
   const canGame = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_GAME)
+  const canDirectives = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_RM_DIRECTIVES)
+  const canViewDirectives = hasFunctionality(functionalities, FunctionalityCodes.VIEW_RM_DIRECTIVES)
+  const canNationalAim = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_NATIONAL_AIM)
+  const canViewNationalAim = hasFunctionality(functionalities, FunctionalityCodes.VIEW_NATIONAL_AIM)
+  const canCosc = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_COSC_INSTRUCTIONS)
+
+  const needScenarios =
+    canScenario ||
+    canViewScenario ||
+    canGame ||
+    canDirectives ||
+    canViewDirectives ||
+    canNationalAim ||
+    canViewNationalAim
 
   const [themeRows, sides, scenarioRows, mapConfig] = await Promise.all([
     soft(get('/themes'), []),
     soft(get('/sides'), []),
-    canScenario || canGame ? soft(get('/scenarios'), []) : Promise.resolve([]),
+    needScenarios ? soft(get('/scenarios'), []) : Promise.resolve([]),
     soft(get('/map/config'), null),
   ])
 
@@ -174,7 +192,7 @@ export async function buildSession(me) {
     })
   }
 
-  const gameLists = canGame
+  const gameLists = canGame || canNationalAim || canCosc
     ? await Promise.all(scenarioRows.map((row) => soft(get(`/scenarios/${row.id}/games`), [])))
     : []
   const gameRows = gameLists.flat()

@@ -1,4 +1,4 @@
-import { FunctionalityCodes, hasFunctionality } from './functionalityCodes'
+import { FunctionalityCodes, hasFunctionality, MISC_FUNCTIONALITY_CODES } from './functionalityCodes'
 
 export function hasAny(functionalities, ...codes) {
   return codes.some((code) => hasFunctionality(functionalities, code))
@@ -14,6 +14,10 @@ export function canOpenDirectory(functionalities) {
     FunctionalityCodes.MANAGE_THEMES,
     FunctionalityCodes.MANAGE_NODE_TYPES,
     FunctionalityCodes.MANAGE_ENUMS,
+    FunctionalityCodes.MANAGE_AIR,
+    FunctionalityCodes.MANAGE_LAND,
+    FunctionalityCodes.MANAGE_NAVAL,
+    ...MISC_FUNCTIONALITY_CODES,
   )
 }
 
@@ -36,7 +40,7 @@ function item(id, label, icon) {
   return { id, label, icon }
 }
 
-/** Session-level navigation: only backend-supported tools. */
+/** Application-menu sections, gated by functionality. */
 export function navigationForFunctionalities(functionalities) {
   const groups = []
   if (hasFunctionality(functionalities, FunctionalityCodes.MAP_VIEW)) {
@@ -52,11 +56,35 @@ export function sectionsForFunctionalities(functionalities) {
   const sections = []
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_SCENARIO)) {
     sections.push({ id: 'scenario', kicker: 'Exercise', label: 'Scenario Management', icon: 'chakravyu' })
+  }
+  if (hasAny(functionalities, FunctionalityCodes.VIEW_SCENARIO, FunctionalityCodes.MANAGE_SCENARIO)) {
+    sections.push({ id: 'scenario-details', kicker: 'Exercise', label: 'Scenario Details', icon: 'chakravyu' })
+  }
+  if (
+    hasAny(
+      functionalities,
+      FunctionalityCodes.MANAGE_SCENARIO,
+      FunctionalityCodes.MANAGE_RM_DIRECTIVES,
+      FunctionalityCodes.VIEW_RM_DIRECTIVES,
+    )
+  ) {
     sections.push({ id: 'rm-executive-directives', kicker: 'Exercise', label: 'RM Executive Directives', icon: 'plans' })
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_GAME)) {
     sections.push({ id: 'game', kicker: 'Exercise', label: 'Game Management', icon: 'dice' })
+  }
+  if (
+    hasAny(
+      functionalities,
+      FunctionalityCodes.MANAGE_GAME,
+      FunctionalityCodes.MANAGE_NATIONAL_AIM,
+      FunctionalityCodes.VIEW_NATIONAL_AIM,
+    )
+  ) {
     sections.push({ id: 'national-terrain', kicker: 'Exercise', label: 'National and Military Aim', icon: 'layers' })
+  }
+  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_COSC_INSTRUCTIONS)) {
+    sections.push({ id: 'cosc-instructions', kicker: 'Exercise', label: 'COSC Instructions', icon: 'plans' })
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_MAP)) {
     sections.push({ id: 'map-servers', kicker: 'Map', label: 'Map Servers', icon: 'settings' })
@@ -72,10 +100,16 @@ export function sectionsForFunctionalities(functionalities) {
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_NODE_TYPES)) {
     sections.push({ id: 'node-types', kicker: 'Standard Data', label: 'Node Types', icon: 'table' })
   }
-  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_STANDARD_ORBAT)) {
+  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_AIR)) {
     sections.push({ id: 'air', kicker: 'Standard Data', label: 'Air', icon: 'orbat' })
+  }
+  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_LAND)) {
     sections.push({ id: 'land', kicker: 'Standard Data', label: 'Land', icon: 'orbat' })
+  }
+  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_NAVAL)) {
     sections.push({ id: 'naval', kicker: 'Standard Data', label: 'Naval', icon: 'orbat' })
+  }
+  if (hasAny(functionalities, ...MISC_FUNCTIONALITY_CODES)) {
     sections.push({ id: 'misc', kicker: 'Standard Data', label: 'Miscellaneous', icon: 'orbat' })
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_USERS)) {
@@ -105,7 +139,9 @@ export function sectionsForFunctionalities(functionalities) {
 /** Application-menu sections that open in the work window over the map. */
 export const SECTION_ROUTE = Object.freeze({
   scenario: '/exercise/scenarios',
+  'scenario-details': '/exercise/scenario-details',
   'rm-executive-directives': '/exercise/rm-executive-directives',
+  'cosc-instructions': '/exercise/cosc-instructions',
   game: '/exercise/games',
   'national-terrain': '/exercise/national-terrain',
   'map-servers': '/map/servers',
@@ -134,7 +170,9 @@ export const SECTION_ROUTE = Object.freeze({
 
 const SECTION_TITLE = Object.freeze({
   scenario: 'Scenario Management',
+  'scenario-details': 'Scenario Details',
   'rm-executive-directives': 'RM Executive Directives',
+  'cosc-instructions': 'COSC Instructions',
   game: 'Game Management',
   'national-terrain': 'National and Military Aim',
   'map-servers': 'Map Servers',

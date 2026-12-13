@@ -31,12 +31,14 @@ import { loadMiscBook, saveMiscBook } from './miscApi'
 import { emptyMiscBook, removeById, uid, upsertById } from './miscModel'
 
 const TABS = [
-  { id: 'lrv', label: 'LRV' },
-  { id: 'radars', label: 'Radar' },
-  { id: 'sagw', label: 'SAGW' },
-  { id: 'uav', label: 'UAV' },
-  { id: 'ucav', label: 'UCAV' },
+  { id: 'lrv', label: 'LRV', code: FunctionalityCodes.MANAGE_LRV },
+  { id: 'radars', label: 'Radar', code: FunctionalityCodes.MANAGE_RADAR },
+  { id: 'sagw', label: 'SAGW', code: FunctionalityCodes.MANAGE_SAGW },
+  { id: 'uav', label: 'UAV', code: FunctionalityCodes.MANAGE_UAV },
+  { id: 'ucav', label: 'UCAV', code: FunctionalityCodes.MANAGE_UCAV },
 ]
+
+const TAB_CODE = Object.freeze(Object.fromEntries(TABS.map((tab) => [tab.id, tab.code])))
 
 const CATALOGUE = {
   lrv: {
@@ -148,11 +150,22 @@ function MiscHub() {
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
   const session = useSessionStore((state) => state.session)
-  const canEdit = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_STANDARD_ORBAT)
+  const functionalities = session?.functionalities
+  const visibleTabs = TABS.filter((item) => hasFunctionality(functionalities, item.code))
   const [sides, setSides] = useState(null)
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab = searchParams.get('tab') || 'lrv'
+  const requestedTab = searchParams.get('tab') || ''
+  const tab = visibleTabs.some((item) => item.id === requestedTab)
+    ? requestedTab
+    : (visibleTabs[0]?.id || 'lrv')
   const sideId = searchParams.get('sideId') || ''
+  const canEdit = hasFunctionality(functionalities, TAB_CODE[tab])
+
+  useEffect(() => {
+    if (!visibleTabs.length) return
+    if (requestedTab === tab) return
+    setSearchParams({ tab, ...(sideId ? { sideId } : {}) }, { replace: true })
+  }, [requestedTab, setSearchParams, sideId, tab, visibleTabs.length])
 
   useEffect(() => {
     let live = true
@@ -174,9 +187,12 @@ function MiscHub() {
   }, [push, setSearchParams, sideId, tab])
 
   if (!sides) return <LoadingState label="Loading sides" />
+  if (!visibleTabs.length) {
+    return <Alert severity="info">No Miscellaneous catalogues are available for this account.</Alert>
+  }
 
   const catalogue = CATALOGUE[tab]
-  const createAction = catalogue ? (
+  const createAction = catalogue && canEdit ? (
     <CreateAction
       label={TABS.find((item) => item.id === tab)?.label || 'Add'}
       onClick={() => navigate(`/standard/misc/${catalogue.route}/new?sideId=${sideId}`)}
@@ -188,11 +204,11 @@ function MiscHub() {
       sides={sides}
       sideId={sideId}
       onSideChange={(id) => setSearchParams({ tab, sideId: id })}
-      tabs={TABS}
+      tabs={visibleTabs}
       tab={tab}
       onTabChange={(next) => setSearchParams({ tab: next, sideId })}
       canEdit={canEdit}
-      viewOnlyMessage="You can view Miscellaneous Standard Data. Saving needs Manage Standard ORBAT."
+      viewOnlyMessage="You can view this catalogue. Saving needs the matching Manage permission."
       createAction={createAction}
     >
       <MiscSideBook

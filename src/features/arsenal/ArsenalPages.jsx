@@ -215,7 +215,13 @@ function CategoryEditor({ service, homePath }) {
 
 function WeaponEditor({ service, homePath }) {
   const session = useSessionStore((state) => state.session)
+  const serviceCode = String(service).toUpperCase() === 'LAND'
+    ? FunctionalityCodes.MANAGE_LAND
+    : String(service).toUpperCase() === 'NAVAL'
+      ? FunctionalityCodes.MANAGE_NAVAL
+      : FunctionalityCodes.MANAGE_AIR
   const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
+    || hasFunctionality(session?.functionalities, serviceCode)
   const { id } = useParams()
   const [searchParams] = useSearchParams()
   const sideId = searchParams.get('sideId') || ''

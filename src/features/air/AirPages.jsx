@@ -57,7 +57,7 @@ function AirHub() {
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
   const session = useSessionStore((state) => state.session)
-  const canEdit = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_STANDARD_ORBAT)
+  const canEdit = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_AIR)
   const [sides, setSides] = useState(null)
   const [searchParams, setSearchParams] = useSearchParams()
   const rawTab = searchParams.get('tab') || 'aircraft'
@@ -109,7 +109,7 @@ function AirHub() {
       tab={tab}
       onTabChange={(next) => setSearchParams({ tab: next, sideId })}
       canEdit={canEdit}
-      viewOnlyMessage="You can view Air Standard Data. Saving needs Manage Standard ORBAT."
+      viewOnlyMessage="You can view Air Standard Data. Saving needs Manage air."
       createAction={createAction}
     >
       <AirSideBook
