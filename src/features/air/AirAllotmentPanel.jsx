@@ -123,19 +123,15 @@ export function AirAllotmentPanel({ node, air, editable, onChange, onBack }) {
       </Stack>
 
       {!canHost ? (
-        <Alert severity="warning">
-          This base has no aircraft capacity, so aircraft cannot be allotted here. Side holdings are unchanged — set capacity on the airbase node if it should host aircraft.
-        </Alert>
+        <Alert severity="warning">No aircraft capacity.</Alert>
       ) : atBase > capacity ? (
         <Alert severity="warning">
-          Allotted aircraft ({atBase}) exceed this base capacity ({capacity}). Reduce allotments before saving.
+          Allotted aircraft ({atBase}) exceed this base capacity ({capacity}).
         </Alert>
       ) : null}
 
       {!aircraftRows.length && !weaponRows.length ? (
-        <Alert severity="info">
-          Create aircraft/weapons and set side holdings under Standard Data → Air, then allot them here.
-        </Alert>
+        <Typography variant="body2" color="text.secondary">No allotments yet.</Typography>
       ) : null}
 
       {aircraftRows.length ? (

@@ -109,7 +109,6 @@ function AirHub() {
       tab={tab}
       onTabChange={(next) => setSearchParams({ tab: next, sideId })}
       canEdit={canEdit}
-      viewOnlyMessage="You can view Air Standard Data. Saving needs Manage air."
       createAction={createAction}
     >
       <AirSideBook
@@ -170,7 +169,7 @@ function AirSideBook({ sideId, tab, canEdit, onOpen }) {
 
   if (orbat === undefined) return <LoadingState label="Loading air data" />
   if (!orbat) {
-    return <Alert severity="warning">This side has no standard ORBAT yet. Open ORBAT and create the side root first.</Alert>
+    return <Alert severity="warning">No standard ORBAT yet.</Alert>
   }
 
   if (tab === 'aircraft') {
@@ -385,9 +384,7 @@ function WeaponConfigTab({ air, disabled, onSave }) {
 
   if (!draft.aircraft.length || !draft.weapons.length) {
     return (
-      <Alert severity="info">
-        Create at least one aircraft and one weapon first, then configure which weapons each aircraft carries.
-      </Alert>
+      <Typography variant="body2" color="text.secondary">No aircraft or weapons yet.</Typography>
     )
   }
 

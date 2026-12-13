@@ -8,7 +8,6 @@ import { del, httpBlob } from '../../shared/api/http'
 import { IconAction } from '../../shared/ui/IconAction'
 
 const ACCEPT = '.txt,.doc,.docx,.pdf,.jpg,.jpeg,.png,.gif,.webp'
-const ACCEPT_LABEL = 'TXT, DOC, DOCX, PDF, JPG, JPEG, PNG, GIF, WEBP'
 const MAX_BYTES = 50 * 1024 * 1024
 const MAX_LABEL = '50 MB'
 
@@ -254,13 +253,7 @@ export function ScenarioAttachment({
       <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
         Attachment
       </Typography>
-      {!disabled ? (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
-          Allowed types: {ACCEPT_LABEL}. Max size: {MAX_LABEL}.
-        </Typography>
-      ) : (
-        <Box sx={{ mb: 1.5 }} />
-      )}
+      <Box sx={{ mb: 1.5 }} />
 
       <input ref={inputRef} type="file" accept={ACCEPT} hidden onChange={onFile} />
 

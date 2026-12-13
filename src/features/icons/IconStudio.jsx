@@ -972,7 +972,7 @@ export function IconStudio({ open, mode = 'create', directory = '', path = '', i
       <DialogContent dividers>
         <Stack spacing={1.5}>
           {error ? <Alert severity="error">{error}</Alert> : null}
-          {lossy ? <Alert severity="warning">Some parts of the original drawing cannot be edited here. Saving still writes a new file and leaves the original unchanged.</Alert> : null}
+          {lossy ? <Alert severity="warning">Some parts of this drawing cannot be edited.</Alert> : null}
           {loading ? <LoadingState label="Opening icon" /> : (
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) 240px' }, gap: 1.5, alignItems: 'start' }}>
               <Stack spacing={0.75} sx={{ minWidth: 0 }}>

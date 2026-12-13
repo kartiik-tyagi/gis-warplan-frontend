@@ -77,7 +77,7 @@ export function ServiceArsenalList({ sideId, service, kind, canEdit, onOpen }) {
 
   if (orbat === undefined) return <LoadingState label="Loading weapons" />
   if (!orbat && kind !== 'categories') {
-    return <Alert severity="warning">This side has no standard ORBAT yet. Open ORBAT and create the side root first.</Alert>
+    return <Alert severity="warning">No standard ORBAT yet.</Alert>
   }
 
   if (kind === 'categories') {

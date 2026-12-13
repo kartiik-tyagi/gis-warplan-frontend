@@ -340,9 +340,6 @@ export function MapPublishPage() {
                   Add files
                   <input hidden multiple type="file" accept=".zip,.geojson,.json,.tif,.tiff,.dt0,.dt1,.dt2,.dted" onChange={(event) => onFiles(event.target.files)} />
                 </Button>
-                <Typography variant="caption" color="text.secondary">
-                  Allowed types: ZIP, GeoJSON, JSON, TIF, TIFF, DT0, DT1, DT2, DTED. Max size: 100 MB per file.
-                </Typography>
                 <Typography variant="body2" color="text.secondary">{items.length} file(s) selected</Typography>
                 <Button variant="contained" disabled={!items.length || !serverId} onClick={() => setStep(1)}>Next</Button>
               </Stack>
@@ -1253,7 +1250,6 @@ export function MapLayerGroupEditorPage() {
                 form={form}
                 errors={errors}
                 onChange={(name, value) => { setCodeTouched(true); change(name, value) }}
-                helperText={!codeTouched ? 'Filled in from the label.' : undefined}
                 sx={{ flex: '1 1 10rem' }}
               />
               <Field
@@ -1263,9 +1259,8 @@ export function MapLayerGroupEditorPage() {
                 form={form}
                 errors={errors}
                 onChange={change}
-                placeholder={isNew ? 'On top' : undefined}
+                placeholder=""
                 slotProps={{ inputLabel: { shrink: true } }}
-                helperText={isNew ? 'Higher draws on top. Blank puts it on top.' : 'Higher draws on top.'}
                 sx={{ flex: '1 1 9rem' }}
               />
               <Field
@@ -1274,7 +1269,6 @@ export function MapLayerGroupEditorPage() {
                 form={form}
                 errors={errors}
                 onChange={change}
-                helperText="Blank = every side. Comma-separated ids for who may see this group."
                 sx={{ flex: '1 1 12rem' }}
               />
             </Stack>
@@ -1311,7 +1305,7 @@ export function MapLayerGroupEditorPage() {
                     </li>
                   )
                 }}
-                noOptionsText={form.gisServerId ? 'Every layer on this server is already in the group.' : 'Choose a GIS server first.'}
+                noOptionsText={form.gisServerId ? 'Every layer on this server is already in the group.' : 'No GIS server'}
                 disabled={!form.gisServerId}
                 renderInput={(params) => <TextField {...params} label="Add layers" placeholder={adding.length ? '' : 'Search layers'} />}
                 sx={{ flex: 1, minWidth: 0 }}
@@ -1320,9 +1314,6 @@ export function MapLayerGroupEditorPage() {
                 Add
               </Button>
             </Stack>
-            <Typography variant="caption" color="text.secondary">
-              Top of the list draws on top. Added layers go on top.
-            </Typography>
             {!rows.length ? (
               <Box sx={{ py: 3, textAlign: 'center', border: 1, borderColor: 'divider', borderStyle: 'dashed', borderRadius: 1.5 }}>
                 <Typography variant="body2" color="text.secondary">No layers in this group yet.</Typography>

@@ -293,7 +293,7 @@ function UserEditor() {
       {isNew ? (
         <>
           <TextField label="Name" value={name} onChange={(event) => setName(event.target.value)} fullWidth required />
-          <TextField label="Password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} helperText="At least 3 characters" fullWidth required />
+          <TextField label="Password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} fullWidth required />
           <SearchSelect multiple required label="Roles" options={roles} value={roleIds} onChange={setRoleIds} getOptionLabel={(role) => role.name} getOptionValue={(role) => role.id} />
           <SearchSelect label="Side" clearLabel="No Side" options={sides} value={sideId} onChange={setSideId} getOptionLabel={(side) => side.name} getOptionValue={(side) => String(side.id)} />
           <ThemeField themes={themes} value={themeId} onChange={setThemeId} holderKind="USER" allowEmpty={Boolean(sideId)} />

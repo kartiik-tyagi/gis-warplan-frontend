@@ -1,4 +1,4 @@
-import { Alert, Box, Stack, Typography } from '@mui/material'
+import { Box, Stack } from '@mui/material'
 import { PagedTabBar } from './PagedTabBar'
 import { SearchSelect } from './SearchSelect'
 import { EnumSelect } from './EnumSelect'
@@ -16,7 +16,6 @@ export function StandardDataHub({
   tab,
   onTabChange,
   canEdit = false,
-  viewOnlyMessage,
   createAction = null,
   children,
 }) {
@@ -36,10 +35,7 @@ export function StandardDataHub({
             getOptionValue={(side) => String(side.id)}
           />
         </Box>
-        {!canEdit && viewOnlyMessage ? <Alert severity="info">{viewOnlyMessage}</Alert> : null}
-        {!sideId ? (
-          <Typography variant="body2" color="text.secondary">Choose a side.</Typography>
-        ) : (
+        {!sideId ? null : (
           <>
             <PagedTabBar
               tabs={tabs}

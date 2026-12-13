@@ -188,7 +188,7 @@ function MiscHub() {
 
   if (!sides) return <LoadingState label="Loading sides" />
   if (!visibleTabs.length) {
-    return <Alert severity="info">No Miscellaneous catalogues are available for this account.</Alert>
+    return <Typography variant="body2" color="text.secondary">No catalogues yet.</Typography>
   }
 
   const catalogue = CATALOGUE[tab]
@@ -208,7 +208,6 @@ function MiscHub() {
       tab={tab}
       onTabChange={(next) => setSearchParams({ tab: next, sideId })}
       canEdit={canEdit}
-      viewOnlyMessage="You can view this catalogue. Saving needs the matching Manage permission."
       createAction={createAction}
     >
       <MiscSideBook
@@ -260,7 +259,7 @@ function MiscSideBook({ sideId, tab, canEdit, onOpen }) {
 
   if (orbat === undefined) return <LoadingState label="Loading miscellaneous data" />
   if (!orbat) {
-    return <Alert severity="warning">This side has no standard ORBAT yet. Open ORBAT and create the side root first.</Alert>
+    return <Alert severity="warning">No standard ORBAT yet.</Alert>
   }
 
   const def = CATALOGUE[tab]

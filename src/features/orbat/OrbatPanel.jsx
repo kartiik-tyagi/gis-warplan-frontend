@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Box,
@@ -476,8 +476,10 @@ export default function OrbatPanel() {
 
   useEffect(() => () => useOrbatPicture.getState().hide(), [])
 
+  const lastPlaceToken = useRef(0)
   useEffect(() => {
-    if (!placeToken) return
+    if (!placeToken || placeToken === lastPlaceToken.current) return
+    lastPlaceToken.current = placeToken
     const place = useOrbatPicture.getState().place
     if (!place?.nodeTypeId) return
     if (!place.chooseParent && !place.parentId) return
@@ -491,6 +493,7 @@ export default function OrbatPanel() {
         longitude: roundCoordinate(place.longitude),
       },
     })
+    useOrbatPicture.setState({ place: null })
   }, [placeToken])
 
   useEffect(() => {
@@ -662,6 +665,11 @@ export default function OrbatPanel() {
     setSideId(String(created.id))
     const rows = await get('/themes')
     setThemes(rows.map(asTheme))
+    try {
+      setStandard(await api.getStandardOrbat(created.id))
+    } catch {
+      setStandard(undefined)
+    }
     push(`Side ${created.name} created.`, 'success')
   }
 
@@ -834,7 +842,6 @@ export default function OrbatPanel() {
             value={scenarioId}
             onChange={(id) => guard(() => setScenarioId(id))}
             disabled={!scenarios.length}
-            helperText={!scenarios.length ? 'Needs Manage Scenario' : undefined}
             getOptionLabel={(item) => `${item.name}${item.active ? ' · active' : ''}`}
             getOptionValue={(item) => item.id}
             sx={fieldGrow}
@@ -908,13 +915,13 @@ export default function OrbatPanel() {
         <Caption>
           {tab === 'standard'
             ? !sideRows.length
-              ? 'No sides yet. Open Users and sides to add a side first.'
+              ? 'No sides yet'
               : standard === null
-                ? 'This side has no standard ORBAT yet.'
-                : 'Choose a side.'
+                ? 'No standard ORBAT yet'
+                : 'Choose a side'
             : !gameId
-              ? 'Choose a scenario and a game.'
-              : 'This game has no playing ORBAT yet. Add a side.'}
+              ? 'Choose a game'
+              : 'No playing ORBAT yet'}
         </Caption>
       ) : null}
 

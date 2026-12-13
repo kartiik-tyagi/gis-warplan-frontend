@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Box,
-  Button,
   Chip,
   Divider,
   List,
@@ -15,12 +14,10 @@ import {
 } from '@mui/material'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import AttachFileIcon from '@mui/icons-material/AttachFile'
-import CloseIcon from '@mui/icons-material/Close'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
-import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined'
 import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
-import { del, get, post, postForm, put } from '../../shared/api/http'
+import { del, get, post, put } from '../../shared/api/http'
 import { formatDateTime } from '../../shared/lib/formatDateTime'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { CollapsibleField } from '../../shared/ui/CollapsibleField'
@@ -34,9 +31,7 @@ import { RichTextView, richTextPlain } from '../../shared/ui/richtext/RichTextVi
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
 import { ExerciseLayout } from './ExerciseLayout'
-import { ExerciseFileAttachments, EXERCISE_FILE_ACCEPT } from './ExerciseFileAttachments'
-
-const ACCEPT = '.txt,.doc,.docx,.pdf,.jpg,.jpeg,.png,.gif,.webp'
+import { ExerciseFileAttachments, uploadExerciseFiles } from './ExerciseFileAttachments'
 
 function toLocalInput(value) {
   if (!value) return ''
@@ -45,73 +40,21 @@ function toLocalInput(value) {
   return text
 }
 
-function AttachmentBox({
-  fileName,
-  canWrite,
-  busy,
-  fileInputRef,
-  onPick,
-  onClear,
-  onBrowse,
-}) {
-  return (
-    <Box
-      sx={{
-        p: 1.5,
-        border: 1,
-        borderColor: 'divider',
-        borderRadius: 1,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 1.5,
-        flexWrap: 'wrap',
-      }}
-    >
-      <input ref={fileInputRef} type="file" accept={ACCEPT} hidden onChange={onPick} />
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, flex: 1 }}>
-        <AttachFileIcon fontSize="small" color="action" />
-        <Typography variant="body2" noWrap color={fileName ? 'text.primary' : 'text.secondary'}>
-          {fileName || 'No file attached'}
-        </Typography>
-      </Stack>
-      {canWrite ? (
-        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-          {fileName ? (
-            <IconAction
-              label="Remove file"
-              icon={<CloseIcon fontSize="small" />}
-              disabled={busy}
-              onClick={onClear}
-            />
-          ) : null}
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<UploadFileOutlinedIcon fontSize="small" />}
-            disabled={busy}
-            onClick={onBrowse}
-            sx={{ textTransform: 'none' }}
-          >
-            {fileName ? 'Change File' : 'Attach File'}
-          </Button>
-        </Stack>
-      ) : null}
-    </Box>
-  )
-}
-
 export function RmExecutiveDirectivesPage() {
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
   const session = useSessionStore((state) => state.session)
   const canWrite = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_RM_DIRECTIVES)
+  const lockToActive = !canWrite && !hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_SCENARIO)
   const [searchParams, setSearchParams] = useSearchParams()
-  const scenarioId = searchParams.get('scenarioId') || session?.activeScenarioId || ''
-  const [scenarios, setScenarios] = useState(null)
+  const scenarioId = lockToActive
+    ? (session?.activeScenarioId || '')
+    : (searchParams.get('scenarioId') || session?.activeScenarioId || '')
+  const [scenarios, setScenarios] = useState(lockToActive ? EMPTY_LIST : null)
   const [items, setItems] = useState(null)
 
   useEffect(() => {
+    if (lockToActive) return undefined
     let live = true
     ;(async () => {
       try {
@@ -128,7 +71,7 @@ export function RmExecutiveDirectivesPage() {
       }
     })()
     return () => { live = false }
-  }, [push, scenarioId, setSearchParams])
+  }, [lockToActive, push, scenarioId, setSearchParams])
 
   useEffect(() => {
     if (!scenarioId) {
@@ -155,17 +98,19 @@ export function RmExecutiveDirectivesPage() {
     <ExerciseLayout
       actions={
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-          <SearchSelect
-            size="small"
-            label="Scenario"
-            options={scenarios}
-            value={scenarioId}
-            onChange={(id) => setSearchParams(id ? { scenarioId: String(id) } : {}, { replace: true })}
-            getOptionLabel={(row) => row.name}
-            getOptionValue={(row) => String(row.id)}
-            noOptionsText="No scenarios"
-            sx={{ minWidth: 220 }}
-          />
+          {lockToActive ? null : (
+            <SearchSelect
+              size="small"
+              label="Scenario"
+              options={scenarios}
+              value={scenarioId}
+              onChange={(id) => setSearchParams(id ? { scenarioId: String(id) } : {}, { replace: true })}
+              getOptionLabel={(row) => row.name}
+              getOptionValue={(row) => String(row.id)}
+              noOptionsText="No scenarios"
+              sx={{ minWidth: 220 }}
+            />
+          )}
           {canWrite && scenarioId ? (
             <CreateAction
               label="New Directive"
@@ -176,14 +121,11 @@ export function RmExecutiveDirectivesPage() {
       }
     >
       {!scenarioId ? (
-        <EmptyState title="Choose a scenario" message="Pick a scenario to list its RM Executive Directives." />
+        <EmptyState title={lockToActive ? 'No active scenario' : 'Choose a scenario'} />
       ) : items == null ? (
         <LoadingState label="Loading directives" />
       ) : !items.length ? (
-        <EmptyState
-          title="No RM Executive Directives yet"
-          message="Create a directive to capture the Side, Date and Time, directive text, and supporting attachment."
-        />
+        <EmptyState title="No RM Executive Directives yet" />
       ) : (
         <List disablePadding sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
           {items.map((item, index) => (
@@ -242,12 +184,10 @@ export function RmExecutiveDirectivesEditorPage() {
   const [sideId, setSideId] = useState('')
   const [dateTime, setDateTime] = useState('')
   const [directive, setDirective] = useState('')
-  const [fileName, setFileName] = useState('')
-  const [pendingFile, setPendingFile] = useState(null)
+  const [pendingFiles, setPendingFiles] = useState([])
   const [loaded, setLoaded] = useState(isNew)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const fileInputRef = useRef(null)
 
   useEffect(() => {
     let live = true
@@ -269,7 +209,6 @@ export function RmExecutiveDirectivesEditorPage() {
         setSideId(row.sideId == null ? '' : String(row.sideId))
         setDateTime(toLocalInput(row.dateTime))
         setDirective(row.directive || '')
-        setFileName(row.attachedFile || '')
         setLoaded(true)
       })
       .catch((err) => {
@@ -279,37 +218,6 @@ export function RmExecutiveDirectivesEditorPage() {
       })
     return () => { live = false }
   }, [id, isNew, listPath, navigate, push])
-
-  const onFileChange = (event) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    setPendingFile(file)
-    setFileName(file.name)
-  }
-
-  const clearFile = async () => {
-    if (isNew || !fileName) {
-      setPendingFile(null)
-      setFileName('')
-      return
-    }
-    if (pendingFile) {
-      setPendingFile(null)
-      setFileName('')
-      return
-    }
-    setBusy(true)
-    try {
-      await del(`/directives/${id}/attachment`)
-      setFileName('')
-      push('Attachment removed.', 'info')
-    } catch (err) {
-      push(err?.message || 'Attachment could not be removed.', 'error')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const onSave = async (event) => {
     event.preventDefault()
@@ -337,10 +245,8 @@ export function RmExecutiveDirectivesEditorPage() {
       } else {
         await put(`/directives/${id}`, body)
       }
-      if (pendingFile) {
-        const formData = new FormData()
-        formData.append('file', pendingFile)
-        await postForm(`/directives/${savedId}/files`, formData)
+      if (pendingFiles.length) {
+        await uploadExerciseFiles(`/directives/${savedId}`, pendingFiles)
       }
       push(isNew ? 'RM Executive Directive created.' : 'RM Executive Directive updated.', 'success')
       navigate(listPath)
@@ -371,7 +277,6 @@ export function RmExecutiveDirectivesEditorPage() {
     <ExerciseLayout>
       <Stack component="form" onSubmit={onSave} spacing={2}>
         {error ? <Alert severity="error">{error}</Alert> : null}
-        {!canWrite ? <Alert severity="info">You can view this directive. Saving needs Manage RM executive directives.</Alert> : null}
 
         <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
           <IconAction
@@ -415,7 +320,6 @@ export function RmExecutiveDirectivesEditorPage() {
               label=""
               value={directive}
               onChange={setDirective}
-              placeholder="Enter the RM Executive Directive…"
               minHeight={140}
             />
           ) : (
@@ -424,19 +328,12 @@ export function RmExecutiveDirectivesEditorPage() {
         </CollapsibleField>
 
         {isNew ? (
-          <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
-            <input ref={fileInputRef} type="file" accept={EXERCISE_FILE_ACCEPT} hidden onChange={onFileChange} />
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <Typography variant="body2" color={pendingFile ? 'text.primary' : 'text.secondary'}>
-                {pendingFile?.name || 'Optional file on save'}
-              </Typography>
-              {canWrite ? (
-                <Button size="small" variant="outlined" onClick={() => fileInputRef.current?.click()} disabled={busy}>
-                  Choose file
-                </Button>
-              ) : null}
-            </Stack>
-          </Box>
+          <ExerciseFileAttachments
+            pendingFiles={pendingFiles}
+            onPendingFilesChange={setPendingFiles}
+            canWrite={canWrite}
+            disabled={busy}
+          />
         ) : (
           <ExerciseFileAttachments filesBasePath={`/directives/${id}`} canWrite={canWrite} disabled={busy} />
         )}
@@ -471,14 +368,20 @@ export function NationalTerrainPage() {
   const push = useToastStore((state) => state.push)
   const session = useSessionStore((state) => state.session)
   const canWrite = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_NATIONAL_AIM)
+  const lockToActive = !canWrite && !hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_GAME)
   const [searchParams, setSearchParams] = useSearchParams()
-  const scenarioId = searchParams.get('scenarioId') || session?.activeScenarioId || ''
-  const gameId = searchParams.get('gameId') || session?.activeGame?.id || ''
-  const [scenarios, setScenarios] = useState(null)
+  const scenarioId = lockToActive
+    ? (session?.activeScenarioId || '')
+    : (searchParams.get('scenarioId') || session?.activeScenarioId || '')
+  const gameId = lockToActive
+    ? (session?.activeGame?.id || '')
+    : (searchParams.get('gameId') || session?.activeGame?.id || '')
+  const [scenarios, setScenarios] = useState(lockToActive ? EMPTY_LIST : null)
   const [games, setGames] = useState(EMPTY_LIST)
   const [items, setItems] = useState(null)
 
   useEffect(() => {
+    if (lockToActive) return undefined
     let live = true
     ;(async () => {
       try {
@@ -495,9 +398,13 @@ export function NationalTerrainPage() {
       }
     })()
     return () => { live = false }
-  }, [push, scenarioId, setSearchParams])
+  }, [lockToActive, push, scenarioId, setSearchParams])
 
   useEffect(() => {
+    if (lockToActive) {
+      setGames(EMPTY_LIST)
+      return undefined
+    }
     if (!scenarioId) {
       setGames(EMPTY_LIST)
       return undefined
@@ -516,7 +423,7 @@ export function NationalTerrainPage() {
         if (live) setGames(EMPTY_LIST)
       })
     return () => { live = false }
-  }, [gameId, scenarioId, setSearchParams])
+  }, [gameId, lockToActive, scenarioId, setSearchParams])
 
   useEffect(() => {
     if (!gameId) {
@@ -543,31 +450,35 @@ export function NationalTerrainPage() {
     <ExerciseLayout
       actions={
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-          <SearchSelect
-            size="small"
-            label="Scenario"
-            options={scenarios}
-            value={scenarioId}
-            onChange={(id) => setSearchParams(id ? { scenarioId: String(id) } : {}, { replace: true })}
-            getOptionLabel={(row) => row.name}
-            getOptionValue={(row) => String(row.id)}
-            noOptionsText="No scenarios"
-            sx={{ minWidth: 200 }}
-          />
-          <SearchSelect
-            size="small"
-            label="Game"
-            options={games}
-            value={gameId}
-            onChange={(id) => setSearchParams({
-              ...(scenarioId ? { scenarioId: String(scenarioId) } : {}),
-              ...(id ? { gameId: String(id) } : {}),
-            }, { replace: true })}
-            getOptionLabel={(row) => row.name}
-            getOptionValue={(row) => String(row.id)}
-            noOptionsText="No games"
-            sx={{ minWidth: 200 }}
-          />
+          {lockToActive ? null : (
+            <>
+              <SearchSelect
+                size="small"
+                label="Scenario"
+                options={scenarios}
+                value={scenarioId}
+                onChange={(id) => setSearchParams(id ? { scenarioId: String(id) } : {}, { replace: true })}
+                getOptionLabel={(row) => row.name}
+                getOptionValue={(row) => String(row.id)}
+                noOptionsText="No scenarios"
+                sx={{ minWidth: 200 }}
+              />
+              <SearchSelect
+                size="small"
+                label="Game"
+                options={games}
+                value={gameId}
+                onChange={(id) => setSearchParams({
+                  ...(scenarioId ? { scenarioId: String(scenarioId) } : {}),
+                  ...(id ? { gameId: String(id) } : {}),
+                }, { replace: true })}
+                getOptionLabel={(row) => row.name}
+                getOptionValue={(row) => String(row.id)}
+                noOptionsText="No games"
+                sx={{ minWidth: 200 }}
+              />
+            </>
+          )}
           {canWrite && gameId ? (
             <CreateAction
               label="New Aim"
@@ -578,14 +489,11 @@ export function NationalTerrainPage() {
       }
     >
       {!gameId ? (
-        <EmptyState title="Choose a game" message="Pick a scenario and a game to list National and Military Aims." />
+        <EmptyState title={lockToActive ? 'No active game' : 'Choose a game'} />
       ) : items == null ? (
         <LoadingState label="Loading aims" />
       ) : !items.length ? (
-        <EmptyState
-          title="No National and Military Aims yet"
-          message="Create an entry to capture the Side, National Aim, Military Aim, and supporting document."
-        />
+        <EmptyState title="No National and Military Aims yet" />
       ) : (
         <List disablePadding sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
           {items.map((item, index) => (
@@ -647,12 +555,10 @@ export function NationalTerrainEditorPage() {
   const [sideId, setSideId] = useState('')
   const [nationalAim, setNationalAim] = useState('')
   const [militaryAim, setMilitaryAim] = useState('')
-  const [fileName, setFileName] = useState('')
-  const [pendingFile, setPendingFile] = useState(null)
+  const [pendingFiles, setPendingFiles] = useState([])
   const [loaded, setLoaded] = useState(isNew)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const fileInputRef = useRef(null)
 
   useEffect(() => {
     let live = true
@@ -674,7 +580,6 @@ export function NationalTerrainEditorPage() {
         setSideId(row.sideId == null ? '' : String(row.sideId))
         setNationalAim(row.nationalAim || '')
         setMilitaryAim(row.militaryAim || '')
-        setFileName(row.attachedFile || '')
         setLoaded(true)
       })
       .catch((err) => {
@@ -684,37 +589,6 @@ export function NationalTerrainEditorPage() {
       })
     return () => { live = false }
   }, [id, isNew, listPath, navigate, push])
-
-  const onFileChange = (event) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    setPendingFile(file)
-    setFileName(file.name)
-  }
-
-  const clearFile = async () => {
-    if (isNew || !fileName) {
-      setPendingFile(null)
-      setFileName('')
-      return
-    }
-    if (pendingFile) {
-      setPendingFile(null)
-      setFileName('')
-      return
-    }
-    setBusy(true)
-    try {
-      await del(`/aims/${id}/attachment`)
-      setFileName('')
-      push('Attachment removed.', 'info')
-    } catch (err) {
-      push(err?.message || 'Attachment could not be removed.', 'error')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const onSave = async (event) => {
     event.preventDefault()
@@ -742,10 +616,8 @@ export function NationalTerrainEditorPage() {
       } else {
         await put(`/aims/${id}`, body)
       }
-      if (pendingFile) {
-        const formData = new FormData()
-        formData.append('file', pendingFile)
-        await postForm(`/aims/${savedId}/files`, formData)
+      if (pendingFiles.length) {
+        await uploadExerciseFiles(`/aims/${savedId}`, pendingFiles)
       }
       push(isNew ? 'National and Military Aim created.' : 'National and Military Aim updated.', 'success')
       navigate(listPath)
@@ -776,7 +648,6 @@ export function NationalTerrainEditorPage() {
     <ExerciseLayout>
       <Stack component="form" onSubmit={onSave} spacing={2}>
         {error ? <Alert severity="error">{error}</Alert> : null}
-        {!canWrite ? <Alert severity="info">You can view this aim. Saving needs Manage national and military aim.</Alert> : null}
 
         <Box sx={{ position: 'sticky', top: 0, zIndex: 2, py: 0.5, bgcolor: 'background.paper' }}>
           <IconAction
@@ -807,7 +678,6 @@ export function NationalTerrainEditorPage() {
               label=""
               value={nationalAim}
               onChange={setNationalAim}
-              placeholder="Enter the National Aim…"
               minHeight={130}
             />
           ) : (
@@ -821,7 +691,6 @@ export function NationalTerrainEditorPage() {
               label=""
               value={militaryAim}
               onChange={setMilitaryAim}
-              placeholder="Enter the Military Aim…"
               minHeight={130}
             />
           ) : (
@@ -830,19 +699,12 @@ export function NationalTerrainEditorPage() {
         </CollapsibleField>
 
         {isNew ? (
-          <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
-            <input ref={fileInputRef} type="file" accept={EXERCISE_FILE_ACCEPT} hidden onChange={onFileChange} />
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <Typography variant="body2" color={pendingFile ? 'text.primary' : 'text.secondary'}>
-                {pendingFile?.name || 'Optional file on save'}
-              </Typography>
-              {canWrite ? (
-                <Button size="small" variant="outlined" onClick={() => fileInputRef.current?.click()} disabled={busy}>
-                  Choose file
-                </Button>
-              ) : null}
-            </Stack>
-          </Box>
+          <ExerciseFileAttachments
+            pendingFiles={pendingFiles}
+            onPendingFilesChange={setPendingFiles}
+            canWrite={canWrite}
+            disabled={busy}
+          />
         ) : (
           <ExerciseFileAttachments filesBasePath={`/aims/${id}`} canWrite={canWrite} disabled={busy} />
         )}
@@ -910,11 +772,11 @@ export function CoscInstructionsPage() {
       }
     >
       {!gameId ? (
-        <EmptyState title="No active game" message="Activate a game to manage COSC instructions for its theatres." />
+        <EmptyState title="No active game" />
       ) : items == null ? (
         <LoadingState label="Loading COSC instructions" />
       ) : !items.length ? (
-        <EmptyState title="No COSC instructions yet" message="Create an instruction for a theatre under your marked ORBAT seat." />
+        <EmptyState title="No COSC instructions yet" />
       ) : (
         <List disablePadding sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
           {items.map((item, index) => (
@@ -965,6 +827,7 @@ export function CoscInstructionsEditorPage() {
   const [coordInstructions, setCoordInstructions] = useState('')
   const [specialInstructions, setSpecialInstructions] = useState('')
   const [remarks, setRemarks] = useState('')
+  const [pendingFiles, setPendingFiles] = useState([])
   const [loaded, setLoaded] = useState(isNew)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -1027,7 +890,10 @@ export function CoscInstructionsEditorPage() {
         remarks: remarks || null,
       }
       if (isNew) {
-        await post(`/games/${gameId}/cosc-instructions`, { ...body, theatrePlayingNodeId: theatreId })
+        const created = await post(`/games/${gameId}/cosc-instructions`, { ...body, theatrePlayingNodeId: theatreId })
+        if (pendingFiles.length) {
+          await uploadExerciseFiles(`/cosc-instructions/${created.id}`, pendingFiles)
+        }
       } else {
         await put(`/cosc-instructions/${id}`, body)
       }
@@ -1097,9 +963,16 @@ export function CoscInstructionsEditorPage() {
             <RichTextEditor label="" value={value} onChange={onChange} minHeight={120} />
           </CollapsibleField>
         ))}
-        {!isNew ? (
+        {isNew ? (
+          <ExerciseFileAttachments
+            pendingFiles={pendingFiles}
+            onPendingFilesChange={setPendingFiles}
+            canWrite
+            disabled={busy}
+          />
+        ) : (
           <ExerciseFileAttachments filesBasePath={`/cosc-instructions/${id}`} canWrite disabled={busy} />
-        ) : null}
+        )}
         <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
           {!isNew ? (
             <IconAction

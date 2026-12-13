@@ -152,7 +152,6 @@ export function DrawToolsPanel() {
         value={measureDurationSec}
         onChange={(event) => setMeasureDurationSec(event.target.value)}
         slotProps={{ htmlInput: { min: 0, step: 1 } }}
-        helperText="0 = keep until next click"
         fullWidth
       />
 

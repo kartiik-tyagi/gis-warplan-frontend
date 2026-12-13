@@ -203,7 +203,6 @@ function NavalHub() {
       tab={tab}
       onTabChange={(next) => setSearchParams({ tab: next, sideId })}
       canEdit={canEdit}
-      viewOnlyMessage="You can view Naval Standard Data. Saving needs Manage naval."
       createAction={createAction}
     >
       <NavalSideBook
@@ -268,7 +267,7 @@ function NavalSideBook({ sideId, tab, canEdit, onOpen }) {
 
   if (orbat === undefined) return <LoadingState label="Loading naval data" />
   if (!orbat) {
-    return <Alert severity="warning">This side has no standard ORBAT yet. Open ORBAT and create the side root first.</Alert>
+    return <Alert severity="warning">No standard ORBAT yet.</Alert>
   }
 
   if (tab === 'categories') {
@@ -536,7 +535,7 @@ function CatalogueEditor({ kind }) {
             arsenalWeapons={navalWeapons}
             arsenal={arsenal}
             basePotential={parseNum(draft.potential) ?? 0}
-            emptyHint="No NAVAL weapons yet. Add them under the Weapons tab."
+            emptyHint="No NAVAL weapons yet."
             onChange={(next) => set('weapons', next)}
             onWarn={(message) => push(message, 'warning')}
           />

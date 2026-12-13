@@ -268,9 +268,6 @@ export function FilterList() {
         <Typography variant="body2" sx={{ fontWeight: 650 }}>
           No map layers yet
         </Typography>
-        <Typography variant="caption" color="text.secondary">
-          Add layers or groups under Map Layers. Ungrouped layers appear here too.
-        </Typography>
       </Stack>
     )
   }

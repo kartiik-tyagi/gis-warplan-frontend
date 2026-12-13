@@ -242,7 +242,7 @@ export function ScenarioContext() {
               aria-label="Game"
               clearLabel={session.activeScenarioId ? 'No active game' : undefined}
               fullWidth={false}
-              placeholder={session.activeScenarioId ? '' : 'Select a scenario first'}
+              placeholder=""
               options={session.activeScenarioId ? games : []}
               value={session.activeScenarioId && session.activeGame.id && games.some((item) => item.id === session.activeGame.id) ? session.activeGame.id : ''}
               disabled={busy || !session.activeScenarioId}

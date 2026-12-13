@@ -65,7 +65,7 @@ export function SaveAsDialog({ open, initialPath, currentDir, busy, conflictMess
             fullWidth
             value={directory}
             onChange={(e) => setDirectory(e.target.value)}
-            placeholder="e.g. configs/scenarios (leave empty for root)"
+            placeholder=""
             disabled={busy}
           />
           <Stack direction="row" spacing={1.25}>
@@ -99,7 +99,7 @@ export function SaveAsDialog({ open, initialPath, currentDir, busy, conflictMess
           </Typography>
           {conflictMessage && (
             <Alert severity="warning">
-              {conflictMessage} Click <strong>Overwrite</strong> to replace the existing file.
+              {conflictMessage}
             </Alert>
           )}
         </Stack>

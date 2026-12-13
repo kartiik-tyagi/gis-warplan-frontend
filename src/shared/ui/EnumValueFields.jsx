@@ -4,7 +4,6 @@ import {
   MenuItem,
   Stack,
   TextField,
-  Typography,
 } from '@mui/material'
 import { EMPTY_LIST } from '../lib/empty'
 import { SearchSelect } from './SearchSelect'
@@ -63,7 +62,7 @@ export function EnumValueFields({
           size={size}
           margin={dense ? 'dense' : 'none'}
           error={Boolean(errors.sideId)}
-          helperText={errors.sideId || (sideLocked ? 'Taken from the page side.' : ' ')}
+          helperText={errors.sideId || ' '}
         >
           {sides.map((side) => (
             <MenuItem key={side.id} value={String(side.id)}>
@@ -89,7 +88,7 @@ export function EnumValueFields({
               required={attr.required}
               disabled={disabled}
               error={Boolean(errors[attr.key])}
-              helperText={errors[attr.key] || 'Only people holding one of these roles can use this value.'}
+              helperText={errors[attr.key] || undefined}
             />
           )
         }
@@ -127,21 +126,16 @@ export function EnumValueFields({
         )
       })}
       {showActive ? (
-        <>
-          <FormControlLabel
-            control={(
-              <Checkbox
-                checked={Boolean(active)}
-                onChange={(event) => onActiveChange?.(event.target.checked)}
-                disabled={disabled}
-              />
-            )}
-            label="Available as a choice"
-          />
-          <Typography variant="caption" color="text.secondary">
-            On, this choice appears in dropdowns. Off, it stays in Enum Management and is left out of those dropdowns.
-          </Typography>
-        </>
+        <FormControlLabel
+          control={(
+            <Checkbox
+              checked={Boolean(active)}
+              onChange={(event) => onActiveChange?.(event.target.checked)}
+              disabled={disabled}
+            />
+          )}
+          label="Available as a choice"
+        />
       ) : null}
     </Stack>
   )

@@ -102,7 +102,6 @@ function LandHub() {
       tab={tab}
       onTabChange={(next) => setSearchParams({ tab: next, sideId })}
       canEdit={canEdit}
-      viewOnlyMessage="You can view Land Standard Data. Saving needs Manage land."
       createAction={createAction}
     >
       <LandSideBook
@@ -147,7 +146,7 @@ function LandSideBook({ sideId, tab, canEdit, onOpenResource, onOpenOperation, o
 
   if (orbat === undefined) return <LoadingState label="Loading land data" />
   if (!orbat) {
-    return <Alert severity="warning">This side has no standard ORBAT yet. Open ORBAT and create the side root first.</Alert>
+    return <Alert severity="warning">No standard ORBAT yet.</Alert>
   }
 
   if (tab === 'categories') {
@@ -374,7 +373,7 @@ function ResourceEditor() {
           arsenalWeapons={landWeapons}
           arsenal={arsenal}
           basePotential={parseNum(draft.resourcePotential) ?? 0}
-          emptyHint="No LAND weapons in the arsenal yet. Add them under the Weapons tab."
+          emptyHint="No LAND weapons yet."
           onChange={(next) => set('weapons', next)}
           onWarn={(message) => push(message, 'warning')}
         />
