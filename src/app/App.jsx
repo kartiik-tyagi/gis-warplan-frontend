@@ -4,6 +4,7 @@ import { DraftDialog } from '../shared/ui/DraftDialog'
 import { EntityDialog } from '../shared/ui/EntityDialog'
 import { ToastHost } from '../shared/ui/ToastHost'
 import Shell from '../shell/Shell'
+import { RealtimeBridge } from '../shared/realtime/RealtimeBridge'
 import { DirectoryGate } from './DirectoryGate'
 import { SessionGate } from './SessionGate'
 import { ThemeBridge } from './ThemeBridge'
@@ -15,6 +16,7 @@ export default function App() {
       <BrowserRouter>
         <ThemeBridge>
           <SessionGate>
+            <RealtimeBridge />
             <DirectoryGate>
               <Shell />
               <ToastHost />

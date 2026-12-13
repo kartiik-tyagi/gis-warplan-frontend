@@ -48,6 +48,7 @@ import { childAllowed } from './nodeRules'
 import { OrbatMapChrome } from './OrbatMapChrome'
 import { OrbatTypePalette } from './OrbatTypePalette'
 import { refreshSituation } from '../situation/useSituation'
+import { setOpenPlayingOrbat, setOpenStandardOrbat } from '../../shared/realtime/documentRegistry'
 import { useOrbatPicture } from './useOrbatPicture'
 import { themeFromEntity } from '../../shared/api/mappers'
 import { applySideIconColor } from '../../shared/icons/iconTheme'
@@ -462,6 +463,20 @@ export default function OrbatPanel() {
   useEffect(() => {
     if (tab === 'playing') loadPlaying()
   }, [tab, loadPlaying])
+
+  useEffect(() => {
+    if (tab === 'playing') {
+      setOpenPlayingOrbat(orbatId, () => loadPlaying(orbatId))
+      setOpenStandardOrbat('', null)
+    } else {
+      setOpenPlayingOrbat('', null)
+      setOpenStandardOrbat(sideId, () => loadStandard())
+    }
+    return () => {
+      setOpenPlayingOrbat('', null)
+      setOpenStandardOrbat('', null)
+    }
+  }, [tab, orbatId, sideId, loadPlaying, loadStandard])
 
   useEffect(() => {
     if (!visibleSideIds.length) return

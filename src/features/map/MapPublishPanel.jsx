@@ -38,6 +38,7 @@ import { del, get, post, postForm, put } from '../../shared/api/http'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
+import { isRealtimeConnected, useRealtimeStore } from '../../shared/realtime/useRealtimeStore'
 import { PagedTabBar } from '../../shared/ui/PagedTabBar'
 import { SelectionBar } from '../../shared/ui/SelectionBar'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
@@ -123,16 +124,36 @@ export function MapPublishPage() {
     }
   }, [servers, serverId])
 
+  const liveJob = useRealtimeStore((state) => (job?.id ? state.publishById[String(job.id)] : null))
+  const liveStatus = useRealtimeStore((state) => state.status)
+
+  useEffect(() => {
+    if (!liveJob?.id || !job?.id || String(liveJob.id) !== String(job.id)) return
+    setJob((current) => {
+      if (!current) return current
+      return {
+        ...current,
+        status: liveJob.status || current.status,
+        totalItems: liveJob.totalItems ?? current.totalItems,
+        succeededItems: liveJob.succeededItems ?? current.succeededItems,
+        failedItems: liveJob.failedItems ?? current.failedItems,
+        skippedItems: liveJob.skippedItems ?? current.skippedItems,
+        message: liveJob.message || current.message,
+      }
+    })
+  }, [liveJob, job?.id])
+
   useEffect(() => {
     if (!job?.id) return undefined
     if (['COMPLETED', 'PARTIAL', 'FAILED', 'CANCELLED'].includes(job.status)) return undefined
+    if (liveStatus === 'connected' || isRealtimeConnected()) return undefined
     const timer = setInterval(() => {
       get(`/map/publish/jobs/${job.id}`)
         .then((next) => setJob(next))
         .catch(() => {})
     }, 1500)
     return () => clearInterval(timer)
-  }, [job?.id, job?.status])
+  }, [job?.id, job?.status, liveStatus])
 
   const groups = useMemo(() => {
     const counts = new Map()
@@ -571,14 +592,24 @@ export function MapPublishJobDetailPage() {
   const navigate = useNavigate()
   const [job, setJob] = useState(null)
   const push = useToastStore((state) => state.push)
+  const liveStatus = useRealtimeStore((state) => state.status)
+  const liveJob = useRealtimeStore((state) => state.publishById[String(id)])
 
   useEffect(() => {
     let live = true
     const pull = () => get(`/map/publish/jobs/${id}`).then((row) => { if (live) setJob(row) }).catch((error) => push(error?.message || 'Job missing.', 'error'))
     pull()
+    if (liveStatus === 'connected' || isRealtimeConnected()) {
+      return () => { live = false }
+    }
     const timer = setInterval(pull, 1500)
     return () => { live = false; clearInterval(timer) }
-  }, [id, push])
+  }, [id, push, liveStatus])
+
+  useEffect(() => {
+    if (!liveJob?.id) return
+    get(`/map/publish/jobs/${id}`).then(setJob).catch(() => {})
+  }, [id, liveJob?.status, liveJob?.succeededItems, liveJob?.failedItems, liveJob?.skippedItems])
 
   if (!job) return <ExerciseLayout><LoadingState label="Loading job" /></ExerciseLayout>
 

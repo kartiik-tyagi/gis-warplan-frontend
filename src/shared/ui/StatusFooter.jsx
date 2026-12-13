@@ -2,6 +2,7 @@ import { Box, Typography } from '@mui/material'
 import { formatElevationMeters, useElevation } from '../map/useElevation'
 import { useMapReadout } from '../map/useMapReadout'
 import { useSessionStore } from '../../features/session/useSessionStore'
+import { useRealtimeStore } from '../realtime/useRealtimeStore'
 
 function hemisphere(value, positive, negative) {
   if (value == null || Number.isNaN(Number(value))) return '—'
@@ -30,6 +31,7 @@ export function StatusFooter({ readout: readoutProp }) {
   const readout = readoutProp || stored
   const mapView = useSessionStore((state) => state.session?.mapView)
   const dataCrs = readout?.dataCrs || mapView?.dataCrs || 'EPSG:4326'
+  const liveStatus = useRealtimeStore((state) => state.status)
   const { elevation, kind } = useElevation(readout?.latitude, readout?.longitude, { enabled: true })
   const elevLabel = kind === 'depth' ? 'Depth' : 'Height'
   const elevValue = formatElevationMeters(elevation)
@@ -63,6 +65,11 @@ export function StatusFooter({ readout: readoutProp }) {
       />
       <Field label="Zoom" value={formatZoom(readout?.zoom)} />
       <Field label="CRS" value={dataCrs} title="Coordinate system of the latitude and longitude." />
+      <Field
+        label="Live"
+        value={liveStatus === 'connected' ? 'on' : liveStatus === 'connecting' ? 'connecting' : 'off'}
+        title={liveStatus === 'connected' ? 'Realtime updates are connected.' : 'Live updates off. REST still works.'}
+      />
     </Box>
   )
 }

@@ -11,4 +11,6 @@
 //   http://192.168.1.4
 window.warplan = {
   apiBase: "/api/v1"
+  // Optional. Leave unset to derive /ws from apiBase (e.g. /gis-warplan/api/v1 -> /gis-warplan/ws).
+  // wsUrl: "/ws"
 }
