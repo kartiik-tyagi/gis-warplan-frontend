@@ -27,7 +27,7 @@ import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/function
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { hasAny } from '../../shared/auth/access'
 import { get, post, put } from '../../shared/api/http'
-import { listEnumChoices } from '../../shared/api/enumChoices'
+import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { PagedTabBar } from '../../shared/ui/PagedTabBar'
 import { roundCoordinate } from '../../shared/map/useLocationPick'
 import * as directoryApi from '../../shared/api/client'

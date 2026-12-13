@@ -19,7 +19,7 @@ import { StandardDataHub } from '../../shared/ui/StandardDataHub'
 import { StickyBack } from '../../shared/ui/StickyBack'
 import { WeaponPackageEditor } from '../../shared/ui/WeaponPackageEditor'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
-import { listEnumChoices } from '../../shared/api/enumChoices'
+import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { get } from '../../shared/api/http'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { LoadingState } from '../../shared/ui/LoadingState'
@@ -135,10 +135,15 @@ const CATALOGUE = {
   },
 }
 
-function cardMeta(row, def) {
+/** `typeChoices` are the enum choices for the tab; the row stores the choice id. */
+function cardMeta(row, def, typeChoices) {
   const bits = []
   if (row.short_name) bits.push(row.short_name)
-  if (row[def.enumField]) bits.push(String(row[def.enumField]).replaceAll('_', ' '))
+  const typeId = row[def.enumField]
+  if (typeId != null && typeId !== '') {
+    const label = (typeChoices || []).find((choice) => String(choice.id) === String(typeId))?.label
+    if (label) bits.push(label)
+  }
   if (row.potential != null && row.potential !== '') bits.push(`P ${row.potential}`)
   return bits.join(' · ') || undefined
 }
@@ -216,6 +221,7 @@ function NavalSideBook({ sideId, tab, canEdit, onOpen }) {
   const [orbat, setOrbat] = useState(undefined)
   const [naval, setNaval] = useState(emptyNavalBook())
   const [busy, setBusy] = useState(false)
+  const [typeChoices, setTypeChoices] = useState(EMPTY_LIST)
 
   const reload = useCallback(async () => {
     try {
@@ -230,6 +236,19 @@ function NavalSideBook({ sideId, tab, canEdit, onOpen }) {
   }, [push, sideId])
 
   useEffect(() => { reload() }, [reload])
+
+  useEffect(() => {
+    const enumKey = CATALOGUE[tab]?.enumKey
+    if (!enumKey) {
+      setTypeChoices(EMPTY_LIST)
+      return undefined
+    }
+    let live = true
+    listEnumChoices(enumKey, sideId)
+      .then((rows) => { if (live) setTypeChoices(rows) })
+      .catch(() => { if (live) setTypeChoices(EMPTY_LIST) })
+    return () => { live = false }
+  }, [sideId, tab])
 
   const persist = async (next) => {
     if (!canEdit) return
@@ -291,7 +310,7 @@ function NavalSideBook({ sideId, tab, canEdit, onOpen }) {
         <EntityCard
           key={row.id}
           title={row.name}
-          meta={cardMeta(row, def)}
+          meta={cardMeta(row, def, typeChoices)}
           onClick={() => onOpen(def.route, row.id)}
           actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpen(def.route, row.id)} /> : null}
         />
@@ -382,7 +401,7 @@ function CatalogueEditor({ kind }) {
         setNavalWeapons(armed ? weaponsForService(arsenalLoaded.arsenal, 'NAVAL') : EMPTY_LIST)
         const existing = (loaded.naval[def.key] || []).find((row) => String(row.id) === String(id))
         const blank = { id: uid(def.prefix), name: '', short_name: '', potential: 0, weapons: [] }
-        blank[def.enumField] = enumChoices[0]?.code || ''
+        blank[def.enumField] = enumChoices[0]?.id || ''
         def.fields.forEach((field) => {
           if (blank[field.key] === undefined) blank[field.key] = field.key === 'potential' ? 0 : null
         })
@@ -490,11 +509,11 @@ function CatalogueEditor({ kind }) {
           label={def.enumLabel}
           options={choices}
           value={draft[def.enumField] || ''}
-          onChange={(code) => set(def.enumField, code)}
+          onChange={(typeId) => set(def.enumField, typeId)}
           canAdd={canAddEnum}
           sideId={sideId}
           onAdded={(created) => setChoices((current) => (
-            current.some((row) => row.code === created.code) ? current : [...current, created]
+            current.some((row) => String(row.id) === String(created.id)) ? current : sortEnumChoices([...current, created])
           ))}
         />
         <FormGrid>
