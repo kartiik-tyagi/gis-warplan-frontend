@@ -18,7 +18,7 @@ import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { del, get, post, put } from '../../shared/api/http'
 import { loadMoonPhases } from '../../shared/api/moonPhases'
 import { EMPTY_LIST } from '../../shared/lib/empty'
-import { formatDateTime } from '../../shared/lib/formatDateTime'
+import { formatDateTime, fromDateTimeLocal, toDateTimeLocal } from '../../shared/lib/formatDateTime'
 import { logger } from '../../shared/lib/logger'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { IconAction } from '../../shared/ui/IconAction'
@@ -50,17 +50,11 @@ function clip(text, length = 80) {
 }
 
 function toLocalInput(value) {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return String(value).slice(0, 16)
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  return toDateTimeLocal(value)
 }
 
 function fromLocalInput(value) {
-  if (!value) return null
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 19)
+  return fromDateTimeLocal(value)
 }
 
 function toTimeInput(value) {
@@ -150,7 +144,7 @@ function ExerciseCrud({ noun, listPath, itemPath, deactivatePath, empty, toBody,
   const save = () =>
     run(async () => {
       const isNew = selectedId === 'new'
-      const body = toBody(form)
+      const body = toBody(form, selected)
       if (!body.name) {
         throw new ApiError(`Enter a ${noun} name.`, 'VALIDATION', { fieldErrors: { name: 'Required' } })
       }
@@ -401,14 +395,14 @@ export function GameAdminPanel() {
         itemPath={(id) => `/games/${id}`}
         deactivatePath="/games/deactivate"
         empty={EMPTY_GAME}
-        toBody={(form) => ({
+        toBody={(form, selected) => ({
           name: form.name.trim(),
           dateTime: fromLocalInput(form.dateTime),
           sunrise: fromTimeInput(form.sunrise),
           sunset: fromTimeInput(form.sunset),
           moonphases: form.moonphases || null,
           description: form.description || null,
-          metadata: null,
+          metadata: selected?.metadata ?? null,
         })}
         primary={(item) => item.name}
         secondary={(item) => item.dateTime ? formatDateTime(item.dateTime) : clip(item.description)}

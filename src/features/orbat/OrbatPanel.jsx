@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Box,
@@ -8,6 +8,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Checkbox,
   FormControlLabel,
   Menu,
   MenuItem,
@@ -90,6 +91,54 @@ const fieldGrow = {
   width: 'auto',
 }
 
+function themeForSide(themes, side) {
+  const row = themes.find((theme) => String(theme.id) === String(side?.themeId))
+  if (!row) return null
+  return applySideIconColor(createAppTheme(themeFromEntity(row)), side?.colour)
+}
+
+function decoratePictureNodes(nodes, airBook, nodeTypes, colour, iconTheme, ownerKey) {
+  return nodes.map((node) => {
+    const type = nodeTypes.get(node.nodeTypeId) || nodeTypes.get(Number(node.nodeTypeId))
+    const airAllotted = type?.code === AIRBASE_CODE ? allottedAircraftAtBase(airBook, node.id) : 0
+    return {
+      ...node,
+      iconPath: node.iconPath || type?.iconPath || '',
+      airAllotted: airAllotted || undefined,
+      isAirbase: type?.code === AIRBASE_CODE,
+      colour,
+      iconTheme,
+      ownerKey,
+    }
+  })
+}
+
+function AllSidesToggle({ total, selectedCount, disabled, onSelectAll, onDeselectAll }) {
+  const all = total > 0 && selectedCount === total
+  const some = selectedCount > 0 && !all
+  return (
+    <FormControlLabel
+      control={(
+        <Checkbox
+          size="small"
+          checked={all}
+          indeterminate={some}
+          disabled={disabled}
+          onChange={(_, checked) => (checked ? onSelectAll() : onDeselectAll())}
+        />
+      )}
+      label={all ? 'All sides' : some ? `${selectedCount} of ${total}` : 'All sides'}
+      sx={{
+        flexShrink: 0,
+        mr: 0.5,
+        ml: 0,
+        gap: 0.25,
+        '& .MuiFormControlLabel-label': { fontSize: 12, fontWeight: 650, lineHeight: 1.2 },
+      }}
+    />
+  )
+}
+
 function ForceFields({ side, themes, onSave }) {
   const [colour, setColour] = useState(side?.colour || SIDE_ICON_COLOR_FALLBACK)
   const [icon, setIcon] = useState(side?.icon || '')
@@ -161,13 +210,18 @@ export default function OrbatPanel() {
   const [markedNodes, setMarkedNodes] = useState(() => new Map())
 
   const [sideId, setSideId] = useState('')
+  const [visibleSideIds, setVisibleSideIds] = useState(EMPTY_LIST)
   const [scenarioId, setScenarioId] = useState(session?.activeScenarioId || '')
   const [games, setGames] = useState(() => (session?.games || EMPTY_LIST).filter((item) => item.scenarioId === (session?.activeScenarioId || '')))
   const [gameId, setGameId] = useState(session?.activeGame?.id || '')
   const [orbats, setOrbats] = useState(EMPTY_LIST)
   const [alliances, setAlliances] = useState(EMPTY_LIST)
   const [orbatId, setOrbatId] = useState('')
-  const [standard, setStandard] = useState(undefined)
+  const [visibleOrbatIds, setVisibleOrbatIds] = useState(EMPTY_LIST)
+  const [standardCatalog, setStandardCatalog] = useState(() => ({}))
+  const sideSelectionReady = useRef(false)
+  const playingSelectionReady = useRef(false)
+  const lastPlayingGame = useRef('')
 
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -187,6 +241,7 @@ export default function OrbatPanel() {
   const [dialog, setDialog] = useState(null)
   const [discard, setDiscard] = useState(null)
 
+  const standard = sideId ? standardCatalog[sideId] : undefined
   const record = tab === 'standard' ? standard : orbats.find((item) => String(item.id) === orbatId) || null
   const serverNodes = useMemo(() => nodesOf(record?.orbatJson), [record])
   const serverAir = useMemo(() => airFromMetadata(record?.metadata), [record])
@@ -236,11 +291,21 @@ export default function OrbatPanel() {
         setSides(rows)
         const countries = rows.filter((side) => side.kind === 'side')
         const own = countries.find((side) => side.id === session?.me?.administeredSideId)
-        setSideId((current) => current || String((own || countries[0])?.id ?? ''))
+        const ids = countries.map((side) => String(side.id))
+        setSideId((current) => (current && ids.includes(current) ? current : String((own || countries[0])?.id ?? '')))
+        setVisibleSideIds((current) => {
+          if (!sideSelectionReady.current) {
+            sideSelectionReady.current = true
+            return ids
+          }
+          const allowed = new Set(ids)
+          const kept = current.filter((id) => allowed.has(id))
+          const added = ids.filter((id) => !current.includes(id))
+          return [...kept, ...added]
+        })
       })
       .catch((error) => live && setLoadError(error?.message || 'The sides could not be loaded.'))
     soft(api.listNodeTypes(), (rows) => setNodeTypes(new Map(rows.map((type) => [type.id, type]))))
-    soft(listEnumChoices('land-unit-type', sideId), setLandUnitTypeOptions)
     if (canMark) soft(api.listRoles(), (rows) => setRoles(rolesForAssignmentPicker(rows)))
     soft(get('/themes'), (rows) => setThemes(rows.map(asTheme)))
     if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_SCENARIO)) {
@@ -254,37 +319,70 @@ export default function OrbatPanel() {
   }, [canMark, functionalities, session?.me?.administeredSideId])
 
   useEffect(() => {
-    if (!canMark || !standard?.id) return undefined
     let live = true
-    api.listMarkedUsers(standard.id)
-      .then((rows) => {
-        if (!live) return
-        const next = new Map()
-        ;(rows || []).forEach((user) => {
-          if (user.standardNodeId) next.set(user.standardNodeId, user)
-        })
-        setMarkedNodes(next)
-      })
+    listEnumChoices('land-unit-type', sideId)
+      .then((rows) => live && setLandUnitTypeOptions(rows))
       .catch(() => {})
     return () => {
       live = false
     }
-  }, [canMark, standard?.id])
+  }, [sideId])
 
-  // Standard ORBAT of the chosen side
+  useEffect(() => {
+    if (!canMark) return undefined
+    const orbatIds = [...new Set(
+      (visibleSideIds.length ? visibleSideIds : (sideId ? [sideId] : []))
+        .map((id) => standardCatalog[id]?.id)
+        .filter(Boolean),
+    )]
+    if (!orbatIds.length) {
+      setMarkedNodes(new Map())
+      return undefined
+    }
+    let live = true
+    Promise.all(orbatIds.map((id) => api.listMarkedUsers(id).catch(() => [])))
+      .then((lists) => {
+        if (!live) return
+        const next = new Map()
+        lists.flat().forEach((user) => {
+          if (user?.standardNodeId) next.set(user.standardNodeId, user)
+        })
+        setMarkedNodes(next)
+      })
+    return () => {
+      live = false
+    }
+  }, [canMark, sideId, visibleSideIds, standardCatalog])
+
+  // Standard ORBATs of the selected sides
   const loadStandard = useCallback(async () => {
-    if (!sideId) return
+    const ids = visibleSideIds
+    if (!ids.length) return
     setLoading(true)
     setLoadError('')
     try {
-      setStandard(await api.getStandardOrbat(sideId))
+      const entries = await Promise.all(ids.map(async (id) => {
+        try {
+          return [id, await api.getStandardOrbat(id)]
+        } catch (error) {
+          return [id, error]
+        }
+      }))
+      const failed = entries.find(([, row]) => row instanceof Error)
+      setStandardCatalog((current) => {
+        const next = { ...current }
+        entries.forEach(([id, row]) => {
+          if (!(row instanceof Error)) next[id] = row
+        })
+        return next
+      })
+      if (failed) setLoadError(failed[1]?.message || 'The standard ORBAT could not be loaded.')
     } catch (error) {
-      setStandard(undefined)
       setLoadError(error?.message || 'The standard ORBAT could not be loaded.')
     } finally {
       setLoading(false)
     }
-  }, [sideId])
+  }, [visibleSideIds])
 
   useEffect(() => {
     if (tab === 'standard') loadStandard()
@@ -318,9 +416,16 @@ export default function OrbatPanel() {
   // Playing ORBATs of the chosen game
   const loadPlaying = useCallback(async (keepId) => {
     if (!gameId) {
+      lastPlayingGame.current = ''
+      playingSelectionReady.current = false
       setOrbats(EMPTY_LIST)
       setAlliances(EMPTY_LIST)
+      setVisibleOrbatIds(EMPTY_LIST)
       return
+    }
+    if (lastPlayingGame.current !== gameId) {
+      lastPlayingGame.current = gameId
+      playingSelectionReady.current = false
     }
     setLoading(true)
     setLoadError('')
@@ -328,6 +433,17 @@ export default function OrbatPanel() {
       const [rows, allianceRows] = await Promise.all([api.listPlayingOrbats(gameId), api.listAlliances(gameId)])
       setOrbats(rows)
       setAlliances(allianceRows)
+      const ids = rows.map((row) => String(row.id))
+      setVisibleOrbatIds((current) => {
+        if (!playingSelectionReady.current) {
+          playingSelectionReady.current = true
+          return ids
+        }
+        const allowed = new Set(ids)
+        const kept = current.filter((id) => allowed.has(id))
+        const extra = keepId && allowed.has(String(keepId)) && !kept.includes(String(keepId)) ? [String(keepId)] : []
+        return [...kept, ...extra]
+      })
       setOrbatId((current) => {
         const wanted = keepId ?? current
         if (wanted && rows.some((row) => String(row.id) === String(wanted))) return String(wanted)
@@ -336,6 +452,7 @@ export default function OrbatPanel() {
     } catch (error) {
       setOrbats(EMPTY_LIST)
       setAlliances(EMPTY_LIST)
+      setVisibleOrbatIds(EMPTY_LIST)
       setLoadError(error?.message || 'The playing ORBATs could not be loaded.')
     } finally {
       setLoading(false)
@@ -345,6 +462,16 @@ export default function OrbatPanel() {
   useEffect(() => {
     if (tab === 'playing') loadPlaying()
   }, [tab, loadPlaying])
+
+  useEffect(() => {
+    if (!visibleSideIds.length) return
+    if (!visibleSideIds.includes(sideId)) setSideId(visibleSideIds[0])
+  }, [visibleSideIds, sideId])
+
+  useEffect(() => {
+    if (!visibleOrbatIds.length) return
+    if (!visibleOrbatIds.includes(orbatId)) setOrbatId(visibleOrbatIds[0])
+  }, [visibleOrbatIds, orbatId])
 
   // A new server record replaces the local edit copy.
   const recordKey = `${tab}:${record?.id ?? ''}`
@@ -371,9 +498,29 @@ export default function OrbatPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recordVersion, nodeTypes])
   useEffect(() => {
-    setExpanded(new Set(indexNodes(serverNodes).roots.map((root) => root.id)))
+    const roots = []
+    if (tab === 'standard') {
+      const ids = visibleSideIds.length ? visibleSideIds : (sideId ? [sideId] : [])
+      ids.forEach((id) => {
+        const row = id === sideId ? record : standardCatalog[id]
+        const list = id === sideId ? serverNodes : nodesOf(row?.orbatJson)
+        indexNodes(list).roots.forEach((root) => roots.push(root.id))
+      })
+    } else {
+      const ids = visibleOrbatIds.length ? visibleOrbatIds : (orbatId ? [orbatId] : [])
+      ids.forEach((id) => {
+        const row = orbats.find((item) => String(item.id) === String(id))
+        const list = String(id) === String(orbatId) ? serverNodes : nodesOf(row?.orbatJson)
+        indexNodes(list).roots.forEach((root) => roots.push(root.id))
+      })
+    }
+    setExpanded((current) => {
+      const next = new Set(current)
+      roots.forEach((id) => next.add(id))
+      return next
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recordKey])
+  }, [recordKey, visibleSideIds, visibleOrbatIds, standardCatalog, orbats])
 
   const isAirbase = useCallback((node) => {
     if (!node) return false
@@ -449,26 +596,50 @@ export default function OrbatPanel() {
   const pictureSideId = tab === 'standard' ? Number(sideId) : record?.sideId
   const pictureSide = sidesById.get(pictureSideId) || sidesById.get(Number(pictureSideId)) || sidesById.get(String(pictureSideId))
   const pictureColour = pictureSide?.colour || SIDE_ICON_COLOR_FALLBACK
-  const pictureTheme = useMemo(() => {
-    const row = themes.find((theme) => String(theme.id) === String(pictureSide?.themeId))
-    if (!row) return null
-    return applySideIconColor(createAppTheme(themeFromEntity(row)), pictureSide?.colour)
-  }, [themes, pictureSide?.themeId, pictureSide?.colour])
+  const pictureTheme = useMemo(() => themeForSide(themes, pictureSide), [themes, pictureSide])
   const editingId = tab === 'playing' && record ? record.id : null
 
+  const visibleStandardEntries = useMemo(
+    () => (visibleSideIds.length ? visibleSideIds : (sideId ? [sideId] : []))
+      .map((id) => ({
+        key: `std:${id}`,
+        sideId: id,
+        side: sidesById.get(Number(id)) || sidesById.get(id) || sidesById.get(String(id)),
+        record: id === sideId ? record : standardCatalog[id],
+        focused: id === sideId,
+      })),
+    [visibleSideIds, sideId, sidesById, record, standardCatalog],
+  )
+  const visiblePlayingEntries = useMemo(
+    () => (visibleOrbatIds.length ? visibleOrbatIds : (orbatId ? [orbatId] : []))
+      .map((id) => {
+        const row = orbats.find((item) => String(item.id) === String(id)) || (String(id) === String(orbatId) ? record : null)
+        const side = row
+          ? (sidesById.get(row.sideId) || sidesById.get(Number(row.sideId)) || sidesById.get(String(row.sideId)))
+          : null
+        return {
+          key: `play:${id}`,
+          orbatId: String(id),
+          side,
+          record: row,
+          focused: String(id) === String(orbatId),
+        }
+      }),
+    [visibleOrbatIds, orbatId, orbats, sidesById, record],
+  )
+
   useEffect(() => {
-    const pictured = nodes.map((node) => {
-      const type = nodeTypes.get(node.nodeTypeId) || nodeTypes.get(Number(node.nodeTypeId))
-      const airAllotted = type?.code === AIRBASE_CODE ? allottedAircraftAtBase(airBook, node.id) : 0
-      return {
-        ...node,
-        iconPath: node.iconPath || type?.iconPath || '',
-        airAllotted: airAllotted || undefined,
-        isAirbase: type?.code === AIRBASE_CODE,
-      }
+    const pictured = []
+    const entries = tab === 'standard' ? visibleStandardEntries : visiblePlayingEntries
+    entries.forEach((entry) => {
+      if (!entry.record) return
+      const list = entry.focused ? nodes : nodesOf(entry.record.orbatJson)
+      const air = entry.focused && tab === 'standard' ? airBook : airFromMetadata(entry.record.metadata)
+      const colour = entry.side?.colour || SIDE_ICON_COLOR_FALLBACK
+      pictured.push(...decoratePictureNodes(list, air, nodeTypes, colour, themeForSide(themes, entry.side), entry.key))
     })
     useOrbatPicture.getState().show(pictured, pictureColour, editable, pictureTheme, editingId)
-  }, [nodes, airBook, pictureColour, nodeTypes, editable, pictureTheme, editingId])
+  }, [tab, visibleStandardEntries, visiblePlayingEntries, nodes, airBook, pictureColour, nodeTypes, editable, pictureTheme, editingId, themes])
 
   useEffect(() => {
     useOrbatPicture.setState({ parentId: selectedId })
@@ -505,7 +676,17 @@ export default function OrbatPanel() {
 
   useEffect(() => {
     if (!selectToken) return
-    setSelectedId(useOrbatPicture.getState().selectedId)
+    const picturedId = useOrbatPicture.getState().selectedId
+    const ownerKey = useOrbatPicture.getState().nodes.find((node) => node.id === picturedId)?.ownerKey
+    const focusOwner = () => {
+      if (ownerKey?.startsWith('std:')) setSideId(ownerKey.slice(4))
+      if (ownerKey?.startsWith('play:')) setOrbatId(ownerKey.slice(5))
+      setSelectedId(picturedId)
+    }
+    const ownerDiffers = (ownerKey?.startsWith('std:') && ownerKey.slice(4) !== sideId)
+      || (ownerKey?.startsWith('play:') && ownerKey.slice(5) !== String(orbatId))
+    if (ownerDiffers) guard(focusOwner)
+    else setSelectedId(picturedId)
   }, [selectToken])
 
   const homeSideNumeric = tab === 'standard' ? Number(sideId) : record?.sideId
@@ -563,7 +744,7 @@ export default function OrbatPanel() {
       const saved = tab === 'standard'
         ? await api.saveStandardOrbat(sideId, body)
         : await api.savePlayingOrbat(gameId, record.id, body)
-      if (tab === 'standard') setStandard(saved)
+      if (tab === 'standard') setStandardCatalog((current) => ({ ...current, [sideId]: saved }))
       else {
         setOrbats((current) => current.map((item) => (item.id === saved.id ? saved : item)))
         refreshSituation()
@@ -660,6 +841,7 @@ export default function OrbatPanel() {
     setDialog(null)
     setSides((current) => [...(current || []).filter((item) => item.id !== created.id), created])
     setSideId(String(created.id))
+    setVisibleSideIds((current) => (current.includes(String(created.id)) ? current : [...current, String(created.id)]))
     const rows = await get('/themes')
     setThemes(rows.map(asTheme))
     push(`Side ${created.name} created.`, 'success')
@@ -684,10 +866,13 @@ export default function OrbatPanel() {
     }
   }
 
-  const createStandard = async () => {
+  const createStandard = async (id = sideId) => {
+    if (!id) return
     setSaving(true)
     try {
-      setStandard(await api.createStandardOrbat(sideId))
+      setSideId(id)
+      const created = await api.createStandardOrbat(id)
+      setStandardCatalog((current) => ({ ...current, [id]: created }))
     } catch (error) {
       push(error?.message || 'The standard ORBAT could not be created.', 'error')
     } finally {
@@ -752,6 +937,21 @@ export default function OrbatPanel() {
   const menuNode = menu ? index.byId.get(menu.id) : null
   const closeMenu = () => setMenu(null)
   const markedHere = (id) => userByNode.has(id)
+  const emptyHint = !loading && !loadError
+    ? (tab === 'standard'
+      ? (!sideRows.length
+        ? 'No sides yet. Open Users and sides to add a side first.'
+        : !visibleSideIds.length
+          ? 'Select at least one side to list its ORBAT.'
+          : '')
+      : (!gameId
+        ? 'Choose a scenario and a game.'
+        : !orbats.length
+          ? 'This game has no playing ORBAT yet. Add a side.'
+          : !visibleOrbatIds.length
+            ? 'Select at least one side to list its ORBAT.'
+            : ''))
+    : ''
 
   if (!showStandard && !showPlaying) return <Caption>Your role does not include ORBAT.</Caption>
   if (!sides && !loadError) return <LoadingState label="Opening ORBAT" />
@@ -808,20 +1008,26 @@ export default function OrbatPanel() {
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <SearchSelect
             size="small"
-            label="Side"
+            label="Sides"
+            multiple
+            disableClearable
             fullWidth={false}
             options={sideRows}
-            value={sideId}
-            onChange={(id) => guard(() => setSideId(id))}
+            value={visibleSideIds}
+            onChange={(ids) => guard(() => setVisibleSideIds(ids))}
             getOptionLabel={(side) => side.name}
             getOptionValue={(side) => String(side.id)}
             sx={fieldGrow}
           />
+          <AllSidesToggle
+            total={sideRows.length}
+            selectedCount={visibleSideIds.length}
+            disabled={!sideRows.length}
+            onSelectAll={() => guard(() => setVisibleSideIds(sideRows.map((side) => String(side.id))))}
+            onDeselectAll={() => guard(() => setVisibleSideIds([]))}
+          />
           {canCreateForce ? (
             <IconAction label="New Side" icon={<AddIcon fontSize="small" />} onClick={() => setDialog({ kind: 'force' })} />
-          ) : null}
-          {standard === null && canStandard ? (
-            <IconAction label="Create Standard ORBAT" icon={<AccountTreeIcon fontSize="small" />} onClick={createStandard} disabled={saving} />
           ) : null}
         </Stack>
       ) : (
@@ -854,15 +1060,24 @@ export default function OrbatPanel() {
           />
           <SearchSelect
             size="small"
-            label="Side"
+            label="Sides"
+            multiple
+            disableClearable
             fullWidth={false}
             options={orbats}
-            value={orbatId}
-            onChange={(id) => guard(() => setOrbatId(id))}
+            value={visibleOrbatIds}
+            onChange={(ids) => guard(() => setVisibleOrbatIds(ids))}
             disabled={!orbats.length}
             getOptionLabel={(item) => `${item.name}${item.metadata?.alliance ? ' (alliance)' : ''}`}
             getOptionValue={(item) => String(item.id)}
             sx={fieldGrow}
+          />
+          <AllSidesToggle
+            total={orbats.length}
+            selectedCount={visibleOrbatIds.length}
+            disabled={!orbats.length}
+            onSelectAll={() => guard(() => setVisibleOrbatIds(orbats.map((item) => String(item.id))))}
+            onDeselectAll={() => guard(() => setVisibleOrbatIds([]))}
           />
           {canPlaying || canAlliance ? (
             <IconAction label="New Side" icon={<AddIcon fontSize="small" />} onClick={() => setDialog({ kind: 'playing-side' })} disabled={!gameId} />
@@ -877,7 +1092,7 @@ export default function OrbatPanel() {
         <Alert severity="error" action={<IconAction label="Reload" icon={<RefreshOutlinedIcon fontSize="small" />} onClick={reload} />}>{saveError}</Alert>
       ) : null}
 
-      {record ? (
+      {record && (tab === 'standard' ? visibleSideIds.includes(sideId) : visibleOrbatIds.includes(String(orbatId))) ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <Typography variant="subtitle2" sx={{ minWidth: 0 }} noWrap>{record.name}</Typography>
           <Chip size="small" label={`v${record.version}`} variant="outlined" />
@@ -904,21 +1119,9 @@ export default function OrbatPanel() {
 
       {loading ? <LoadingState label="Loading ORBAT" /> : null}
 
-      {!loading && !record && !loadError ? (
-        <Caption>
-          {tab === 'standard'
-            ? !sideRows.length
-              ? 'No sides yet. Open Users and sides to add a side first.'
-              : standard === null
-                ? 'This side has no standard ORBAT yet.'
-                : 'Choose a side.'
-            : !gameId
-              ? 'Choose a scenario and a game.'
-              : 'This game has no playing ORBAT yet. Add a side.'}
-        </Caption>
-      ) : null}
+      {emptyHint ? <Caption>{emptyHint}</Caption> : null}
 
-      {record && !loading ? (
+      {!loading && (tab === 'standard' ? visibleStandardEntries.length : visiblePlayingEntries.length) ? (
         <Box sx={{ minWidth: 0, minHeight: 200, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1, p: airViewNodeId ? 1 : 0 }}>
           {tab === 'standard' && airViewNodeId && index.byId.get(airViewNodeId) ? (
             <AirAllotmentPanel
@@ -928,27 +1131,95 @@ export default function OrbatPanel() {
               onChange={setAirBook}
               onBack={() => setAirViewNodeId(null)}
             />
-          ) : nodes.length ? (
-            <OrbatTree
-              nodes={nodes}
-              nodeTypes={nodeTypes}
-              sidesById={sidesById}
-              selectedId={selectedId}
-              onSelect={(id) => {
-                setSelectedId(id)
-                setAirViewNodeId(null)
-              }}
-              expanded={expanded}
-              setExpanded={setExpanded}
-              editable={editable}
-              onContextMenu={(point, id) => setMenu({ ...point, id })}
-              onMove={moveNode}
-              onAction={onTreeAction}
-              userByNode={userByNode}
-              iconTheme={pictureTheme}
-            />
           ) : (
-            <Box sx={{ p: 2 }}><Caption>This ORBAT has no nodes.</Caption></Box>
+            <Stack spacing={0} divider={<Box sx={{ borderBottom: 1, borderColor: 'divider' }} />}>
+              {(tab === 'standard' ? visibleStandardEntries : visiblePlayingEntries).map((entry) => {
+                const treeRecord = entry.record
+                const treeNodes = entry.focused ? nodes : nodesOf(treeRecord?.orbatJson)
+                const treeTheme = themeForSide(themes, entry.side)
+                const treeEditable = editable && entry.focused
+                const title = entry.side?.name || treeRecord?.name || 'ORBAT'
+                return (
+                  <Box
+                    key={entry.key}
+                    sx={{
+                      borderLeft: 3,
+                      borderColor: entry.focused ? 'primary.main' : 'transparent',
+                      bgcolor: entry.focused ? 'action.hover' : 'transparent',
+                    }}
+                  >
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{ alignItems: 'center', px: 1, pt: 0.75, pb: 0.25, cursor: entry.focused ? 'default' : 'pointer' }}
+                      onClick={() => {
+                        if (entry.focused) return
+                        guard(() => {
+                          if (tab === 'standard') setSideId(entry.sideId)
+                          else setOrbatId(entry.orbatId)
+                        })
+                      }}
+                    >
+                      <Typography variant="caption" sx={{ fontWeight: 700, flex: 1, minWidth: 0 }} noWrap>
+                        {title}
+                      </Typography>
+                      {tab === 'standard' && treeRecord === null && canStandard ? (
+                        <IconAction
+                          label="Create Standard ORBAT"
+                          icon={<AccountTreeIcon fontSize="small" />}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            createStandard(entry.sideId)
+                          }}
+                          disabled={saving}
+                        />
+                      ) : null}
+                    </Stack>
+                    {treeRecord == null && tab === 'standard' ? (
+                      <Box sx={{ px: 1.5, pb: 1 }}>
+                        <Caption>{treeRecord === null ? 'This side has no standard ORBAT yet.' : 'Loading ORBAT.'}</Caption>
+                      </Box>
+                    ) : treeNodes.length ? (
+                      <OrbatTree
+                        nodes={treeNodes}
+                        nodeTypes={nodeTypes}
+                        sidesById={sidesById}
+                        selectedId={entry.focused ? selectedId : null}
+                        onSelect={(id) => {
+                          const select = () => {
+                            if (tab === 'standard') setSideId(entry.sideId)
+                            else setOrbatId(entry.orbatId)
+                            setSelectedId(id)
+                            setAirViewNodeId(null)
+                          }
+                          if (entry.focused) select()
+                          else guard(select)
+                        }}
+                        expanded={expanded}
+                        setExpanded={setExpanded}
+                        editable={treeEditable}
+                        onContextMenu={(point, id) => {
+                          const open = () => {
+                            if (tab === 'standard') setSideId(entry.sideId)
+                            else setOrbatId(entry.orbatId)
+                            setSelectedId(id)
+                            setMenu({ ...point, id })
+                          }
+                          if (entry.focused) open()
+                          else guard(open)
+                        }}
+                        onMove={treeEditable ? moveNode : () => {}}
+                        onAction={onTreeAction}
+                        userByNode={userByNode}
+                        iconTheme={treeTheme}
+                      />
+                    ) : (
+                      <Box sx={{ px: 1.5, pb: 1 }}><Caption>This ORBAT has no nodes.</Caption></Box>
+                    )}
+                  </Box>
+                )
+              })}
+            </Stack>
           )}
         </Box>
       ) : null}

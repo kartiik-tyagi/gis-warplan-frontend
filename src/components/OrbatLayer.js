@@ -10,7 +10,7 @@ import { fromLonLat, toLonLat } from 'ol/proj'
 import { Circle, Fill, Stroke, Style, Text } from 'ol/style'
 import { ORBAT_TYPE_DRAG, useOrbatPicture } from '../features/orbat/useOrbatPicture'
 import { locationPickedJustNow, useLocationPick } from '../shared/map/useLocationPick'
-import { CLUSTER_DISTANCE, CLUSTER_MIN_DISTANCE, cachedIcon, finite, loadIcon, mapSymbol, membersOf, zoomUntilOneSeparates } from './orbatMarkers'
+import { CLUSTER_DISTANCE, CLUSTER_MIN_DISTANCE, cachedIcon, finite, iconKey, loadIcon, mapSymbol, membersOf, zoomUntilOneSeparates } from './orbatMarkers'
 
 /** Draws the open ORBAT draft on the situation map. Nearby markers cluster as you zoom out. */
 export function OrbatLayer({ map }) {
@@ -153,11 +153,18 @@ export function OrbatLayer({ map }) {
     source.clear()
     if (!active) return
     const placed = nodes.filter((node) => finite(node.latitude) != null && finite(node.longitude) != null)
-    const missing = iconTheme
-      ? [...new Set(placed.map((node) => node.iconPath).filter((path) => path && !cachedIcon(path, iconTheme)))]
-      : []
+    const missing = []
+    const seenIcons = new Set()
+    placed.forEach((node) => {
+      const theme = node.iconTheme || iconTheme
+      if (!theme || !node.iconPath || cachedIcon(node.iconPath, theme)) return
+      const key = iconKey(node.iconPath, theme)
+      if (seenIcons.has(key)) return
+      seenIcons.add(key)
+      missing.push([node.iconPath, theme])
+    })
     if (missing.length) {
-      Promise.all(missing.map((path) => loadIcon(path, iconTheme))).then(() => setIconsReady((value) => value + 1))
+      Promise.all(missing.map(([path, theme]) => loadIcon(path, theme))).then(() => setIconsReady((value) => value + 1))
     }
     const byId = new Map(placed.map((node) => [node.id, node]))
     placed.forEach((node) => {
@@ -183,11 +190,13 @@ export function OrbatLayer({ map }) {
       }
       const node = byId.get(members[0]?.get('nodeId'))
       if (!node) return null
-      const symbol = iconTheme && node.iconPath ? mapSymbol(cachedIcon(node.iconPath, iconTheme)) : null
+      const nodeTheme = node.iconTheme || iconTheme
+      const nodeColour = node.colour || colour
+      const symbol = nodeTheme && node.iconPath ? mapSymbol(cachedIcon(node.iconPath, nodeTheme)) : null
       return new Style({
         image: symbol
           ? symbol.image
-          : new Circle({ radius: 6, fill: new Fill({ color: colour }), stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 2 }) }),
+          : new Circle({ radius: 6, fill: new Fill({ color: nodeColour }), stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 2 }) }),
         text: new Text({
           text: node.airAllotted
             ? `${node.short_name || node.name} · ${node.airAllotted}`

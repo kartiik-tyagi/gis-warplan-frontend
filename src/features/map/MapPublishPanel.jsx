@@ -211,7 +211,7 @@ export function MapPublishPage() {
           targetLayerName: item.targetLayerName,
           groupCode: item.groupCode || null,
           styleName: item.styleName || null,
-          title: item.title || item.targetLayerName,
+          title: item.targetLayerName || item.title,
         })),
       }
       form.append('manifest', new Blob([JSON.stringify(manifest)], { type: 'application/json' }))
@@ -360,7 +360,7 @@ export function MapPublishPage() {
                       value={item.targetLayerName}
                       onChange={(event) => {
                         const next = [...items]
-                        next[index] = { ...item, targetLayerName: event.target.value }
+                        next[index] = { ...item, targetLayerName: event.target.value, title: event.target.value }
                         setItems(next)
                       }}
                       sx={{ width: { xs: '100%', md: 200 }, flexShrink: 0 }}

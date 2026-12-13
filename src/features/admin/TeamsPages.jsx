@@ -213,6 +213,7 @@ function TeamEditor() {
   const [icon, setIcon] = useState('')
   const [themeId, setThemeId] = useState('')
   const [country, setCountry] = useState('')
+  const [description, setDescription] = useState('')
 
   useEffect(() => {
     let live = true
@@ -228,6 +229,7 @@ function TeamEditor() {
         setAllCountries(countryRows || EMPTY_LIST)
         setSides(sideRows || EMPTY_LIST)
         if (isNew) {
+          setDescription('')
           setReady(true)
           return
         }
@@ -243,6 +245,7 @@ function TeamEditor() {
         setIcon(side.icon || '')
         setThemeId(side.themeId == null ? '' : String(side.themeId))
         setCountry(side.country || '')
+        setDescription(side.description || '')
         setReady(true)
       } catch (error) {
         if (!live) return
@@ -267,7 +270,7 @@ function TeamEditor() {
     try {
       const body = {
         name: name.trim(),
-        description: '',
+        description: description || null,
         colour: colour || SIDE_ICON_COLOR_FALLBACK,
         icon: icon || null,
         themeId: Number(themeId),

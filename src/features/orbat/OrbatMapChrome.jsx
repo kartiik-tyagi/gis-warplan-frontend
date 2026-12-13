@@ -121,5 +121,6 @@ function HoverCard({ hover, nodes, types }) {
 /** Hover details for ORBAT symbols on the map. */
 export function OrbatMapChrome({ nodes, types }) {
   const hover = useOrbatPicture((state) => state.hover)
-  return <HoverCard hover={hover} nodes={nodes} types={types} />
+  const pictured = useOrbatPicture((state) => state.nodes)
+  return <HoverCard hover={hover} nodes={pictured.length ? pictured : nodes} types={types} />
 }

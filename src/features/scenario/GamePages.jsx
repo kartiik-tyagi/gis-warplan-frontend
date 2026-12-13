@@ -26,7 +26,7 @@ import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { RichTextEditor } from '../../shared/ui/richtext/RichTextEditor'
-import { formatDateTime } from '../../shared/lib/formatDateTime'
+import { formatDateTime, fromDateTimeLocal, toDateTimeLocal } from '../../shared/lib/formatDateTime'
 import { RichTextView } from '../../shared/ui/richtext/RichTextView'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
@@ -39,20 +39,15 @@ const EMPTY = {
   sunset: '',
   moonphases: '',
   description: '',
+  metadata: null,
 }
 
 function toLocalInput(value) {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return String(value).slice(0, 16)
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  return toDateTimeLocal(value)
 }
 
 function fromLocalInput(value) {
-  if (!value) return null
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 19)
+  return fromDateTimeLocal(value)
 }
 
 function toTimeInput(value) {
@@ -405,6 +400,7 @@ function GameEditor() {
           sunset: row.sunset || '',
           moonphases: row.moonphases || '',
           description: row.description || '',
+          metadata: row.metadata ?? null,
         })
         setActive(Boolean(row.active))
         setReady(true)
@@ -429,7 +425,7 @@ function GameEditor() {
       sunset: fromTimeInput(form.sunset),
       moonphases: form.moonphases || null,
       description: form.description || null,
-      metadata: null,
+      metadata: form.metadata ?? null,
     }),
     [form],
   )

@@ -14,7 +14,7 @@ export function readFile(path) {
 }
 
 export function saveFile({ path, content, expectedVersion, forceSave = false }) {
-  return put('/file-editor/save', { path, content, expectedVersion, forceSave });
+  return put('/file-editor/save', { path, content, version: expectedVersion, forceSave });
 }
 
 export function saveFileAs({ path, content, overwrite = false, forceSave = false }) {
