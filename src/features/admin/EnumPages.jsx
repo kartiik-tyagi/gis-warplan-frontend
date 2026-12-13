@@ -3,9 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Box,
-  Checkbox,
   Chip,
-  FormControlLabel,
   MenuItem,
   Stack,
   TextField,
@@ -17,11 +15,13 @@ import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
+import { clearEnumListMetaCache, listEnumDefs } from '../../shared/api/enumChoices'
 import { get, post, put } from '../../shared/api/http'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
 import { LoadingState } from '../../shared/ui/LoadingState'
-import { SearchSelect } from '../../shared/ui/SearchSelect'
+import { EnumValueFields } from '../../shared/ui/EnumValueFields'
+import { attrFromRow, initialAttrs, needsRoles, validateEnumWrite } from '../../shared/ui/enumForm'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { useToastStore } from '../feedback/useToastStore'
 
@@ -49,7 +49,7 @@ export function EnumListsPage() {
     let live = true
     ;(async () => {
       try {
-        const listed = (await get('/enums')) || EMPTY_LIST
+        const listed = (await listEnumDefs()) || EMPTY_LIST
         if (live) setRows(listed)
       } catch (error) {
         if (!live) return
@@ -101,7 +101,7 @@ export function EnumValuesPage() {
   const [sideFilter, setSideFilter] = useState('')
 
   const load = useCallback(async () => {
-    const lists = (await get('/enums')) || EMPTY_LIST
+    const lists = (await listEnumDefs()) || EMPTY_LIST
     const found = lists.find((item) => item.key === list)
     if (!found) {
       push('The list was not found.', 'error')
@@ -199,26 +199,6 @@ export function EnumValuesPage() {
   )
 }
 
-function attrLabel(key) {
-  if (key === 'allowedRoleIds') return 'Allowed roles'
-  if (key === 'latitude') return 'Latitude'
-  if (key === 'longitude') return 'Longitude'
-  return key.replace(/([A-Z])/g, ' $1').replace(/^./, (ch) => ch.toUpperCase())
-}
-
-function emptyAttr(attr) {
-  if (attr.type === 'roleIds') return []
-  if (attr.type === 'boolean') return false
-  return ''
-}
-
-function attrFromRow(attr, row) {
-  const raw = row?.[attr.key]
-  if (attr.type === 'roleIds') return Array.isArray(raw) ? raw : []
-  if (attr.type === 'boolean') return Boolean(raw)
-  return raw == null ? '' : String(raw)
-}
-
 export function EnumEditorPage() {
   const { list, id: pathId } = useParams()
   const [searchParams] = useSearchParams()
@@ -242,7 +222,7 @@ export function EnumEditorPage() {
     let live = true
     ;(async () => {
       try {
-        const lists = (await get('/enums')) || EMPTY_LIST
+        const lists = (await listEnumDefs()) || EMPTY_LIST
         const found = lists.find((item) => item.key === list)
         if (!found) {
           push('The list was not found.', 'error')
@@ -257,22 +237,24 @@ export function EnumEditorPage() {
           if (!live) return
           setSides(allSides.filter((side) => side.kind === 'country'))
         }
-        if (attributes.some((attr) => attr.type === 'roleIds')) {
-          const roleRows = (await get('/roles')) || EMPTY_LIST
+        let roleRows = EMPTY_LIST
+        if (needsRoles(attributes)) {
+          roleRows = (await get('/roles')) || EMPTY_LIST
           if (!live) return
           setRoles(roleRows)
         }
-        const initial = {}
-        attributes.forEach((attr) => { initial[attr.key] = emptyAttr(attr) })
         if (!isNew) {
           const row = await get(`/enums/${list}/${pathId}`)
           if (!live) return
           setLabel(row.label || '')
           setAvailable(Boolean(row.active))
           setSideId(row.sideId ? String(row.sideId) : '')
+          const initial = {}
           attributes.forEach((attr) => { initial[attr.key] = attrFromRow(attr, row) })
+          setAttrs(initial)
+        } else {
+          setAttrs(initialAttrs(attributes, { roles: roleRows }))
         }
-        setAttrs(initial)
         if (live) setReady(true)
       } catch (error) {
         if (!live) return
@@ -287,40 +269,14 @@ export function EnumEditorPage() {
 
   const back = () => navigate(`/standard/enums/${list}`)
 
-  const setAttr = (key, value) => setAttrs((current) => ({ ...current, [key]: value }))
-
   const save = async () => {
-    const next = {}
-    const attributes = meta?.attributes || EMPTY_LIST
-    if (!label.trim()) next.label = 'Enter a label.'
-    else if (label.trim().length > 120) next.label = 'Use at most 120 characters.'
-    if (meta?.sideSpecific && !sideId) next.sideId = 'Choose a side.'
-    const extra = {}
-    attributes.forEach((attr) => {
-      const raw = attrs[attr.key]
-      if (attr.type === 'roleIds') {
-        const ids = Array.isArray(raw) ? raw.map(Number).filter((n) => Number.isFinite(n)) : []
-        if (attr.required && !ids.length) next[attr.key] = 'Choose at least one role.'
-        extra[attr.key] = ids
-      } else if (attr.type === 'number') {
-        const text = String(raw ?? '').trim()
-        if (!text) {
-          if (attr.required) next[attr.key] = 'Enter a number.'
-          extra[attr.key] = null
-        } else {
-          const value = Number(text)
-          if (!Number.isFinite(value)) next[attr.key] = 'Enter a number.'
-          else if (attr.key === 'latitude' && (value < -90 || value > 90)) next[attr.key] = 'Use a value from -90 to 90.'
-          else if (attr.key === 'longitude' && (value < -180 || value > 180)) next[attr.key] = 'Use a value from -180 to 180.'
-          extra[attr.key] = value
-        }
-      } else if (attr.type === 'boolean') {
-        extra[attr.key] = Boolean(raw)
-      } else {
-        const text = String(raw ?? '').trim()
-        if (attr.required && !text) next[attr.key] = 'Enter a value.'
-        extra[attr.key] = text || null
-      }
+    const { errors: next, body } = validateEnumWrite({
+      label,
+      active: available,
+      sideId,
+      attrs,
+      sideSpecific: meta?.sideSpecific,
+      attributes: meta?.attributes || EMPTY_LIST,
     })
     setErrors(next)
     if (Object.keys(next).length) {
@@ -329,8 +285,6 @@ export function EnumEditorPage() {
     }
     setBusy(true)
     setBanner('')
-    const body = { label: label.trim(), active: available, ...extra }
-    if (meta?.sideSpecific) body.sideId = Number(sideId)
     try {
       if (isNew) {
         const created = await post(`/enums/${list}`, body)
@@ -341,6 +295,7 @@ export function EnumEditorPage() {
         logger.info('enum.updated', { list, id: pathId })
         push('Choice saved.', 'success')
       }
+      clearEnumListMetaCache()
       navigate(`/standard/enums/${list}`, { replace: true })
     } catch (error) {
       const fieldErrors = error?.fieldErrors || {}
@@ -362,87 +317,22 @@ export function EnumEditorPage() {
           {meta.label}
         </Typography>
         {banner ? <Alert severity="error">{banner}</Alert> : null}
-        <TextField
-          label="Label"
-          value={label}
-          onChange={(event) => setLabel(event.target.value)}
+        <EnumValueFields
+          meta={meta}
+          label={label}
+          onLabelChange={setLabel}
+          sideId={sideId}
+          onSideChange={setSideId}
+          sides={sides}
+          attrs={attrs}
+          onAttrChange={(key, value) => setAttrs((current) => ({ ...current, [key]: value }))}
+          roles={roles}
+          active={available}
+          onActiveChange={setAvailable}
+          showActive
+          errors={errors}
           disabled={busy}
-          required
-          fullWidth
-          error={Boolean(errors.label)}
-          helperText={errors.label || ' '}
         />
-        {meta.sideSpecific ? (
-          <TextField
-            select
-            label="Side"
-            value={sideId}
-            onChange={(event) => setSideId(event.target.value)}
-            disabled={busy}
-            required
-            fullWidth
-            error={Boolean(errors.sideId)}
-            helperText={errors.sideId || ' '}
-          >
-            {sides.map((side) => (
-              <MenuItem key={side.id} value={String(side.id)}>
-                {side.name}
-              </MenuItem>
-            ))}
-          </TextField>
-        ) : null}
-        {(meta.attributes || EMPTY_LIST).map((attr) => {
-          const title = attrLabel(attr.key)
-          if (attr.type === 'roleIds') {
-            return (
-              <SearchSelect
-                key={attr.key}
-                multiple
-                label={title}
-                options={roles}
-                value={attrs[attr.key] || []}
-                onChange={(value) => setAttr(attr.key, value)}
-                getOptionLabel={(role) => role.name}
-                getOptionValue={(role) => role.id}
-                required={attr.required}
-                disabled={busy}
-                error={Boolean(errors[attr.key])}
-                helperText={errors[attr.key] || 'Only people holding one of these roles can use this value.'}
-              />
-            )
-          }
-          if (attr.type === 'boolean') {
-            return (
-              <FormControlLabel
-                key={attr.key}
-                control={<Checkbox checked={Boolean(attrs[attr.key])} onChange={(event) => setAttr(attr.key, event.target.checked)} disabled={busy} />}
-                label={title}
-              />
-            )
-          }
-          return (
-            <TextField
-              key={attr.key}
-              label={title}
-              value={attrs[attr.key] ?? ''}
-              onChange={(event) => setAttr(attr.key, event.target.value)}
-              disabled={busy}
-              required={attr.required}
-              fullWidth
-              type={attr.type === 'number' ? 'number' : 'text'}
-              slotProps={attr.type === 'number' ? { htmlInput: { step: 'any' } } : undefined}
-              error={Boolean(errors[attr.key])}
-              helperText={errors[attr.key] || ' '}
-            />
-          )
-        })}
-        <FormControlLabel
-          control={<Checkbox checked={available} onChange={(event) => setAvailable(event.target.checked)} disabled={busy} />}
-          label="Available as a choice"
-        />
-        <Typography variant="caption" color="text.secondary">
-          On, this choice appears in dropdowns. Off, it stays here and is left out of those dropdowns. Anything already using it keeps it.
-        </Typography>
         <IconAction
           label={busy ? 'Saving…' : isNew ? 'Create value' : 'Save value'}
           icon={<SaveOutlinedIcon fontSize="small" />}

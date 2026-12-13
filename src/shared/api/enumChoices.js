@@ -1,8 +1,8 @@
 import { get, post } from './http'
 
 /**
- * Lists whose rows belong to a country side. Must match EnumCatalog side() lists.
- * A plain list rejects a side. A side list requires one.
+ * Lists whose rows belong to a country side. Fallback when list meta is not loaded yet.
+ * Prefer {@link getEnumListMeta}.sideSpecific from GET /enums.
  */
 const SIDE_ENUMS = new Set([
   'land-unit',
@@ -15,7 +15,43 @@ const SIDE_ENUMS = new Set([
   'naval-weapon-category',
 ])
 
+let listsCache = null
+let listsPending = null
+
+/** Clears cached GET /enums (after create/update so attribute schema stays fresh). */
+export function clearEnumListMetaCache() {
+  listsCache = null
+  listsPending = null
+}
+
+/** All enum list definitions: `{ key, label, sideSpecific, attributes }`. Needs Manage enums. */
+export async function listEnumDefs() {
+  if (listsCache) return listsCache
+  if (!listsPending) {
+    listsPending = get('/enums')
+      .then((rows) => {
+        listsCache = Array.isArray(rows) ? rows : []
+        return listsCache
+      })
+      .finally(() => {
+        listsPending = null
+      })
+  }
+  return listsPending
+}
+
+export async function getEnumListMeta(listKey) {
+  const lists = await listEnumDefs()
+  const found = lists.find((item) => item.key === listKey)
+  if (!found) throw new Error('The list was not found.')
+  return found
+}
+
 export function enumUsesSide(listKey) {
+  if (listsCache) {
+    const found = listsCache.find((item) => item.key === listKey)
+    if (found) return Boolean(found.sideSpecific)
+  }
   return SIDE_ENUMS.has(listKey)
 }
 
@@ -52,20 +88,40 @@ export async function listEnumChoices(listKey, sideId) {
 
 /**
  * Create an active enum value. The caller must already have Manage enums.
- * Side lists store the value on sideId. Plain lists store no side.
- * `attrs` carries extra list attributes such as `allowedRoleIds`, `latitude`, `longitude`.
- * Returns `{ id, label, sideId, ... }`.
+ * Pass either legacy `(listKey, label, sideId, attrs)` or `(listKey, draftBody)` where
+ * draftBody is `{ label, active?, sideId?, allowedRoleIds?, latitude?, longitude?, ... }`.
  */
-export async function createEnumChoice(listKey, label, sideId, attrs = {}) {
-  const trimmed = String(label ?? '').trim()
-  if (!trimmed) throw new Error('Enter a name.')
-  const body = { label: trimmed, active: true, ...attrs }
-  if (enumUsesSide(listKey)) {
-    const storedSide = Number(sideId)
+export async function createEnumChoice(listKey, labelOrDraft, sideId, attrs = {}) {
+  let body
+  if (labelOrDraft && typeof labelOrDraft === 'object' && !Array.isArray(labelOrDraft)) {
+    body = { active: true, ...labelOrDraft }
+  } else {
+    const trimmed = String(labelOrDraft ?? '').trim()
+    if (!trimmed) throw new Error('Enter a label.')
+    body = { label: trimmed, active: true, ...attrs }
+    if (sideId != null && sideId !== '') body.sideId = Number(sideId)
+  }
+  const trimmed = String(body.label ?? '').trim()
+  if (!trimmed) throw new Error('Enter a label.')
+  body.label = trimmed
+
+  let sideSpecific = enumUsesSide(listKey)
+  try {
+    const meta = await getEnumListMeta(listKey)
+    sideSpecific = Boolean(meta.sideSpecific)
+  } catch {
+    // Fall back to the local side set when meta cannot be loaded.
+  }
+  if (sideSpecific) {
+    const storedSide = Number(body.sideId)
     if (!storedSide) throw new Error('Choose a side.')
     body.sideId = storedSide
+  } else {
+    delete body.sideId
   }
+
   const saved = await post(`/enums/${listKey}`, body)
+  clearEnumListMetaCache()
   return mapChoice({
     ...body,
     ...(saved || {}),

@@ -103,14 +103,22 @@ function flag(value) {
   return Boolean(value)
 }
 
+function enumId(row, idKey, legacyCodeKey, label) {
+  if (row[idKey] != null && row[idKey] !== '') return requiredId(row[idKey], label)
+  if (row[legacyCodeKey] != null && String(row[legacyCodeKey]).trim()) {
+    throw new Error(`${label} must be chosen again (legacy code values are no longer valid).`)
+  }
+  return requiredId(row[idKey], label)
+}
+
 export function validateMiscBook(misc) {
   const next = emptyMiscBook()
 
   next.lrv = asArray(misc?.lrv).map((row) => ({
     id: row.id,
     name: requiredText(row.name, 'LRV name'),
-    typeId: requiredId(row.typeId, 'LRV type'),
-    explosiveTypeId: requiredId(row.explosiveTypeId, 'Explosive type'),
+    typeId: enumId(row, 'typeId', 'typeCode', 'LRV type'),
+    explosiveTypeId: enumId(row, 'explosiveTypeId', 'explosiveTypeCode', 'Explosive type'),
     rangeM: optionalNumber(row.rangeM, 'Range', { min: 0 }),
     payload: optionalNumber(row.payload, 'Payload'),
     cepM: optionalNumber(row.cepM, 'CEP', { min: 0 }),
