@@ -86,7 +86,7 @@ export function RichTextEditor({ label, value, onChange, placeholder, error, hel
       StarterKit.configure({ heading: { levels: [2, 3] } }),
       Underline,
       TextStyle,
-      Placeholder.configure({ placeholder: placeholder || 'Write here…' }),
+      Placeholder.configure({ placeholder: placeholder || '' }),
     ],
     content: value || '',
     onUpdate: ({ editor: current }) => {

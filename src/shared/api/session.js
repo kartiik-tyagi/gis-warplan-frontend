@@ -38,6 +38,15 @@ function footprintFields(source) {
   }
 }
 
+function queryFields(source) {
+  return {
+    cqlFilter: source?.cqlFilter || source?.cqlTemplate || '',
+    cqlTemplate: source?.cqlTemplate || source?.cqlFilter || '',
+    viewParams: source?.viewParams || '',
+    sideIds: source?.sideIds || '',
+  }
+}
+
 function memberFromConfig(member, groupVisible) {
   return {
     id: member.code,
@@ -50,6 +59,7 @@ function memberFromConfig(member, groupVisible) {
     minZoom: member.minZoom ?? null,
     maxZoom: member.maxZoom ?? null,
     sortOrder: Number.isFinite(Number(member.sortOrder)) ? Number(member.sortOrder) : 100,
+    ...queryFields(member),
     ...footprintFields(member),
   }
 }
@@ -85,6 +95,7 @@ function filtersFromMapConfig(mapConfig) {
       opacity: 1,
       sortOrder: Number.isFinite(Number(group.sortOrder)) ? Number(group.sortOrder) : 100,
       renderMode: 'group',
+      ...queryFields(group),
       members,
     }
   })
@@ -104,6 +115,7 @@ function filtersFromMapConfig(mapConfig) {
       minZoom: layer.minZoom ?? null,
       maxZoom: layer.maxZoom ?? null,
       sortOrder: Number.isFinite(Number(layer.sortOrder)) ? Number(layer.sortOrder) : 100,
+      ...queryFields(layer),
       ...footprintFields(layer),
     }))
 
@@ -249,6 +261,7 @@ export async function buildSession(me) {
     mapView: mapViewFromConfig(mapConfig),
     plannedCenters,
     mapService: mapConfig?.server?.wmsUrl || '',
+    mapTileUrl: mapConfig?.server?.wmtsUrl || '',
     mapConfig: mapConfig || null,
     clockStart,
     applicationName,
@@ -263,6 +276,7 @@ export async function buildSession(me) {
       name: me.name,
       roleCodes: me.roleCodes || [],
       administeredSideId: me.administeredSideId ?? null,
+      homeSideId: me.homeSideId ?? null,
       standardOrbatId: me.standardOrbatId ?? null,
       standardNodeId: me.standardNodeId ?? null,
       playingOrbatId: me.playingOrbatId ?? null,

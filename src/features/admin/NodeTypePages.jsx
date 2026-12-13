@@ -202,7 +202,6 @@ function AttributeRow({ field, index, count, errors, onChange, onMove, onRemove 
             <TextField
               {...params}
               label="Options"
-              placeholder="Type an option and press Enter"
               error={Boolean(optionError || field.optionWarning)}
               helperText={optionError || field.optionWarning || ' '}
             />
@@ -334,11 +333,8 @@ function NodeTypesList() {
             borderRadius: 2,
           }}
         >
-          <Typography variant="h6" sx={{ mb: 1 }}>
+          <Typography variant="h6" sx={{ mb: 2 }}>
             No Node Types Yet
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Import a CSV, or create a type. A standard sample is in the backend docs at docs/samples/node-types-standard.csv.
           </Typography>
           <CreateAction label="New Node Type" onClick={() => navigate('/standard/node-types/new')} />
         </Box>
@@ -635,7 +631,7 @@ function NodeTypeEditor() {
             required
             disabled={codeLocked}
             error={Boolean(errors.code)}
-            helperText={errors.code || (codeLocked ? `${code} cannot be renamed. ORBAT roots use this code.` : ' ')}
+            helperText={errors.code || ' '}
             slotProps={{ htmlInput: { maxLength: LIMITS.code, autoComplete: 'off' } }}
           />
           <TextField
@@ -690,7 +686,7 @@ function NodeTypeEditor() {
               loading={catalogueState === 'loading'}
               options={parentOptions}
               value={parentCodes}
-              placeholder={parentCodes.length ? '' : 'Any parent'}
+              placeholder=""
               error={Boolean(parentError)}
               noOptionsText={catalogueState === 'error' ? 'Node types could not be loaded' : 'No other node types'}
               helperText={parentError || (catalogueState === 'error' ? 'Could not load.' : catalogueState === 'loading' ? 'Loading…' : ' ')}
@@ -726,7 +722,7 @@ function NodeTypeEditor() {
             }}
           >
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-              No attributes yet. A node of this type will only ask for a name and an icon.
+              No attributes yet
             </Typography>
             <IconAction label="Add Attribute" icon={<AddIcon fontSize="small" />} onClick={addAttribute} />
           </Box>

@@ -125,7 +125,7 @@ export function MarkAsUserDialog({ open, node, user, roles = EMPTY_LIST, themes 
       onSubmit={() => run({ name: name.trim(), password, roleIds, themeId: themeId === '' ? null : Number(themeId) })}
     >
       <TextField autoFocus required label="User Name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" />
-      <TextField required={!editing} type="password" label={editing ? 'New password' : 'Password'} value={password} onChange={(event) => setPassword(event.target.value)} helperText={editing ? undefined : 'At least 3 characters'} autoComplete="new-password" />
+      <TextField required={!editing} type="password" label={editing ? 'New password' : 'Password'} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" />
       <SearchSelect
         label="Override Theme"
         clearLabel="Inherit the side theme"
@@ -190,9 +190,9 @@ export function ForceDialog({ open, themes = EMPTY_LIST, onClose, onSubmit }) {
         onChange={setThemeId}
         getOptionLabel={(theme) => theme.name}
         getOptionValue={(theme) => String(theme.id)}
-        noOptionsText="No free theme is left. Create one in Themes first."
+        noOptionsText="No free themes"
       />
-      {free.length ? null : <Typography variant="caption" color="text.secondary">No free theme is left. Create one in Themes first.</Typography>}
+      {free.length ? null : <Typography variant="caption" color="text.secondary">No free themes</Typography>}
     </Shell>
   )
 }

@@ -34,33 +34,17 @@ import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { IconStudio } from './IconStudio'
 
 const SECTIONS = [
-  { id: 'icon', label: 'Icons', accept: '.svg,.png', acceptLabel: 'SVG, PNG', limitKey: 'iconMaxBytes' },
-  { id: 'image', label: 'Images', accept: '.png,.jpg,.jpeg,.gif,.webp', acceptLabel: 'PNG, JPG, JPEG, GIF, WEBP', limitKey: 'imageMaxBytes' },
-  { id: 'document', label: 'Documents', accept: '.txt,.doc,.docx,.pdf', acceptLabel: 'TXT, DOC, DOCX, PDF', limitKey: 'documentMaxBytes' },
-  { id: 'application', label: 'Application', accept: '', acceptLabel: '', limitKey: '' },
+  { id: 'icon', label: 'Icons', accept: '.svg,.png', limitKey: 'iconMaxBytes' },
+  { id: 'image', label: 'Images', accept: '.png,.jpg,.jpeg,.gif,.webp', limitKey: 'imageMaxBytes' },
+  { id: 'document', label: 'Documents', accept: '.txt,.doc,.docx,.pdf', limitKey: 'documentMaxBytes' },
+  { id: 'application', label: 'Application', accept: '', limitKey: '' },
 ]
 
 const SLOTS = [
-  { id: 'logo', label: 'Logo', accept: '.svg,.png', acceptLabel: 'SVG, PNG', limitKey: 'iconMaxBytes' },
-  { id: 'favicon', label: 'Favicon', accept: '.svg,.png', acceptLabel: 'SVG, PNG', limitKey: 'iconMaxBytes' },
-  { id: 'login-background', label: 'Login picture', accept: '.svg,.png,.jpg,.jpeg,.webp', acceptLabel: 'SVG, PNG, JPG, JPEG, WEBP', limitKey: 'imageMaxBytes' },
+  { id: 'logo', label: 'Logo', accept: '.svg,.png', limitKey: 'iconMaxBytes' },
+  { id: 'favicon', label: 'Favicon', accept: '.svg,.png', limitKey: 'iconMaxBytes' },
+  { id: 'login-background', label: 'Login picture', accept: '.svg,.png,.jpg,.jpeg,.webp', limitKey: 'imageMaxBytes' },
 ]
-
-function formatBytes(value) {
-  const bytes = Number(value)
-  if (!Number.isFinite(bytes) || bytes <= 0) return ''
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`
-}
-
-function fileHint(acceptLabel, maxBytes) {
-  const size = formatBytes(maxBytes)
-  if (!acceptLabel && !size) return ''
-  if (acceptLabel && size) return `Allowed types: ${acceptLabel}. Max size: ${size}.`
-  if (acceptLabel) return `Allowed types: ${acceptLabel}.`
-  return `Max size: ${size}.`
-}
 
 export function IconsAdminPanel() {
   const push = useToastStore((state) => state.push)
@@ -270,11 +254,6 @@ export function IconsAdminPanel() {
                   </>
                 ) : null}
               </Stack>
-              {canManage ? (
-                <Typography variant="caption" color="text.secondary">
-                  {fileHint(slot.acceptLabel, settings?.[slot.limitKey])}
-                </Typography>
-              ) : null}
             </Stack>
           ))}
         </Stack>
@@ -305,9 +284,6 @@ export function IconsAdminPanel() {
                   />
                 ) : null}
               </Stack>
-              <Typography variant="caption" color="text.secondary">
-                {fileHint(current?.acceptLabel, settings?.[current?.limitKey])}
-              </Typography>
             </Stack>
           ) : null}
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 1 }}>

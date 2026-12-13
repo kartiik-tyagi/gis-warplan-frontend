@@ -1,13 +1,8 @@
 /**
- * Turn catalog filters into the tile requests the map should make right now.
- * Each catalog layer is its own request. Turning one layer on or off, or
- * crossing its zoom range, does not rebuild the others.
- * A layer outside its zoom range is omitted, so OpenLayers never asks for it.
- *
- * Filters arrive top-first (see drawOrder.js). Every catalog layer gets a fixed
- * stacking slot from that order, whether or not it is drawn right now, so showing
- * or hiding one layer never moves another. Slots are negative so tiles stay under
- * footprints, units and drawings.
+ * Catalog filters → paint jobs the map engine should request.
+ * Default: combine members that share opacity, CQL, and base flag into one WMS LAYERS list
+ * (GeoServer draws the first name at the bottom). Split only when opacity or CQL differ.
+ * Layers outside min/max zoom are omitted. Footprints stand in below min zoom.
  */
 
 function isGroupFilter(filter) {
@@ -31,41 +26,6 @@ export function zoomInRange(minZoom, maxZoom, zoom) {
   return true
 }
 
-/** Top-first catalog layers with their base flag; a base group makes all its layers base. */
-function stackingOrder(filters) {
-  const seen = new Set()
-  const over = []
-  const under = []
-  const add = (id, base) => {
-    if (!id || seen.has(id)) return
-    seen.add(id)
-    ;(base ? under : over).push(id)
-  }
-  for (const filter of filters || []) {
-    if (isGroupFilter(filter)) {
-      for (const member of filter.members || []) add(member.id, Boolean(member.base || filter.base))
-      continue
-    }
-    add(filter.id, Boolean(filter.base))
-  }
-  const slots = new Map()
-  ;[...over, ...under].forEach((id, index) => slots.set(id, -1 - index))
-  return slots
-}
-
-function unitFrom(source, extras) {
-  return {
-    id: source.id,
-    label: source.label,
-    layers: extras.layers,
-    base: Boolean(extras.base),
-    transparent: source.transparent !== false,
-    visible: true,
-    opacity: source.opacity ?? 1,
-    zIndex: extras.zIndex,
-  }
-}
-
 function memberOn(filter, member, mixed) {
   if (filter.renderMode === 'members' || mixed) return Boolean(member.visible)
   return Boolean(filter.visible)
@@ -77,15 +37,26 @@ function mixedGroup(members) {
     && members.some((member) => !member.visible)
 }
 
-export function renderUnitsFromFilters(filters, zoom) {
-  const slots = stackingOrder(filters)
-  const units = []
-  const seen = new Set()
-  const push = (source, base) => {
-    if (!source?.id || !source.layers || seen.has(source.id)) return
-    seen.add(source.id)
-    units.push(unitFrom(source, { layers: source.layers, base, zIndex: slots.get(source.id) ?? -1 }))
-  }
+function opacityKey(value) {
+  const number = Number(value)
+  if (!Number.isFinite(number)) return '1.00'
+  return Math.max(0, Math.min(1, number)).toFixed(2)
+}
+
+function fillCql(template, sideContext) {
+  if (!template) return ''
+  const sideId = sideContext?.sideId == null ? '' : String(sideContext.sideId)
+  const sideCode = sideContext?.sideCode || ''
+  return String(template).replaceAll('{sideId}', sideId).replaceAll('{sideCode}', sideCode)
+}
+
+function fillViewParams(template, sideContext) {
+  return fillCql(template, sideContext)
+}
+
+/** Visible catalog members in top-first order, already inside the current zoom band. */
+export function visibleMembers(filters, zoom) {
+  const rows = []
   for (const filter of filters || []) {
     if (isGroupFilter(filter)) {
       const members = filter.members || []
@@ -93,15 +64,79 @@ export function renderUnitsFromFilters(filters, zoom) {
       for (const member of members) {
         if (!memberOn(filter, member, mixed) || !member.layers) continue
         if (!zoomInRange(member.minZoom, member.maxZoom, zoom)) continue
-        push(member, member.base || filter.base)
+        rows.push({
+          ...member,
+          base: Boolean(member.base || filter.base),
+          opacity: member.opacity ?? filter.opacity ?? 1,
+          groupId: filter.id,
+        })
       }
       continue
     }
     if (!filter.visible || !filter.layers) continue
     if (!zoomInRange(filter.minZoom, filter.maxZoom, zoom)) continue
-    push(filter, filter.base)
+    rows.push(filter)
   }
-  return units
+  return rows
+}
+
+/**
+ * Few OpenLayers tile layers instead of one per catalog row.
+ * WMS paints the first LAYERS name underneath, so combined names are bottom-first.
+ */
+export function composePaintJobs(filters, zoom, sideContext) {
+  const members = visibleMembers(filters, zoom)
+  const jobs = []
+  const buckets = new Map()
+
+  const pushJob = (member) => {
+    const cql = fillCql(member.cqlFilter || member.cqlTemplate, sideContext)
+    const viewParams = fillViewParams(member.viewParams, sideContext)
+    const key = `${member.base ? 'b' : 'o'}|${opacityKey(member.opacity)}|${cql}|${viewParams}|${member.transparent === false ? 0 : 1}`
+    let bucket = buckets.get(key)
+    if (!bucket) {
+      bucket = {
+        id: `job:${jobs.length}:${key}`,
+        members: [],
+        base: Boolean(member.base),
+        opacity: Number(opacityKey(member.opacity)),
+        transparent: member.transparent !== false,
+        cqlFilter: cql,
+        viewParams,
+        zIndex: -1,
+      }
+      buckets.set(key, bucket)
+      jobs.push(bucket)
+    }
+    bucket.members.push(member)
+  }
+
+  members.forEach(pushJob)
+
+  return jobs.map((job, index) => {
+    const names = job.members.map((member) => member.layers).filter(Boolean)
+    const bottomFirst = [...names].reverse()
+    const top = job.members[0]
+    const count = bottomFirst.length
+    const cql = job.cqlFilter || ''
+    return {
+      id: job.id,
+      label: job.members.length === 1 ? (top.label || top.id) : `${job.members.length} layers`,
+      layers: bottomFirst.join(','),
+      base: job.base,
+      transparent: job.transparent,
+      visible: true,
+      opacity: job.opacity,
+      zIndex: job.base ? -1000 - index : -1 - index,
+      cqlFilter: cql && count > 1 ? Array(count).fill(cql).join(';') : cql,
+      viewParams: job.viewParams || '',
+    }
+  })
+}
+
+/** @deprecated use composePaintJobs — kept so callers that still want one unit per member keep working. */
+export function renderUnitsFromFilters(filters, zoom, sideContext) {
+  return composePaintJobs(filters, zoom, sideContext)
 }
 
 function placesOf(item) {
@@ -120,11 +155,6 @@ function placesOf(item) {
   return places
 }
 
-/**
- * Small marks stand in for a switched-on layer while the map is zoomed out past its Min
- * zoom — one mark per place where the layer has content. Shown from "Show from zoom" (or
- * any zoom when blank) up to Min zoom, where the layer itself takes over.
- */
 function footprintWanted(item, zoom) {
   if (!item?.footprintEnabled || !placesOf(item).length) return false
   const minZoom = finite(item.minZoom)
@@ -163,4 +193,25 @@ export function footprintMarks(filters, zoom) {
     if (filter.visible) push(filter)
   }
   return marks
+}
+
+export function allowedForSide(item, sideId) {
+  const ids = item?.sideIds
+  if (ids == null || ids === '' || (Array.isArray(ids) && !ids.length)) return true
+  if (sideId == null || sideId === '') return true
+  const wanted = String(sideId)
+  const list = Array.isArray(ids) ? ids : String(ids).split(/[,;\s]+/).filter(Boolean)
+  return list.some((id) => String(id) === wanted)
+}
+
+export function filterCatalogBySide(filters, sideId) {
+  if (sideId == null || sideId === '') return filters || []
+  return (filters || []).map((filter) => {
+    if (isGroupFilter(filter)) {
+      if (!allowedForSide(filter, sideId)) return null
+      const members = (filter.members || []).filter((member) => allowedForSide(member, sideId))
+      return { ...filter, members }
+    }
+    return allowedForSide(filter, sideId) ? filter : null
+  }).filter(Boolean)
 }

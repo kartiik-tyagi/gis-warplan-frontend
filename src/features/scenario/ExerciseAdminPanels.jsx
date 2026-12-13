@@ -71,7 +71,7 @@ function fromTimeInput(value) {
  * List + form + activate/delete shared by scenarios and games.
  * `listPath` is null until a parent (scenario) is chosen; `itemPath(id)` addresses a single record.
  */
-function ExerciseCrud({ noun, listPath, itemPath, deactivatePath, empty, toBody, primary, secondary, extraFields, details, disabledNote }) {
+function ExerciseCrud({ noun, listPath, itemPath, deactivatePath, empty, toBody, primary, secondary, extraFields, details }) {
   const push = useToastStore((state) => state.push)
   const refreshSession = useSessionStore((state) => state.refresh)
   const [items, setItems] = useState(null)
@@ -186,7 +186,7 @@ function ExerciseCrud({ noun, listPath, itemPath, deactivatePath, empty, toBody,
     }, `The ${noun} could not be deleted.`)
 
   if (!listPath) {
-    return <Alert severity="info">{disabledNote || `Choose a parent to manage ${noun}s.`}</Alert>
+    return null
   }
   if (!items) return <LoadingState label={`Loading ${noun}s`} />
 
@@ -406,7 +406,6 @@ export function GameAdminPanel() {
         })}
         primary={(item) => item.name}
         secondary={(item) => item.dateTime ? formatDateTime(item.dateTime) : clip(item.description)}
-        disabledNote="Choose a scenario to manage its games."
         extraFields={({ form, errors, change, selected }) => (
           <>
             <TextField

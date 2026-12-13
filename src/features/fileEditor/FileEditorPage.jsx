@@ -774,11 +774,7 @@ export function FileEditorPage() {
               >
                 <DescriptionOutlinedIcon sx={{ fontSize: 44, color: 'text.disabled' }} />
                 <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                  Select a file to start editing
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 380 }}>
-                  Browse the workspace on the left and click any supported file (<code>.txt</code>,{' '}
-                  <code>.json</code>, <code>.yaml</code>, <code>.yml</code>, <code>.xml</code>) to open it in a tab.
+                  No file selected
                 </Typography>
               </Box>
             )}
@@ -833,10 +829,7 @@ export function FileEditorPage() {
   );
 
   return (
-    <ExerciseLayout
-      title="File Editor"
-      subtitle="Browse, validate, edit, and save workspace configuration and text files (.txt, .json, .yaml, .yml, .xml)."
-    >
+    <ExerciseLayout>
       {editorBody}
 
       {/* Unsaved changes confirmation */}

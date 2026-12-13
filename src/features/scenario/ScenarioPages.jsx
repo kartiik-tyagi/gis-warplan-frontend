@@ -16,7 +16,7 @@ import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { DiceIcon } from '../../shared/ui/exerciseIcons'
-import { del, get, post, postForm, put } from '../../shared/api/http'
+import { del, get, post, put } from '../../shared/api/http'
 import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
@@ -33,7 +33,7 @@ import { RichTextView } from '../../shared/ui/richtext/RichTextView'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
 import { ExerciseLayout } from './ExerciseLayout'
-import { ExerciseFileAttachments, EXERCISE_FILE_ACCEPT } from './ExerciseFileAttachments'
+import { ExerciseFileAttachments, uploadExerciseFiles } from './ExerciseFileAttachments'
 
 const EMPTY = {
   name: '',
@@ -262,7 +262,7 @@ function ScenarioEditor() {
   const refreshSession = useSessionStore((state) => state.refresh)
   const changeScenario = useSessionStore((state) => state.changeScenario)
   const [form, setForm] = useState(EMPTY)
-  const [pendingFile, setPendingFile] = useState(null)
+  const [pendingFiles, setPendingFiles] = useState([])
   const [active, setActive] = useState(false)
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState('')
@@ -273,7 +273,7 @@ function ScenarioEditor() {
   useEffect(() => {
     if (isNew) {
       setForm(EMPTY)
-      setPendingFile(null)
+      setPendingFiles([])
       setActive(false)
       setReady(true)
       return
@@ -320,22 +320,20 @@ function ScenarioEditor() {
       if (isNew) {
         const created = await post('/scenarios', body)
         logger.info('scenario.created', { id: created.id })
-        if (pendingFile) {
+        if (pendingFiles.length) {
           try {
-            const formData = new FormData()
-            formData.append('file', pendingFile)
-            await postForm(`/scenarios/${created.id}/files`, formData)
-            logger.info('scenario.attachment.uploaded', { id: created.id, file: pendingFile.name })
+            await uploadExerciseFiles(`/scenarios/${created.id}`, pendingFiles)
+            logger.info('scenario.attachment.uploaded', { id: created.id, count: pendingFiles.length })
           } catch (uploadError) {
             await refreshSession()
-            push('Scenario created, but the attachment could not be uploaded.', 'warning')
+            push('Scenario created, but some files could not be uploaded.', 'warning')
             push(uploadError?.message || 'Attachment upload failed.', 'error')
             navigate('/exercise/scenarios', { replace: true })
             return
           }
         }
         await refreshSession()
-        push(pendingFile ? 'Scenario created with attachment.' : 'Scenario created.', 'success')
+        push(pendingFiles.length ? 'Scenario created with attachments.' : 'Scenario created.', 'success')
         navigate('/exercise/scenarios', { replace: true })
       } else {
         await put(`/scenarios/${id}`, body)
@@ -409,7 +407,6 @@ function ScenarioEditor() {
           label=""
           value={form.generalIdea}
           onChange={(html) => change('generalIdea', html)}
-          placeholder="Strategic intent for this scenario…"
           error={Boolean(errors.generalIdea)}
           helperText={errors.generalIdea}
           minHeight={120}
@@ -420,7 +417,6 @@ function ScenarioEditor() {
           label=""
           value={form.openingNarrative}
           onChange={(html) => change('openingNarrative', html)}
-          placeholder="How the exercise begins…"
           error={Boolean(errors.openingNarrative)}
           helperText={errors.openingNarrative}
           minHeight={140}
@@ -431,37 +427,18 @@ function ScenarioEditor() {
           label=""
           value={form.specialIdea}
           onChange={(html) => change('specialIdea', html)}
-          placeholder="Constraints, surprises, and special instructions…"
           error={Boolean(errors.specialIdea)}
           helperText={errors.specialIdea}
           minHeight={120}
         />
       </CollapsibleField>
       {isNew ? (
-        <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 2 }}>
-          <Typography variant="subtitle2" sx={{ mb: 1 }}>
-            Attachments
-          </Typography>
-          <input
-            type="file"
-            accept={EXERCISE_FILE_ACCEPT}
-            disabled={busy}
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              setPendingFile(file || null)
-            }}
-          />
-          {pendingFile ? (
-            <Typography variant="body2" sx={{ mt: 1 }}>
-              {pendingFile.name} (uploads after save)
-            </Typography>
-          ) : (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              Optional file to attach when the scenario is created.
-            </Typography>
-          )}
-        </Box>
+        <ExerciseFileAttachments
+          pendingFiles={pendingFiles}
+          onPendingFilesChange={setPendingFiles}
+          canWrite
+          disabled={busy}
+        />
       ) : (
         <ExerciseFileAttachments filesBasePath={`/scenarios/${id}`} canWrite disabled={busy} />
       )}
@@ -525,11 +502,16 @@ function ScenarioDetails() {
   const session = useSessionStore((state) => state.session)
   const push = useToastStore((state) => state.push)
   const canManage = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_SCENARIO)
-  const [scenarios, setScenarios] = useState(null)
+  const lockToActive = !canManage
+  const [scenarios, setScenarios] = useState(lockToActive ? EMPTY_LIST : null)
   const [scenarioId, setScenarioId] = useState(session?.activeScenarioId || '')
   const [row, setRow] = useState(null)
 
   useEffect(() => {
+    if (lockToActive) {
+      setScenarioId(session?.activeScenarioId || '')
+      return undefined
+    }
     let live = true
     get('/scenarios')
       .then((rows) => {
@@ -549,7 +531,7 @@ function ScenarioDetails() {
     return () => {
       live = false
     }
-  }, [push, scenarioId])
+  }, [lockToActive, push, scenarioId, session?.activeScenarioId])
 
   useEffect(() => {
     if (!scenarioId) {
@@ -575,20 +557,22 @@ function ScenarioDetails() {
 
   return (
     <Stack spacing={2.5}>
-      <SearchSelect
-        size="small"
-        label="Scenario"
-        options={scenarios}
-        value={scenarioId}
-        onChange={(id) => setScenarioId(id ? String(id) : '')}
-        getOptionLabel={(item) => item.name}
-        getOptionValue={(item) => String(item.id)}
-        noOptionsText="No scenarios"
-        sx={{ maxWidth: 360 }}
-      />
+      {lockToActive ? null : (
+        <SearchSelect
+          size="small"
+          label="Scenario"
+          options={scenarios}
+          value={scenarioId}
+          onChange={(id) => setScenarioId(id ? String(id) : '')}
+          getOptionLabel={(item) => item.name}
+          getOptionValue={(item) => String(item.id)}
+          noOptionsText="No scenarios"
+          sx={{ maxWidth: 360 }}
+        />
+      )}
       {!scenarioId ? (
         <Typography variant="body2" color="text.secondary">
-          Choose a scenario to view its details.
+          {lockToActive ? 'No active scenario' : 'Choose a scenario'}
         </Typography>
       ) : !row ? (
         <LoadingState label="Loading scenario details" />

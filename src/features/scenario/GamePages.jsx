@@ -561,7 +561,6 @@ function GameEditor() {
         label="Description"
         value={form.description}
         onChange={(html) => change('description', html)}
-        placeholder="Situation for this game…"
         error={Boolean(errors.description)}
         helperText={errors.description}
         minHeight={140}

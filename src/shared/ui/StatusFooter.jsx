@@ -1,5 +1,6 @@
 import { Box, Typography } from '@mui/material'
 import { formatElevationMeters, useElevation } from '../map/useElevation'
+import { useMapReadout } from '../map/useMapReadout'
 import { useSessionStore } from '../../features/session/useSessionStore'
 
 function hemisphere(value, positive, negative) {
@@ -24,10 +25,12 @@ function Field({ label, value, title }) {
   )
 }
 
-export function StatusFooter({ readout }) {
+export function StatusFooter({ readout: readoutProp }) {
+  const stored = useMapReadout((state) => state.readout)
+  const readout = readoutProp || stored
   const mapView = useSessionStore((state) => state.session?.mapView)
   const dataCrs = readout?.dataCrs || mapView?.dataCrs || 'EPSG:4326'
-  const { elevation, kind } = useElevation(readout?.latitude, readout?.longitude)
+  const { elevation, kind } = useElevation(readout?.latitude, readout?.longitude, { enabled: true })
   const elevLabel = kind === 'depth' ? 'Depth' : 'Height'
   const elevValue = formatElevationMeters(elevation)
 

@@ -47,10 +47,10 @@ import { useSessionStore } from '../session/useSessionStore'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { DISPLAY_FLAGS, Field, FieldGrid, Flag, SectionLabel, toNumber } from './MapFormParts'
 
-const EMPTY_SERVER = { code: '', name: '', wmsUrl: '', wfsUrl: '', restUrl: '', workspaceDefault: '', restUsername: '', restPassword: '', enabled: true, defaultServer: false }
+const EMPTY_SERVER = { code: '', name: '', wmsUrl: '', wmtsUrl: '', wfsUrl: '', restUrl: '', workspaceDefault: '', restUsername: '', restPassword: '', enabled: true, defaultServer: false }
 const EMPTY_LAYER = {
   gisServerId: '', code: '', label: '', wmsLayers: '', format: 'image/png', transparent: true, baseLayer: false,
-  sortOrder: '', defaultVisible: true, defaultOpacity: 1, minZoom: '', maxZoom: '', cqlFilter: '', attribution: '', active: true,
+  sortOrder: '', defaultVisible: true, defaultOpacity: 1, minZoom: '', maxZoom: '', cqlFilter: '', viewParams: '', sideIds: '', attribution: '', active: true,
   footprintEnabled: false, footprintMinZoom: '', footprintIcon: '', footprintPoints: [],
 }
 const EMPTY_VIEW = {
@@ -58,8 +58,8 @@ const EMPTY_VIEW = {
   dataCrs: 'EPSG:4326', viewCrs: 'EPSG:3857', elevationLayerId: '', elevationAttribute: '', elevationPositiveUp: true,
 }
 
-const SERVER_TEXT = [['code', 'Code'], ['name', 'Name'], ['wmsUrl', 'WMS URL'], ['wfsUrl', 'WFS URL'], ['restUrl', 'REST URL'], ['workspaceDefault', 'Default workspace'], ['restUsername', 'REST username'], ['restPassword', 'REST password']]
-const LAYER_TEXT = [['code', 'Code'], ['label', 'Label'], ['wmsLayers', 'WMS layers'], ['format', 'Format'], ['cqlFilter', 'CQL filter'], ['attribution', 'Attribution']]
+const SERVER_TEXT = [['code', 'Code'], ['name', 'Name'], ['wmsUrl', 'WMS URL'], ['wmtsUrl', 'WMTS / GWC URL'], ['wfsUrl', 'WFS URL'], ['restUrl', 'REST URL'], ['workspaceDefault', 'Default workspace'], ['restUsername', 'REST username'], ['restPassword', 'REST password']]
+const LAYER_TEXT = [['code', 'Code'], ['label', 'Label'], ['wmsLayers', 'WMS layers'], ['format', 'Format'], ['cqlFilter', 'CQL filter'], ['viewParams', 'VIEWPARAMS'], ['sideIds', 'Side ids'], ['attribution', 'Attribution']]
 const VIEW_NUMBER = [['centerLat', 'Latitude'], ['centerLon', 'Longitude'], ['zoom', 'Zoom'], ['minZoom', 'Min Zoom'], ['maxZoom', 'Max Zoom']]
 const VIEW_ZOOM = [['zoom', 'Zoom'], ['minZoom', 'Min Zoom'], ['maxZoom', 'Max Zoom']]
 
@@ -122,7 +122,6 @@ function layersByCatalogGroup(layers, catalogGroups) {
       key: 'unassigned',
       groupId: null,
       title: 'Not in a group',
-      hint: 'Shown on their own in Map Filters, under the groups.',
       rows: unassigned,
     })
   }
@@ -265,7 +264,6 @@ function ServerFields({ form, errors, change }) {
           errors={errors}
           onChange={change}
           type="password"
-          helperText={form.restConfigured ? 'Leave blank to keep.' : undefined}
         />
       </Stack>
       <SectionLabel>Options</SectionLabel>
@@ -735,9 +733,6 @@ function LayerList() {
               </>
             )}
           />
-          <Typography variant="caption" color="text.secondary" sx={{ px: 0.25, mt: -0.5 }}>
-            Top of the list draws on top of the map. Base layers always draw underneath.
-          </Typography>
           {sections.map((section) => {
             const groupIndex = section.groupId ? groupRows.findIndex((group) => group.id === section.groupId) : -1
             return (
@@ -786,11 +781,6 @@ function LayerList() {
               ) : null}
             >
               <Stack spacing={0.75}>
-                {section.hint ? (
-                  <Typography variant="caption" color="text.secondary" sx={{ px: 0.25, pb: 0.5 }}>
-                    {section.hint}
-                  </Typography>
-                ) : null}
                 {!section.rows.length ? (
                   <Typography variant="body2" color="text.secondary" sx={{ px: 0.5, py: 1 }}>
                     No layers in this group yet.
@@ -977,7 +967,7 @@ function LayerFields({ form, errors, change, servers, isNew }) {
               form={form}
               errors={errors}
               onChange={change}
-              sx={name === 'wmsLayers' || name === 'attribution' || name === 'cqlFilter'
+              sx={name === 'wmsLayers' || name === 'attribution' || name === 'cqlFilter' || name === 'viewParams' || name === 'sideIds'
                 ? { flex: '1 1 100%', minWidth: '100%' }
                 : { flex: { xs: '1 1 100%', sm: '1 1 10rem' }, minWidth: { xs: '100%', sm: '10rem' }, maxWidth: '100%', width: 'auto' }}
             />
@@ -993,13 +983,12 @@ function LayerFields({ form, errors, change, servers, isNew }) {
           form={form}
           errors={errors}
           onChange={change}
-          placeholder={isNew ? 'On top' : undefined}
+          placeholder=""
           slotProps={{ inputLabel: { shrink: true } }}
-          helperText={isNew ? 'Higher draws on top. Blank: on top.' : 'Higher draws on top.'}
         />
-        <Field name="defaultOpacity" label="Opacity" type="number" form={form} errors={errors} onChange={change} helperText="0 to 1" slotProps={{ htmlInput: { min: 0, max: 1, step: 0.05 } }} />
-        <Field name="minZoom" label="Min zoom" type="number" form={form} errors={errors} onChange={change} helperText="Hidden when zoomed out further" />
-        <Field name="maxZoom" label="Max zoom" type="number" form={form} errors={errors} onChange={change} helperText="Hidden from this zoom in" />
+        <Field name="defaultOpacity" label="Opacity" type="number" form={form} errors={errors} onChange={change} slotProps={{ htmlInput: { min: 0, max: 1, step: 0.05 } }} />
+        <Field name="minZoom" label="Min zoom" type="number" form={form} errors={errors} onChange={change} />
+        <Field name="maxZoom" label="Max zoom" type="number" form={form} errors={errors} onChange={change} />
       </FieldGrid>
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         {DISPLAY_FLAGS.map(([name, label]) => (
@@ -1014,9 +1003,6 @@ function LayerFields({ form, errors, change, servers, isNew }) {
             control={<Switch size="small" checked={Boolean(form.footprintEnabled)} onChange={(event) => toggleFootprint(event.target.checked)} />}
             sx={{ mr: 2, ml: 0 }}
           />
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.25 }}>
-            Below Min zoom the layer is hidden. Small marks appear where the layer has content; click a mark to zoom in.
-          </Typography>
         </Box>
         {form.footprintEnabled ? (
           <>
@@ -1028,7 +1014,6 @@ function LayerFields({ form, errors, change, servers, isNew }) {
                 form={form}
                 errors={errors}
                 onChange={change}
-                helperText={toNumber(form.minZoom) != null ? `Until zoom ${toNumber(form.minZoom)}. Blank: any zoom.` : 'Blank: any zoom.'}
               />
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, minHeight: 40 }}>
                 <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>Icon</Typography>
@@ -1037,7 +1022,6 @@ function LayerFields({ form, errors, change, servers, isNew }) {
                   value={form.footprintIcon || ''}
                   onChange={(path) => change('footprintIcon', path || '')}
                 />
-                {!form.footprintIcon ? <Typography variant="caption" color="text.secondary">Dot if none</Typography> : null}
               </Stack>
             </FieldGrid>
             <Stack spacing={0.75}>
@@ -1053,11 +1037,7 @@ function LayerFields({ form, errors, change, servers, isNew }) {
               </Stack>
               {errors.footprintPoints ? (
                 <Typography variant="caption" color="error">{errors.footprintPoints}</Typography>
-              ) : (
-                <Typography variant="caption" color="text.secondary">
-                  Reads each feature from GeoServer and places a mark where it is. Dense layers are thinned so the map stays readable.
-                </Typography>
-              )}
+              ) : null}
             </Stack>
           </>
         ) : null}

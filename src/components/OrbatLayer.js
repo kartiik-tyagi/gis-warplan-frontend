@@ -79,14 +79,22 @@ export function OrbatLayer({ map }) {
       const hit = map.forEachFeatureAtPixel(pixel, (feature) => feature, { layerFilter: (item) => item === layer })
       return membersOf(hit).map((feature) => feature.get('nodeId')).filter(Boolean)
     }
+    let moveFrame = 0
     const onMove = (event) => {
       if (event.dragging) return
-      const nodeIds = atEvent(event.originalEvent)
-      if (!nodeIds.length) {
-        useOrbatPicture.getState().clearHover()
-        return
-      }
-      useOrbatPicture.getState().showHover({ x: event.originalEvent.clientX, y: event.originalEvent.clientY, nodeIds })
+      const clientX = event.originalEvent.clientX
+      const clientY = event.originalEvent.clientY
+      const original = event.originalEvent
+      if (moveFrame) return
+      moveFrame = requestAnimationFrame(() => {
+        moveFrame = 0
+        const nodeIds = atEvent(original)
+        if (!nodeIds.length) {
+          useOrbatPicture.getState().clearHover()
+          return
+        }
+        useOrbatPicture.getState().showHover({ x: clientX, y: clientY, nodeIds })
+      })
     }
     const onContext = (event) => {
       if (!useOrbatPicture.getState().active) return
@@ -131,6 +139,7 @@ export function OrbatLayer({ map }) {
     layer.set('orbatSource', source)
 
     return () => {
+      if (moveFrame) cancelAnimationFrame(moveFrame)
       translate.un('translateend', onEnd)
       map.getViewport().removeEventListener('pointerdown', onDown)
       map.getViewport().removeEventListener('pointerleave', onLeave)
@@ -172,41 +181,55 @@ export function OrbatLayer({ map }) {
       feature.set('nodeId', node.id)
       source.addFeature(feature)
     })
+    const styles = new Map()
     layer.setStyle((feature) => {
       const members = membersOf(feature)
       if (members.length > 1) {
-        return new Style({
-          image: new Circle({
-            radius: 15,
-            fill: new Fill({ color: viewerTheme.palette.primary.main }),
-            stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 2 }),
-          }),
-          text: new Text({
-            text: String(members.length),
-            font: '600 12px Roboto',
-            fill: new Fill({ color: viewerTheme.palette.primary.contrastText }),
-          }),
-        })
+        const key = `c:${members.length}`
+        let style = styles.get(key)
+        if (!style) {
+          style = new Style({
+            image: new Circle({
+              radius: 15,
+              fill: new Fill({ color: viewerTheme.palette.primary.main }),
+              stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 2 }),
+            }),
+            text: new Text({
+              text: String(members.length),
+              font: '600 12px Roboto',
+              fill: new Fill({ color: viewerTheme.palette.primary.contrastText }),
+            }),
+          })
+          styles.set(key, style)
+        }
+        return style
       }
       const node = byId.get(members[0]?.get('nodeId'))
       if (!node) return null
       const nodeTheme = node.iconTheme || iconTheme
       const nodeColour = node.colour || colour
       const symbol = nodeTheme && node.iconPath ? mapSymbol(cachedIcon(node.iconPath, nodeTheme)) : null
-      return new Style({
-        image: symbol
-          ? symbol.image
-          : new Circle({ radius: 6, fill: new Fill({ color: nodeColour }), stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 2 }) }),
-        text: new Text({
-          text: node.airAllotted
-            ? `${node.short_name || node.name} · ${node.airAllotted}`
-            : (node.short_name || node.name),
-          offsetY: symbol ? symbol.offsetY : -12,
-          font: '12px Roboto',
-          fill: new Fill({ color: viewerTheme.palette.text.primary }),
-          stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 3 }),
-        }),
-      })
+      const label = node.airAllotted
+        ? `${node.short_name || node.name} · ${node.airAllotted}`
+        : (node.short_name || node.name)
+      const key = `n:${node.id}:${label}:${symbol ? 1 : 0}:${nodeColour}`
+      let style = styles.get(key)
+      if (!style) {
+        style = new Style({
+          image: symbol
+            ? symbol.image
+            : new Circle({ radius: 6, fill: new Fill({ color: nodeColour }), stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 2 }) }),
+          text: new Text({
+            text: label,
+            offsetY: symbol ? symbol.offsetY : -12,
+            font: '12px Roboto',
+            fill: new Fill({ color: viewerTheme.palette.text.primary }),
+            stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 3 }),
+          }),
+        })
+        styles.set(key, style)
+      }
+      return style
     })
     map.getTargetElement().style.cursor = placeTypeId ? 'crosshair' : ''
   }, [map, active, nodes, colour, placeTypeId, iconsReady, iconTheme, viewerTheme])

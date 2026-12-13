@@ -73,6 +73,10 @@ const filterMemberSchema = z.object({
     east: z.number().optional(),
     north: z.number().optional(),
   }).passthrough()).optional(),
+  cqlFilter: z.string().optional(),
+  cqlTemplate: z.string().optional(),
+  viewParams: z.string().optional(),
+  sideIds: z.union([z.string(), z.array(z.union([z.string(), z.number()]))]).optional(),
 })
 
 const filterSchema = z.object({
@@ -104,6 +108,10 @@ const filterSchema = z.object({
     north: z.number().optional(),
   }).passthrough()).optional(),
   members: z.array(filterMemberSchema).optional(),
+  cqlFilter: z.string().optional(),
+  cqlTemplate: z.string().optional(),
+  viewParams: z.string().optional(),
+  sideIds: z.union([z.string(), z.array(z.union([z.string(), z.number()]))]).optional(),
 })
 
 const loginContextSchema = z.object({
@@ -127,6 +135,7 @@ const meSchema = z.object({
   name: z.string(),
   roleCodes: z.array(z.string()),
   administeredSideId: z.number().nullable(),
+  homeSideId: z.number().nullable().optional(),
   standardOrbatId: z.number().nullable(),
   standardNodeId: z.string().nullable(),
   playingOrbatId: z.number().nullable(),
@@ -193,6 +202,7 @@ const sessionSchema = z.object({
     longitude: z.number(),
   })),
   mapService: z.string(),
+  mapTileUrl: z.string().optional(),
   clockStart: z.string(),
   applicationName: z.string().min(1),
   logoUrl: z.string().optional(),

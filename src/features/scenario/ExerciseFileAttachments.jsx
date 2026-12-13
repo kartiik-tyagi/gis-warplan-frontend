@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Box, Stack, Typography } from '@mui/material'
+import { Box, Button, Stack, Typography } from '@mui/material'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
 import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined'
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { del, get, httpBlob, postForm } from '../../shared/api/http'
 import { IconAction } from '../../shared/ui/IconAction'
 
 export const EXERCISE_FILE_ACCEPT = '.txt,.doc,.docx,.pdf,.jpg,.jpeg,.png,.gif,.webp'
-const ACCEPT_LABEL = 'TXT, DOC, DOCX, PDF, JPG, JPEG, PNG, GIF, WEBP'
 const MAX_BYTES = 50 * 1024 * 1024
 const MAX_LABEL = '50 MB'
 
@@ -72,12 +72,23 @@ function FilePreview({ fileName, previewUrl, textPreview }) {
   )
 }
 
+export async function uploadExerciseFiles(filesBasePath, files) {
+  const list = Array.isArray(files) ? files.filter(Boolean) : files ? [files] : []
+  for (const file of list) {
+    const formData = new FormData()
+    formData.append('file', file)
+    await postForm(`${filesBasePath}/files`, formData)
+  }
+}
+
 /**
  * Multi-file attachments for scenario, RM directive, national aim, and COSC instructions.
- * @param {string} filesBasePath API prefix without `/files`, e.g. `/scenarios/12`
+ * Pass filesBasePath to upload immediately, or pendingFiles + onPendingFilesChange before the owner exists.
  */
 export function ExerciseFileAttachments({
   filesBasePath,
+  pendingFiles,
+  onPendingFilesChange,
   canWrite = false,
   disabled = false,
   title = 'Attachments',
@@ -89,6 +100,8 @@ export function ExerciseFileAttachments({
   const [expandedId, setExpandedId] = useState(null)
   const [previewUrl, setPreviewUrl] = useState(null)
   const [textPreview, setTextPreview] = useState('')
+  const pending = Array.isArray(pendingFiles) ? pendingFiles : []
+  const pendingMode = typeof onPendingFilesChange === 'function'
 
   const load = useCallback(async () => {
     if (!filesBasePath) {
@@ -102,21 +115,21 @@ export function ExerciseFileAttachments({
   useEffect(() => {
     let live = true
     setError('')
-    load()
-      .catch((failure) => {
-        if (live) setError(failure?.message || 'Files could not be loaded.')
-      })
+    if (pendingMode) return undefined
+    load().catch((failure) => {
+      if (live) setError(failure?.message || 'Files could not be loaded.')
+    })
     return () => {
       live = false
     }
-  }, [load])
+  }, [load, pendingMode])
 
   useEffect(() => {
     let live = true
     let objectUrl = null
     setPreviewUrl(null)
     setTextPreview('')
-    if (!expandedId || !filesBasePath) return undefined
+    if (!expandedId || !filesBasePath || pendingMode) return undefined
     const row = rows.find((file) => fileSegment(file) === expandedId)
     if (!row?.displayName) return undefined
     const kind = kindOf(row.displayName)
@@ -140,20 +153,26 @@ export function ExerciseFileAttachments({
       live = false
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [expandedId, filesBasePath, rows])
+  }, [expandedId, filesBasePath, pendingMode, rows])
 
-  const upload = async (file) => {
-    if (!file || !filesBasePath) return
-    if (file.size > MAX_BYTES) {
-      setError(`The file is larger than ${MAX_LABEL}.`)
+  const uploadMany = async (files) => {
+    const chosen = Array.from(files || []).filter(Boolean)
+    if (!chosen.length) return
+    const oversized = chosen.find((file) => file.size > MAX_BYTES)
+    if (oversized) {
+      setError(`“${oversized.name}” is larger than ${MAX_LABEL}.`)
       return
     }
+    if (pendingMode) {
+      setError('')
+      onPendingFilesChange([...pending, ...chosen])
+      return
+    }
+    if (!filesBasePath) return
     setBusy(true)
     setError('')
     try {
-      const formData = new FormData()
-      formData.append('file', file)
-      await postForm(`${filesBasePath}/files`, formData)
+      await uploadExerciseFiles(filesBasePath, chosen)
       await load()
     } catch (failure) {
       setError(failure?.message || 'Upload failed.')
@@ -163,12 +182,12 @@ export function ExerciseFileAttachments({
   }
 
   const onPick = (event) => {
-    const file = event.target.files?.[0]
+    const chosen = Array.from(event.target.files || [])
     event.target.value = ''
-    if (file) upload(file)
+    uploadMany(chosen)
   }
 
-  const remove = async (file) => {
+  const removeStored = async (file) => {
     if (!filesBasePath || !file) return
     setBusy(true)
     setError('')
@@ -181,6 +200,10 @@ export function ExerciseFileAttachments({
     } finally {
       setBusy(false)
     }
+  }
+
+  const removePending = (index) => {
+    onPendingFilesChange(pending.filter((_, i) => i !== index))
   }
 
   const download = async (file) => {
@@ -199,69 +222,81 @@ export function ExerciseFileAttachments({
   }
 
   const write = canWrite && !disabled
+  const shown = pendingMode
+    ? pending.map((file, index) => ({ key: `pending-${index}-${file.name}`, name: file.name, pendingIndex: index }))
+    : rows.map((file) => ({ key: fileSegment(file), name: file.displayName, stored: file }))
 
   return (
     <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper', p: 2 }}>
       <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
         {title}
       </Typography>
+      <Box sx={{ mb: 1.5 }} />
+      <input
+        ref={inputRef}
+        type="file"
+        accept={EXERCISE_FILE_ACCEPT}
+        multiple
+        hidden
+        onChange={onPick}
+      />
       {write ? (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
-          Allowed types: {ACCEPT_LABEL}. Max size: {MAX_LABEL}.
-        </Typography>
-      ) : (
-        <Box sx={{ mb: 1.5 }} />
-      )}
-      <input ref={inputRef} type="file" accept={EXERCISE_FILE_ACCEPT} hidden onChange={onPick} />
-      {write ? (
-        <Box sx={{ mb: 1.5 }}>
-          <IconAction
-            label="Add file"
-            icon={<UploadFileOutlinedIcon fontSize="small" />}
-            onClick={() => inputRef.current?.click()}
-            disabled={busy || !filesBasePath}
-          />
-        </Box>
+        <Button
+          type="button"
+          size="small"
+          variant="outlined"
+          startIcon={<UploadFileOutlinedIcon fontSize="small" />}
+          onClick={() => inputRef.current?.click()}
+          disabled={busy || (!pendingMode && !filesBasePath)}
+          sx={{ mb: 1.5, textTransform: 'none' }}
+        >
+          Add files
+        </Button>
       ) : null}
-      {!rows.length ? (
+      {!shown.length ? (
         <Typography variant="body2" color="text.secondary">
           No files attached.
         </Typography>
       ) : (
         <Stack spacing={1}>
-          {rows.map((file) => {
-            const key = fileSegment(file)
-            const open = expandedId === key
+          {shown.map((item) => {
+            const open = !pendingMode && expandedId === item.key
             return (
-              <Box key={key} sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1.25 }}>
+              <Box key={item.key} sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1.25 }}>
                 <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                   <Typography variant="body2" sx={{ fontWeight: 600, flex: 1, minWidth: 0 }} noWrap>
-                    {file.displayName}
+                    {item.name}
+                    {pendingMode ? ' (uploads after save)' : ''}
                   </Typography>
-                  <IconAction
-                    label={open ? 'Hide' : 'View'}
-                    onClick={() => setExpandedId(open ? null : key)}
-                    disabled={busy}
-                  />
-                  <IconAction
-                    label="Download"
-                    icon={<DownloadOutlinedIcon fontSize="small" />}
-                    onClick={() => download(file)}
-                    disabled={busy}
-                  />
+                  {!pendingMode ? (
+                    <>
+                      <IconAction
+                        label={open ? 'Hide' : 'View'}
+                        icon={<VisibilityOutlinedIcon fontSize="small" />}
+                        onClick={() => setExpandedId(open ? null : item.key)}
+                        disabled={busy}
+                      />
+                      <IconAction
+                        label="Download"
+                        icon={<DownloadOutlinedIcon fontSize="small" />}
+                        onClick={() => download(item.stored)}
+                        disabled={busy}
+                      />
+                    </>
+                  ) : null}
                   {write ? (
                     <IconAction
                       label="Remove"
                       icon={<DeleteOutlinedIcon fontSize="small" />}
                       color="error"
-                      onClick={() => remove(file)}
+                      onClick={() => (pendingMode ? removePending(item.pendingIndex) : removeStored(item.stored))}
                       disabled={busy}
                     />
                   ) : null}
                 </Stack>
                 {open ? (
                   <FilePreview
-                    fileName={file.displayName}
+                    fileName={item.name}
                     previewUrl={previewUrl}
                     textPreview={textPreview}
                   />

@@ -252,7 +252,7 @@ function MessengerWorkspace() {
             })}
             {!messages.length ? (
               <Typography sx={{ textAlign: 'center', color: 'text.secondary', py: 4, fontSize: 14 }}>
-                Select a chat to read messages.
+                No messages yet.
               </Typography>
             ) : null}
             <div ref={endRef} />

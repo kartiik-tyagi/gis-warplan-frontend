@@ -1,4 +1,4 @@
-import { Box, IconButton, Stack, TextField, Typography, Alert } from '@mui/material'
+import { Box, IconButton, Stack, TextField, Typography } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import { SearchSelect } from './SearchSelect'
@@ -77,7 +77,9 @@ export function WeaponPackageEditor({
         />
       ) : null}
       <Typography variant="overline">Weapons</Typography>
-      {!arsenalWeapons.length ? <Alert severity="info">{emptyHint}</Alert> : null}
+      {!arsenalWeapons.length ? (
+        <Typography variant="body2" color="text.secondary">{emptyHint}</Typography>
+      ) : null}
       {(weapons || []).map((row, index) => (
         <Stack key={`${row.weaponId || 'empty'}-${index}`} direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: 'center' }}>
           <Box sx={{ flex: 1, width: '100%' }}>

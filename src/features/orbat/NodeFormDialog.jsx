@@ -158,7 +158,18 @@ export function NodeFormDialog({
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <Stack spacing={1.25} sx={{ pt: 1 }}>
-          {choices.length || chooseParent ? null : <TextField error size="small" value="This node has no type yet, so nothing can be added under it. Edit it and choose a type first." slotProps={{ input: { readOnly: true } }} />}
+          {choices.length || chooseParent ? null : (
+            <TextField
+              error
+              size="small"
+              value={
+                parentType
+                  ? `Nothing can sit under ${parentType.name} yet.`
+                  : 'This node has no type.'
+              }
+              slotProps={{ input: { readOnly: true } }}
+            />
+          )}
           {chooseParent ? (
             <FormControl size="small" required fullWidth>
               <InputLabel id="orbat-parent-label">Parent</InputLabel>

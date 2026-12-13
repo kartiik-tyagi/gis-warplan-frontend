@@ -67,6 +67,7 @@ import { ApplicationMenu } from '../shared/ui/ApplicationMenu'
 import { MapToolbar, ShowMapTools } from '../shared/ui/MapToolbar'
 import { MapStage } from '../shared/ui/MapStage'
 import { StatusFooter } from '../shared/ui/StatusFooter'
+import { useMapReadout } from '../shared/map/useMapReadout'
 import { readDockEdge, ToolDock, writeDockEdge } from '../shared/ui/ToolDock'
 import { ContextStrip, TopBar } from '../shared/ui/TopBar'
 import { WorkWindow } from '../shared/ui/WorkWindow'
@@ -75,7 +76,7 @@ function Frame() {
   const { panel, closePanel, select } = useChrome()
   const refresh = useSessionStore((state) => state.refresh)
   const [toolsOpen, setToolsOpen] = useState(true)
-  const [readout, setReadout] = useState(null)
+  const setReadout = useMapReadout((state) => state.setReadout)
   const [dockEdge, setDockEdge] = useState(readDockEdge)
   const placeDock = (edge) => {
     setDockEdge(edge)
@@ -126,7 +127,7 @@ function Frame() {
           sx={{ order: dockOnLeft ? { xs: 1, md: 0 } : 1 }}
         />
       </Box>
-      <StatusFooter readout={readout} />
+      <StatusFooter />
     </Box>
   )
 }

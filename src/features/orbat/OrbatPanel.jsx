@@ -647,8 +647,10 @@ export default function OrbatPanel() {
 
   useEffect(() => () => useOrbatPicture.getState().hide(), [])
 
+  const lastPlaceToken = useRef(0)
   useEffect(() => {
-    if (!placeToken) return
+    if (!placeToken || placeToken === lastPlaceToken.current) return
+    lastPlaceToken.current = placeToken
     const place = useOrbatPicture.getState().place
     if (!place?.nodeTypeId) return
     if (!place.chooseParent && !place.parentId) return
@@ -662,6 +664,7 @@ export default function OrbatPanel() {
         longitude: roundCoordinate(place.longitude),
       },
     })
+    useOrbatPicture.setState({ place: null })
   }, [placeToken])
 
   useEffect(() => {
@@ -844,6 +847,11 @@ export default function OrbatPanel() {
     setVisibleSideIds((current) => (current.includes(String(created.id)) ? current : [...current, String(created.id)]))
     const rows = await get('/themes')
     setThemes(rows.map(asTheme))
+    try {
+      setStandard(await api.getStandardOrbat(created.id))
+    } catch {
+      setStandard(undefined)
+    }
     push(`Side ${created.name} created.`, 'success')
   }
 
@@ -940,16 +948,16 @@ export default function OrbatPanel() {
   const emptyHint = !loading && !loadError
     ? (tab === 'standard'
       ? (!sideRows.length
-        ? 'No sides yet. Open Users and sides to add a side first.'
+        ? 'No sides yet'
         : !visibleSideIds.length
-          ? 'Select at least one side to list its ORBAT.'
+          ? 'Select at least one side'
           : '')
       : (!gameId
-        ? 'Choose a scenario and a game.'
+        ? 'Choose a game'
         : !orbats.length
-          ? 'This game has no playing ORBAT yet. Add a side.'
+          ? 'No playing ORBAT yet'
           : !visibleOrbatIds.length
-            ? 'Select at least one side to list its ORBAT.'
+            ? 'Select at least one side'
             : ''))
     : ''
 
@@ -1040,7 +1048,6 @@ export default function OrbatPanel() {
             value={scenarioId}
             onChange={(id) => guard(() => setScenarioId(id))}
             disabled={!scenarios.length}
-            helperText={!scenarios.length ? 'Needs Manage Scenario' : undefined}
             getOptionLabel={(item) => `${item.name}${item.active ? ' · active' : ''}`}
             getOptionValue={(item) => item.id}
             sx={fieldGrow}
