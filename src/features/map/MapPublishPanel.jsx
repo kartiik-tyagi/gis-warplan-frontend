@@ -498,7 +498,7 @@ export function MapPublishPage() {
                   ) : null}
                   {job.failedItems > 0 ? <Button onClick={retryFailed}>Retry failed</Button> : null}
                   <Button variant="contained" onClick={done}>Done — open map</Button>
-                  <Button onClick={() => navigate('/map/layers')}>Map Layers</Button>
+                  <Button onClick={() => navigate('/map/layers')}>Edit Layers</Button>
                 </Stack>
               </Stack>
             ) : null}

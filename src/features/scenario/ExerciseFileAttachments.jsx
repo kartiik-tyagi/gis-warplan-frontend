@@ -3,6 +3,7 @@ import { Box, Button, Stack, Typography } from '@mui/material'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
 import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined'
+import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { del, get, httpBlob, postForm } from '../../shared/api/http'
 import { IconAction } from '../../shared/ui/IconAction'
@@ -26,6 +27,11 @@ function kindOf(name) {
 
 function fileSegment(file) {
   return file?.id == null ? 'legacy' : String(file.id)
+}
+
+function canPreviewKind(name) {
+  const kind = kindOf(name)
+  return kind === 'image' || kind === 'pdf' || kind === 'text'
 }
 
 function FilePreview({ fileName, previewUrl, textPreview }) {
@@ -67,6 +73,11 @@ function FilePreview({ fileName, previewUrl, textPreview }) {
         >
           {textPreview}
         </Box>
+      ) : null}
+      {kind === 'other' ? (
+        <Typography variant="body2" color="text.secondary">
+          Preview is not available for this file type. Use Download to open it.
+        </Typography>
       ) : null}
     </Box>
   )
@@ -129,7 +140,36 @@ export function ExerciseFileAttachments({
     let objectUrl = null
     setPreviewUrl(null)
     setTextPreview('')
-    if (!expandedId || !filesBasePath || pendingMode) return undefined
+    if (!expandedId) return undefined
+
+    // Pending (not yet saved) files — preview from the local File object only when opened.
+    if (pendingMode && expandedId.startsWith('pending-')) {
+      const index = Number(expandedId.slice('pending-'.length))
+      const file = pending[index]
+      if (!file) return undefined
+      const kind = kindOf(file.name)
+      ;(async () => {
+        try {
+          if (kind === 'text') {
+            const text = await file.text()
+            if (live) setTextPreview(text)
+            return
+          }
+          if (kind === 'image' || kind === 'pdf') {
+            objectUrl = URL.createObjectURL(file)
+            if (live) setPreviewUrl(objectUrl)
+          }
+        } catch {
+          if (live) setError('Preview could not be loaded.')
+        }
+      })()
+      return () => {
+        live = false
+        if (objectUrl) URL.revokeObjectURL(objectUrl)
+      }
+    }
+
+    if (!filesBasePath || pendingMode) return undefined
     const row = rows.find((file) => fileSegment(file) === expandedId)
     if (!row?.displayName) return undefined
     const kind = kindOf(row.displayName)
@@ -153,7 +193,7 @@ export function ExerciseFileAttachments({
       live = false
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [expandedId, filesBasePath, pendingMode, rows])
+  }, [expandedId, filesBasePath, pendingMode, pending, rows])
 
   const uploadMany = async (files) => {
     const chosen = Array.from(files || []).filter(Boolean)
@@ -163,6 +203,8 @@ export function ExerciseFileAttachments({
       setError(`“${oversized.name}” is larger than ${MAX_LABEL}.`)
       return
     }
+    // Keep preview closed after upload — user must opt in with Preview.
+    setExpandedId(null)
     if (pendingMode) {
       setError('')
       onPendingFilesChange([...pending, ...chosen])
@@ -203,6 +245,7 @@ export function ExerciseFileAttachments({
   }
 
   const removePending = (index) => {
+    if (expandedId === `pending-${index}`) setExpandedId(null)
     onPendingFilesChange(pending.filter((_, i) => i !== index))
   }
 
@@ -223,8 +266,18 @@ export function ExerciseFileAttachments({
 
   const write = canWrite && !disabled
   const shown = pendingMode
-    ? pending.map((file, index) => ({ key: `pending-${index}-${file.name}`, name: file.name, pendingIndex: index }))
-    : rows.map((file) => ({ key: fileSegment(file), name: file.displayName, stored: file }))
+    ? pending.map((file, index) => ({
+      key: `pending-${index}`,
+      name: file.name,
+      pendingIndex: index,
+      previewable: canPreviewKind(file.name),
+    }))
+    : rows.map((file) => ({
+      key: fileSegment(file),
+      name: file.displayName,
+      stored: file,
+      previewable: canPreviewKind(file.displayName),
+    }))
 
   return (
     <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper', p: 2 }}>
@@ -260,7 +313,7 @@ export function ExerciseFileAttachments({
       ) : (
         <Stack spacing={1}>
           {shown.map((item) => {
-            const open = !pendingMode && expandedId === item.key
+            const open = expandedId === item.key
             return (
               <Box key={item.key} sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1.25 }}>
                 <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
@@ -268,21 +321,21 @@ export function ExerciseFileAttachments({
                     {item.name}
                     {pendingMode ? ' (uploads after save)' : ''}
                   </Typography>
+                  {item.previewable ? (
+                    <IconAction
+                      label={open ? 'Hide preview' : 'Preview'}
+                      icon={open ? <VisibilityOffOutlinedIcon fontSize="small" /> : <VisibilityOutlinedIcon fontSize="small" />}
+                      onClick={() => setExpandedId(open ? null : item.key)}
+                      disabled={busy}
+                    />
+                  ) : null}
                   {!pendingMode ? (
-                    <>
-                      <IconAction
-                        label={open ? 'Hide' : 'View'}
-                        icon={<VisibilityOutlinedIcon fontSize="small" />}
-                        onClick={() => setExpandedId(open ? null : item.key)}
-                        disabled={busy}
-                      />
-                      <IconAction
-                        label="Download"
-                        icon={<DownloadOutlinedIcon fontSize="small" />}
-                        onClick={() => download(item.stored)}
-                        disabled={busy}
-                      />
-                    </>
+                    <IconAction
+                      label="Download"
+                      icon={<DownloadOutlinedIcon fontSize="small" />}
+                      onClick={() => download(item.stored)}
+                      disabled={busy}
+                    />
                   ) : null}
                   {write ? (
                     <IconAction

@@ -135,7 +135,7 @@ export function sectionsForFunctionalities(functionalities) {
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_MAP)) {
     sections.push({ id: 'map-servers', kicker: 'Map', label: 'Map Servers', icon: 'settings' })
-    sections.push({ id: 'map-layers', kicker: 'Map', label: 'Map Layers', icon: 'layers' })
+    sections.push({ id: 'map-layers', kicker: 'Map', label: 'Edit Layers', icon: 'layers' })
     sections.push({ id: 'map-publish', kicker: 'Map', label: 'Publish Layers', icon: 'layers' })
     sections.push({ id: 'map-import', kicker: 'Map', label: 'Import GeoServer', icon: 'layers' })
     sections.push({ id: 'map-styles', kicker: 'Map', label: 'Styles', icon: 'themes' })
@@ -227,7 +227,7 @@ const SECTION_TITLE = Object.freeze({
   'national-terrain': 'National and Military Aim',
   vulnerabilities: 'VA / VP',
   'map-servers': 'Map Servers',
-  'map-layers': 'Map Layers',
+  'map-layers': 'Edit Layers',
   'map-publish': 'Publish Layers',
   'map-import': 'Import GeoServer',
   'map-layer-groups': 'Layer Groups',

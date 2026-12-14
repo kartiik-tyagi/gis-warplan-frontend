@@ -138,7 +138,7 @@ export function validateArsenal(arsenal) {
     if (positiveId(row.categoryId) == null) throw new Error(`Weapon "${row.name}" requires a category.`)
     if (row.service === 'LAND') {
       if (row.props?.potential == null && row.props?.oli == null && row.props?.wei == null) {
-        throw new Error(`Land weapon "${row.name}" requires potential (OLI/WEI).`)
+        throw new Error(`Land weapon "${row.name}" requires OLI/WEI.`)
       }
       if (positiveId(row.armTypeId) == null) throw new Error(`Land weapon "${row.name}" requires an arm type.`)
     }

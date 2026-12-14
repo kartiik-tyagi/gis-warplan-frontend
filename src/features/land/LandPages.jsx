@@ -181,7 +181,7 @@ function LandSideBook({ sideId, tab, canEdit, onOpenResource, onOpenOperation, o
         <EntityCard
           key={row.id}
           title={labelOfChoice(unitTypes, row.unitTypeId) || 'Unit type'}
-          meta={row.resourcePotential != null ? `P ${row.resourcePotential}` : undefined}
+          meta={row.resourcePotential != null ? `OLI/WEI ${row.resourcePotential}` : undefined}
           onClick={() => onOpenResource(row.id)}
           actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpenResource(row.id)} /> : null}
         />
@@ -250,6 +250,7 @@ function ResourceEditor() {
           depth: null,
           aVehicles: null,
           bVehicles: null,
+          otherVehicles: null,
           resourcePotential: 0,
           weapons: [],
         })
@@ -270,7 +271,7 @@ function ResourceEditor() {
       push('Land unit type is required.', 'warning')
       return
     }
-    const nums = ['detectionRange', 'engagementRange', 'speedDay', 'speedNight', 'frontage', 'depth', 'aVehicles', 'bVehicles', 'resourcePotential']
+    const nums = ['detectionRange', 'engagementRange', 'speedDay', 'speedNight', 'frontage', 'depth', 'aVehicles', 'bVehicles', 'otherVehicles', 'resourcePotential']
     for (const key of nums) {
       const value = draft[key]
       if (value !== '' && value != null && (Number(value) < 0 || !Number.isFinite(Number(value)))) {
@@ -302,6 +303,7 @@ function ResourceEditor() {
         depth: parseNum(draft.depth),
         aVehicles: parseNum(draft.aVehicles),
         bVehicles: parseNum(draft.bVehicles),
+        otherVehicles: parseNum(draft.otherVehicles),
         resourcePotential: parseNum(draft.resourcePotential) ?? 0,
         weapons: (draft.weapons || []).filter((w) => w.weaponId).map((w) => ({
           weaponId: w.weaponId,
@@ -359,10 +361,11 @@ function ResourceEditor() {
           <TextField size="small" type="number" label="Depth" value={numOrEmpty(draft.depth)} onChange={(e) => set('depth', e.target.value)} />
           <TextField size="small" type="number" label="A vehicles" value={numOrEmpty(draft.aVehicles)} onChange={(e) => set('aVehicles', e.target.value)} />
           <TextField size="small" type="number" label="B vehicles" value={numOrEmpty(draft.bVehicles)} onChange={(e) => set('bVehicles', e.target.value)} />
+          <TextField size="small" type="number" label="Other vehicles" value={numOrEmpty(draft.otherVehicles)} onChange={(e) => set('otherVehicles', e.target.value)} />
           <TextField
             size="small"
             type="number"
-            label="Resource potential"
+            label="OLI/WEI"
             value={numOrEmpty(draft.resourcePotential)}
             onChange={(e) => set('resourcePotential', e.target.value)}
             inputProps={{ min: 0 }}
@@ -373,6 +376,7 @@ function ResourceEditor() {
           arsenalWeapons={landWeapons}
           arsenal={arsenal}
           basePotential={parseNum(draft.resourcePotential) ?? 0}
+          potentialLabel="OLI/WEI"
           emptyHint="No LAND weapons yet."
           onChange={(next) => set('weapons', next)}
           onWarn={(message) => push(message, 'warning')}

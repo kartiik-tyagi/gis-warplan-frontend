@@ -16,10 +16,9 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import CropSquareOutlinedIcon from '@mui/icons-material/CropSquareOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import CircleOutlinedIcon from '@mui/icons-material/CircleOutlined'
 import NearMeOutlinedIcon from '@mui/icons-material/NearMeOutlined'
-import PanoramaFishEyeIcon from '@mui/icons-material/PanoramaFishEye'
 import PentagonOutlinedIcon from '@mui/icons-material/PentagonOutlined'
-import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
 import SquareFootOutlinedIcon from '@mui/icons-material/SquareFootOutlined'
 import StraightenOutlinedIcon from '@mui/icons-material/StraightenOutlined'
 import { get } from '../../api/http'
@@ -28,6 +27,10 @@ import { titleCase } from '../../lib/titleCase'
 import { useDirectoryStore } from '../../../features/directory/useDirectoryStore'
 import { LocationFields } from '../../map/LocationFields'
 import { SearchSelect } from '../SearchSelect'
+
+function EllipseIcon(props) {
+  return <CircleOutlinedIcon {...props} sx={{ transform: 'scaleX(1.55)', ...(props.sx || {}) }} />
+}
 
 const POINTER_TOOLS = [
   { id: 'select', label: 'Select', icon: <NearMeOutlinedIcon fontSize="small" /> },
@@ -42,8 +45,8 @@ const MEASURE_TOOLS = [
 const AIR_SHAPES = [
   { id: 'polygon', label: 'Polygon', icon: <PentagonOutlinedIcon fontSize="small" /> },
   { id: 'rectangle', label: 'Rectangle', icon: <CropSquareOutlinedIcon fontSize="small" /> },
-  { id: 'circle', label: 'Circle', icon: <RadioButtonUncheckedIcon fontSize="small" /> },
-  { id: 'ellipse', label: 'Ellipse', icon: <PanoramaFishEyeIcon fontSize="small" /> },
+  { id: 'circle', label: 'Circle', icon: <CircleOutlinedIcon fontSize="small" /> },
+  { id: 'ellipse', label: 'Ellipse', icon: <EllipseIcon fontSize="small" /> },
 ]
 
 const AREA_TYPES = [

@@ -33,6 +33,7 @@ export function WeaponPackageEditor({
   disabled = false,
   basePotential = 0,
   showLivePotential = true,
+  potentialLabel = 'Potential',
   emptyHint = 'No weapons in the arsenal yet.',
   onChange,
   onWarn,
@@ -71,7 +72,7 @@ export function WeaponPackageEditor({
         <TextField
           size="small"
           type="number"
-          label="Potential"
+          label={potentialLabel}
           value={live}
           InputProps={{ readOnly: true }}
         />

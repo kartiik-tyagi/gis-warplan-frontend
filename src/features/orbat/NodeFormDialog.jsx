@@ -13,13 +13,14 @@ import { titleCase } from '../../shared/lib/titleCase'
 import { allowedChildren, fieldsOf, parentsForType } from './nodeRules'
 import { submarinePotentialOf, surfacePotentialOf } from '../naval/navalModel'
 
-const ROLLUP_KEYS = new Set(['rollup_a_vehicles', 'rollup_b_vehicles'])
+const ROLLUP_KEYS = new Set(['rollup_a_vehicles', 'rollup_b_vehicles', 'rollup_other_vehicles'])
 
 /** ORBAT node attribute labels shown in create/edit forms. */
 function fieldLabel(field) {
   if (!field) return ''
   if (field.key === 'code' || String(field.label || '').trim().toLowerCase() === 'code') return 'Alias'
   if (field.key === 'location_name') return 'Location Name'
+  if (field.key === 'rollup_other_vehicles') return 'Other Vehicles'
   return titleCase(field.label || field.key)
 }
 

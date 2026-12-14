@@ -3,6 +3,8 @@ import { Box, Stack, Typography } from '@mui/material'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
 import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined'
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
+import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined'
 import { uploadScenarioAttachment } from '../../shared/api/assets'
 import { del, httpBlob } from '../../shared/api/http'
 import { IconAction } from '../../shared/ui/IconAction'
@@ -88,6 +90,11 @@ function AttachmentPreview({ fileName, previewUrl, textPreview }) {
           {textPreview}
         </Box>
       ) : null}
+      {kind === 'document' || kind === 'other' ? (
+        <Typography variant="body2" color="text.secondary">
+          Preview is not available for this file type. Use Download to open it.
+        </Typography>
+      ) : null}
     </Box>
   )
 }
@@ -104,18 +111,22 @@ export function ScenarioAttachment({
   const inputRef = useRef(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [previewOpen, setPreviewOpen] = useState(false)
   const [previewUrl, setPreviewUrl] = useState(null)
   const [textPreview, setTextPreview] = useState('')
   const isCreate = !scenarioId
   const displayName = pendingFile?.name || fileName || ''
   const kind = kindOf(displayName)
 
+  // Never auto-preview — load content only when the user opens preview.
   useEffect(() => {
     let live = true
     let objectUrl = null
     setPreviewUrl(null)
     setTextPreview('')
     setError('')
+
+    if (!previewOpen || !displayName) return undefined
 
     if (pendingFile) {
       const pendingKind = kindOf(pendingFile.name)
@@ -163,7 +174,12 @@ export function ScenarioAttachment({
       live = false
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [scenarioId, fileName, kind, pendingFile])
+  }, [scenarioId, fileName, kind, pendingFile, previewOpen, displayName])
+
+  // New/replaced file → hide preview until the user asks again.
+  useEffect(() => {
+    setPreviewOpen(false)
+  }, [scenarioId, fileName, pendingFile])
 
   const pick = () => inputRef.current?.click()
 
@@ -179,12 +195,14 @@ export function ScenarioAttachment({
 
     if (isCreate) {
       setError('')
+      setPreviewOpen(false)
       onPendingChange?.(file)
       return
     }
 
     setBusy(true)
     setError('')
+    setPreviewOpen(false)
     try {
       const result = await uploadAttachment(scenarioId, file)
       onChanged?.(result.attachedFile || file.name)
@@ -198,6 +216,7 @@ export function ScenarioAttachment({
   const remove = async () => {
     if (isCreate) {
       onPendingChange?.(null)
+      setPreviewOpen(false)
       setError('')
       return
     }
@@ -206,6 +225,7 @@ export function ScenarioAttachment({
     setError('')
     try {
       await del(`/scenarios/${scenarioId}/attachment`)
+      setPreviewOpen(false)
       onChanged?.(null)
     } catch (failure) {
       setError(failure?.message || 'The attachment could not be removed.')
@@ -239,6 +259,7 @@ export function ScenarioAttachment({
 
   const hasFile = Boolean(displayName)
   const chooseLabel = hasFile ? (isCreate ? 'Change file' : 'Replace file') : (isCreate ? 'Choose file' : 'Upload file')
+  const canPreview = hasFile && (kind === 'image' || kind === 'pdf' || kind === 'text')
 
   return (
     <Box
@@ -257,7 +278,7 @@ export function ScenarioAttachment({
 
       <input ref={inputRef} type="file" accept={ACCEPT} hidden onChange={onFile} />
 
-      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: hasFile ? 2 : 0 }}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: hasFile && previewOpen ? 2 : 0 }}>
         {!disabled ? (
           <IconAction
             label={chooseLabel}
@@ -268,6 +289,14 @@ export function ScenarioAttachment({
         ) : null}
         {hasFile ? (
           <>
+            {canPreview ? (
+              <IconAction
+                label={previewOpen ? 'Hide preview' : 'Preview'}
+                icon={previewOpen ? <VisibilityOffOutlinedIcon fontSize="small" /> : <VisibilityOutlinedIcon fontSize="small" />}
+                onClick={() => setPreviewOpen((open) => !open)}
+                disabled={busy}
+              />
+            ) : null}
             <IconAction label="Download" icon={<DownloadOutlinedIcon fontSize="small" />} onClick={download} disabled={busy} />
             {!disabled ? (
               <IconAction label="Remove" icon={<DeleteOutlinedIcon fontSize="small" />} color="error" onClick={remove} disabled={busy} />
@@ -282,7 +311,15 @@ export function ScenarioAttachment({
         </Typography>
       ) : null}
 
-      <AttachmentPreview fileName={displayName} previewUrl={previewUrl} textPreview={textPreview} />
+      {hasFile && !previewOpen ? (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          {displayName}
+        </Typography>
+      ) : null}
+
+      {previewOpen ? (
+        <AttachmentPreview fileName={displayName} previewUrl={previewUrl} textPreview={textPreview} />
+      ) : null}
 
       {error ? (
         <Typography variant="body2" color="error" sx={{ mt: 1.5 }}>

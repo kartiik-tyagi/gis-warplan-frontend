@@ -110,7 +110,7 @@ export function validateLandBook(land, arsenal = null) {
     const key = String(row.unitTypeId)
     if (typeSeen.has(key)) throw new Error('Duplicate unit resource for this land unit type.')
     typeSeen.add(key)
-    ;['detectionRange', 'engagementRange', 'speedDay', 'speedNight', 'frontage', 'depth', 'aVehicles', 'bVehicles', 'resourcePotential']
+    ;['detectionRange', 'engagementRange', 'speedDay', 'speedNight', 'frontage', 'depth', 'aVehicles', 'bVehicles', 'otherVehicles', 'resourcePotential']
       .forEach((field) => {
         if (row[field] != null && row[field] !== '') asNonNeg(row[field], field)
       })
@@ -127,7 +127,7 @@ export function validateLandBook(land, arsenal = null) {
     return {
       ...rest,
       unitTypeId: Number(row.unitTypeId),
-      resourcePotential: asNonNeg(row.resourcePotential, 'Resource potential'),
+      resourcePotential: asNonNeg(row.resourcePotential, 'OLI/WEI'),
       weapons: weapons.map((w) => ({
         weaponId: w.weaponId,
         quantity: asPositiveInt(w.quantity, 'Weapon quantity'),

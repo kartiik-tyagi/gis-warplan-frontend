@@ -5,17 +5,21 @@ import CloseIcon from '@mui/icons-material/Close'
 import CropSquareOutlinedIcon from '@mui/icons-material/CropSquareOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import GestureOutlinedIcon from '@mui/icons-material/GestureOutlined'
-import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined'
+import CircleOutlinedIcon from '@mui/icons-material/CircleOutlined'
+import ConstructionOutlinedIcon from '@mui/icons-material/ConstructionOutlined'
 import NearMeOutlinedIcon from '@mui/icons-material/NearMeOutlined'
-import PanoramaFishEyeIcon from '@mui/icons-material/PanoramaFishEye'
 import PentagonOutlinedIcon from '@mui/icons-material/PentagonOutlined'
-import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
 import SquareFootOutlinedIcon from '@mui/icons-material/SquareFootOutlined'
 import StraightenOutlinedIcon from '@mui/icons-material/StraightenOutlined'
 import { useDemoUiStore } from '../../features/demo/useDemoUiStore'
 import { useDirectoryStore } from '../../features/directory/useDirectoryStore'
 import { useNavigation } from '../../features/directory/useNavigation'
 import { NavIcon } from './navIcons'
+
+/** Oval-looking circle so ellipse is distinct from circle. */
+function EllipseIcon(props) {
+  return <CircleOutlinedIcon {...props} sx={{ transform: 'scaleX(1.55)', ...(props.sx || {}) }} />
+}
 
 const POINTER_MEASURE_ITEMS = [
   { id: 'select', label: 'Select', icon: NearMeOutlinedIcon, kind: 'tool' },
@@ -27,8 +31,8 @@ const POINTER_MEASURE_ITEMS = [
 const AIR_ITEMS = [
   { id: 'polygon', label: 'Air Polygon', icon: PentagonOutlinedIcon, kind: 'air' },
   { id: 'rectangle', label: 'Air Rectangle', icon: CropSquareOutlinedIcon, kind: 'air' },
-  { id: 'circle', label: 'Air Circle', icon: RadioButtonUncheckedIcon, kind: 'air' },
-  { id: 'ellipse', label: 'Air Ellipse', icon: PanoramaFishEyeIcon, kind: 'air' },
+  { id: 'circle', label: 'Air Circle', icon: CircleOutlinedIcon, kind: 'air' },
+  { id: 'ellipse', label: 'Air Ellipse', icon: EllipseIcon, kind: 'air' },
 ]
 
 const DRAW_ITEMS = [...POINTER_MEASURE_ITEMS, ...AIR_ITEMS]
@@ -44,7 +48,7 @@ export function ShowMapTools({ onClick, pressed = false }) {
   return (
     <Tooltip title={pressed ? 'Hide tools' : 'Show tools'}>
       <IconButton aria-label={pressed ? 'Hide tools' : 'Show tools'} aria-pressed={pressed} color={pressed ? 'primary' : 'default'} onClick={onClick}>
-        <LayersOutlinedIcon fontSize="small" />
+        <ConstructionOutlinedIcon fontSize="small" />
       </IconButton>
     </Tooltip>
   )

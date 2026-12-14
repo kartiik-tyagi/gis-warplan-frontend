@@ -4,7 +4,7 @@
  * parentPotential = sum(children) + potential_extra
  */
 
-export const LAND_FORMATION_CODES = Object.freeze([
+export const LAND_PLATFORM_CODES = Object.freeze([
   'THEATRE',
   'CORPS',
   'DIVISION',
@@ -50,14 +50,14 @@ export function syncLandRollups(nodes, land, arsenal, nodeTypesById) {
     if (memo.has(key)) return memo.get(key)
     const node = byId.get(key)
     if (!node) {
-      const empty = { potential: 0, aVehicles: 0, bVehicles: 0 }
+      const empty = { potential: 0, aVehicles: 0, bVehicles: 0, otherVehicles: 0 }
       memo.set(key, empty)
       return empty
     }
 
     const code = typeCodeOf(node, nodeTypesById)
-    if (!LAND_FORMATION_CODES.includes(code)) {
-      const result = { potential: nonNeg(node.potential), aVehicles: 0, bVehicles: 0 }
+    if (!LAND_PLATFORM_CODES.includes(code)) {
+      const result = { potential: nonNeg(node.potential), aVehicles: 0, bVehicles: 0, otherVehicles: 0 }
       memo.set(key, result)
       return result
     }
@@ -65,18 +65,21 @@ export function syncLandRollups(nodes, land, arsenal, nodeTypesById) {
     let childPotential = 0
     let aVehicles = 0
     let bVehicles = 0
+    let otherVehicles = 0
     childrenOf([...byId.values()], node.id).forEach((child) => {
       const childResult = resolve(child.id)
       childPotential += childResult.potential
       aVehicles += childResult.aVehicles
       bVehicles += childResult.bVehicles
+      otherVehicles += childResult.otherVehicles
     })
 
     const total = childPotential + extraOf(node)
     node.potential = total
     node.rollup_a_vehicles = aVehicles
     node.rollup_b_vehicles = bVehicles
-    const result = { potential: total, aVehicles, bVehicles }
+    node.rollup_other_vehicles = otherVehicles
+    const result = { potential: total, aVehicles, bVehicles, otherVehicles }
     memo.set(key, result)
     byId.set(key, node)
     return result

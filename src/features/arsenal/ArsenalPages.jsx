@@ -104,7 +104,9 @@ export function ServiceArsenalList({ sideId, service, kind, canEdit, onOpen }) {
         <EntityCard
           key={row.id}
           title={row.name}
-          meta={row.props?.potential != null ? `P ${row.props.potential}` : undefined}
+          meta={row.props?.potential != null
+            ? `${service === 'LAND' ? 'OLI/WEI' : 'P'} ${row.props.potential}`
+            : undefined}
           onClick={() => onOpen(row.id)}
           actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpen(row.id)} /> : null}
         />
@@ -302,7 +304,7 @@ function WeaponEditor({ service, homePath }) {
       return
     }
     if ((locked === 'LAND' || locked === 'NAVAL') && (draft.props?.potential === '' || draft.props?.potential == null || Number(draft.props.potential) < 0 || !Number.isFinite(Number(draft.props.potential)))) {
-      push('Weapon potential must be zero or more.', 'warning')
+      push(locked === 'LAND' ? 'Weapon OLI/WEI must be zero or more.' : 'Weapon potential must be zero or more.', 'warning')
       return
     }
     const dup = arsenal.weapons.find((row) => String(row.service) === locked
@@ -410,7 +412,7 @@ function WeaponEditor({ service, homePath }) {
               size="small"
               required
               type="number"
-              label="Potential"
+              label={locked === 'LAND' ? 'OLI/WEI' : 'Potential'}
               value={numOrEmpty(draft.props?.potential)}
               onChange={(e) => setProp('potential', e.target.value)}
               inputProps={{ min: 0 }}
