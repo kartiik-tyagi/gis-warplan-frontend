@@ -65,13 +65,13 @@ export function EnumValueFields({
         error={Boolean(errors.label)}
         helperText={errors.label || ' '}
       />
-      {meta?.sideSpecific ? (
+      {meta?.sideSpecific && !sideLocked ? (
         <TextField
           select
           label="Side"
           value={sideId || ''}
           onChange={(event) => onSideChange?.(event.target.value)}
-          disabled={disabled || sideLocked}
+          disabled={disabled}
           required
           fullWidth
           size={size}

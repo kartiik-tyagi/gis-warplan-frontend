@@ -188,9 +188,9 @@ function placeKey(place) {
 }
 
 function pointStyle(mark, symbol, showLabel) {
-  const half = symbol ? symbol.height / 2 : 5
+  const half = symbol ? (symbol.height ?? Math.abs(symbol.offsetY) * 2 - 12) / 2 : 5
   return new Style({
-    image: symbol ? symbol.image : dot,
+    image: symbol?.image || dot,
     text: showLabel
       ? new Text({
         text: markText(mark),
@@ -203,8 +203,8 @@ function pointStyle(mark, symbol, showLabel) {
   })
 }
 
-function markSignature(mark, iconStyles) {
-  const iconReady = mark.icon && iconStyles.has(mark.icon) ? 1 : 0
+function markSignature(mark, iconRecords) {
+  const iconReady = mark.icon && iconRecords.has(mark.icon) ? 1 : 0
   const places = (mark.places || []).map(placeKey).join(';')
   return `${places}|${mark.icon || ''}|${iconReady}|${mark.label}|${mark.minZoom ?? ''}`
 }
@@ -219,7 +219,7 @@ function footprintAt(map, pixel) {
 }
 
 
-function paintMarks(source, marks, iconStyles) {
+function paintMarks(source, marks, iconRecords) {
   const wanted = {}
   for (const mark of marks || []) wanted[mark.id] = mark
   const existing = {}
@@ -232,7 +232,7 @@ function paintMarks(source, marks, iconStyles) {
   Object.keys(existing).forEach((id) => {
     const mark = wanted[id]
     const features = existing[id]
-    if (mark && features[0]?.get('signature') === markSignature(mark, iconStyles)) return
+    if (mark && features[0]?.get('signature') === markSignature(mark, iconRecords)) return
     features.forEach((feature) => source.removeFeature(feature))
     delete existing[id]
   })
@@ -241,8 +241,7 @@ function paintMarks(source, marks, iconStyles) {
     const mark = wanted[id]
     const places = mark.places || []
     if (!places.length) return
-    const signature = markSignature(mark, iconStyles)
-    const symbol = mark.icon ? iconStyles.get(mark.icon) : null
+    const signature = markSignature(mark, iconRecords)
     const showLabel = places.length === 1
     places.forEach((place) => {
       const point = new Feature({ geometry: new Point(fromLonLat([place.lon, place.lat])) })
@@ -251,7 +250,8 @@ function paintMarks(source, marks, iconStyles) {
       point.set('signature', signature)
       point.set('extent', [place.west, place.south, place.east, place.north])
       point.set('minZoom', mark.minZoom)
-      point.setStyle(pointStyle(mark, symbol, showLabel))
+      point.set('mark', mark)
+      point.set('showLabel', showLabel)
       source.addFeature(point)
     })
   })
@@ -311,7 +311,7 @@ function SituationMap({
   const wmsRef = useRef(serviceUrl)
   const wmtsRef = useRef(tileUrl)
   const footprintSource = useRef(null)
-  const iconStyles = useRef(new globalThis.Map())
+  const iconRecords = useRef(new globalThis.Map())
   const onPointerRef = useRef(onPointer)
   const onZoomRef = useRef(onZoom)
   const onViewRef = useRef(onView)
@@ -355,16 +355,15 @@ function SituationMap({
     const source = footprintSource.current
     if (!source) return
     const pending = [...new Set((marks || []).map((mark) => mark.icon).filter(Boolean))]
-      .filter((path) => !iconStyles.current.has(path))
+      .filter((path) => !iconRecords.current.has(path))
     if (pending.length) {
       Promise.all(pending.map((path) => loadIcon(path, null).then((record) => {
-        const symbol = mapSymbol(record)
-        if (symbol?.image) iconStyles.current.set(path, { image: symbol.image, height: Math.abs(symbol.offsetY) * 2 - 12 })
+        if (record?.url) iconRecords.current.set(path, record)
       }))).then(() => {
-        if (footprintSource.current) paintMarks(footprintSource.current, footprintMarks(filtersRef.current, roundedZoom(map)), iconStyles.current)
+        if (footprintSource.current) paintMarks(footprintSource.current, footprintMarks(filtersRef.current, roundedZoom(map)), iconRecords.current)
       })
     }
-    paintMarks(source, marks, iconStyles.current)
+    paintMarks(source, marks, iconRecords.current)
   }
 
   useEffect(() => {
@@ -376,6 +375,13 @@ function SituationMap({
       declutter: true,
       updateWhileAnimating: false,
       updateWhileInteracting: false,
+      style: (feature, resolution) => {
+        const mark = feature.get('mark')
+        if (!mark) return null
+        const record = mark.icon ? iconRecords.current.get(mark.icon) : null
+        const symbol = mapSymbol(record, resolution)
+        return pointStyle(mark, symbol, feature.get('showLabel'))
+      },
     })
     footprintLayer.set('role', 'footprint')
     footprintLayer.setZIndex(1)

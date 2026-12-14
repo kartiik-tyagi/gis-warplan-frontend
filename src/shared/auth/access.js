@@ -21,10 +21,11 @@ export function canOpenDirectory(functionalities) {
   )
 }
 
-/** Any ORBAT capability opens the ORBAT panel. */
+/** Any ORBAT capability opens the ORBAT panel (view or manage). */
 export function canOpenOrbat(functionalities) {
   return hasAny(
     functionalities,
+    FunctionalityCodes.VIEW_ORBAT,
     FunctionalityCodes.MANAGE_STANDARD_ORBAT,
     FunctionalityCodes.MANAGE_PLAYING_ORBAT,
     FunctionalityCodes.MANAGE_ALLIANCE,

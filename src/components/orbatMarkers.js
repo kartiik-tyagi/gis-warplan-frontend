@@ -5,11 +5,27 @@ import { isSvgPath } from '../shared/icons/svgDocument'
 
 const iconUrls = new Map()
 
-/** Longest side of every map symbol, in screen pixels. Zoom does not change it. */
+/** Longest side of every map symbol at the reference zoom (about 6.2). */
 export const MAP_ICON_PX = 32
+
+/**
+ * Resolution near zoom 6.2 in Web Mercator (256px tiles). Icons match MAP_ICON_PX
+ * there; they shrink gently when zoomed out so they stay readable but not huge.
+ */
+export const MAP_ICON_REF_RESOLUTION = 2129.39654579278
+export const MAP_ICON_MIN_PX = 12
+export const MAP_ICON_MAX_PX = 40
 
 export const CLUSTER_DISTANCE = 42
 export const CLUSTER_MIN_DISTANCE = 18
+
+/** Screen pixels for the icon long side. Same size for every icon; scales with zoom. */
+export function iconPxForResolution(resolution) {
+  if (!(resolution > 0)) return MAP_ICON_PX
+  // Fourth-root keeps zoom 6.2 ≈ 32px and zoom ~2 ≈ 16px (not tiny, not map-covering).
+  const px = MAP_ICON_PX * (MAP_ICON_REF_RESOLUTION / resolution) ** 0.25
+  return Math.min(MAP_ICON_MAX_PX, Math.max(MAP_ICON_MIN_PX, px))
+}
 
 function themeStamp(theme) {
   return Object.entries(iconCssVars(theme)).map(([name, value]) => `${name}=${value}`).join(';')
@@ -99,17 +115,17 @@ export function loadIcon(path, theme) {
 }
 
 /**
- * One screen size for every icon. The saved canvas is unchanged; the long side
- * is fitted to MAP_ICON_PX and the shape is kept. The result is in pixels, so
- * zooming the map does not grow or shrink the symbol.
+ * Fit every icon to the same zoom-aware screen size and keep the shape.
+ * Pass the style function's resolution so symbols shrink when zoomed out.
  */
-export function mapSymbol(record) {
+export function mapSymbol(record, resolution) {
   if (!record?.url) return null
   const width = record.width > 0 ? record.width : 1
   const height = record.height > 0 ? record.height : 1
   const longest = Math.max(width, height)
-  const displayWidth = (MAP_ICON_PX * width) / longest
-  const displayHeight = (MAP_ICON_PX * height) / longest
+  const size = iconPxForResolution(resolution)
+  const displayWidth = (size * width) / longest
+  const displayHeight = (size * height) / longest
   return {
     image: new Icon({
       src: record.url,
@@ -118,6 +134,7 @@ export function mapSymbol(record) {
       anchor: [0.5, 0.5],
     }),
     offsetY: -(displayHeight / 2 + 6),
+    height: displayHeight,
   }
 }
 

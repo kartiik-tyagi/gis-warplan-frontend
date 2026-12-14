@@ -15,7 +15,7 @@ import { createAppTheme } from '../shared/theme/createAppTheme'
 import { useOrbatPicture } from '../features/orbat/useOrbatPicture'
 import { useSituation } from '../features/situation/useSituation'
 import { mapDrawingActive } from '../shared/map/mapDrawing'
-import { CLUSTER_DISTANCE, CLUSTER_MIN_DISTANCE, cachedIcon, finite, loadIcon, mapSymbol, membersOf, zoomUntilOneSeparates } from './orbatMarkers'
+import { CLUSTER_DISTANCE, CLUSTER_MIN_DISTANCE, cachedIcon, finite, iconPxForResolution, loadIcon, mapSymbol, membersOf, zoomUntilOneSeparates } from './orbatMarkers'
 
 /** Side id -> theme with Side Icon Color as primary for themed SVG paints. */
 function useTeamIconThemes() {
@@ -284,7 +284,7 @@ export function SituationLayer({ map }) {
       byFeature.set(node.id, feature)
     })
     const styles = new Map()
-    layer.setStyle((feature) => {
+    layer.setStyle((feature, resolution) => {
       const members = membersOf(feature)
       if (members.length > 1) {
         const key = `c:${members.length}`
@@ -310,22 +310,16 @@ export function SituationLayer({ map }) {
       const nodeId = member?.get('nodeId')
       if (!byFeature.get(nodeId)) return null
       const iconTheme = member.get('iconTheme')
-      const symbol = iconTheme ? mapSymbol(cachedIcon(member.get('iconPath'), iconTheme)) : null
+      const sizeKey = Math.round(iconPxForResolution(resolution))
+      const symbol = iconTheme ? mapSymbol(cachedIcon(member.get('iconPath'), iconTheme), resolution) : null
       const colour = member.get('colour') || '#2f6fed'
-      const key = `n:${nodeId}:${member.get('name')}:${colour}:${symbol ? 1 : 0}`
+      const key = `n:${nodeId}:${colour}:${symbol ? 1 : 0}:${sizeKey}`
       let style = styles.get(key)
       if (!style) {
         style = new Style({
           image: symbol
             ? symbol.image
             : new Circle({ radius: 6, fill: new Fill({ color: colour }), stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 2 }) }),
-          text: new Text({
-            text: member.get('name') || '',
-            offsetY: symbol ? symbol.offsetY : -12,
-            font: '12px Roboto',
-            fill: new Fill({ color: viewerTheme.palette.text.primary }),
-            stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 3 }),
-          }),
         })
         styles.set(key, style)
       }

@@ -11,7 +11,7 @@ import { Circle, Fill, Stroke, Style, Text } from 'ol/style'
 import { ORBAT_TYPE_DRAG, useOrbatPicture } from '../features/orbat/useOrbatPicture'
 import { locationPickedJustNow, useLocationPick } from '../shared/map/useLocationPick'
 import { mapDrawingActive } from '../shared/map/mapDrawing'
-import { CLUSTER_DISTANCE, CLUSTER_MIN_DISTANCE, cachedIcon, finite, iconKey, loadIcon, mapSymbol, membersOf, zoomUntilOneSeparates } from './orbatMarkers'
+import { CLUSTER_DISTANCE, CLUSTER_MIN_DISTANCE, cachedIcon, finite, iconKey, iconPxForResolution, loadIcon, mapSymbol, membersOf, zoomUntilOneSeparates } from './orbatMarkers'
 
 /** Draws the open ORBAT draft on the situation map. Nearby markers cluster as you zoom out. */
 export function OrbatLayer({ map }) {
@@ -185,7 +185,7 @@ export function OrbatLayer({ map }) {
       source.addFeature(feature)
     })
     const styles = new Map()
-    layer.setStyle((feature) => {
+    layer.setStyle((feature, resolution) => {
       const members = membersOf(feature)
       if (members.length > 1) {
         const key = `c:${members.length}`
@@ -211,24 +211,15 @@ export function OrbatLayer({ map }) {
       if (!node) return null
       const nodeTheme = node.iconTheme || iconTheme
       const nodeColour = node.colour || colour
-      const symbol = nodeTheme && node.iconPath ? mapSymbol(cachedIcon(node.iconPath, nodeTheme)) : null
-      const label = node.airAllotted
-        ? `${node.short_name || node.name} · ${node.airAllotted}`
-        : (node.short_name || node.name)
-      const key = `n:${node.id}:${label}:${symbol ? 1 : 0}:${nodeColour}`
+      const sizeKey = Math.round(iconPxForResolution(resolution))
+      const symbol = nodeTheme && node.iconPath ? mapSymbol(cachedIcon(node.iconPath, nodeTheme), resolution) : null
+      const key = `n:${node.id}:${symbol ? 1 : 0}:${nodeColour}:${sizeKey}`
       let style = styles.get(key)
       if (!style) {
         style = new Style({
           image: symbol
             ? symbol.image
             : new Circle({ radius: 6, fill: new Fill({ color: nodeColour }), stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 2 }) }),
-          text: new Text({
-            text: label,
-            offsetY: symbol ? symbol.offsetY : -12,
-            font: '12px Roboto',
-            fill: new Fill({ color: viewerTheme.palette.text.primary }),
-            stroke: new Stroke({ color: viewerTheme.palette.background.paper, width: 3 }),
-          }),
         })
         styles.set(key, style)
       }

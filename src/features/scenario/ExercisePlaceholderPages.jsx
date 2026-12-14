@@ -17,6 +17,7 @@ import AttachFileIcon from '@mui/icons-material/AttachFile'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
+import { isSideBound, primarySideId } from '../../shared/auth/sessionScope'
 import { del, get, post, put } from '../../shared/api/http'
 import { formatDateTime } from '../../shared/lib/formatDateTime'
 import { EMPTY_LIST } from '../../shared/lib/empty'
@@ -175,6 +176,8 @@ export function RmExecutiveDirectivesEditorPage() {
   const push = useToastStore((state) => state.push)
   const session = useSessionStore((state) => state.session)
   const canWrite = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_RM_DIRECTIVES)
+  const bound = isSideBound(session)
+  const boundId = primarySideId(session)
   const isNew = !id || id === 'new'
   const scenarioId = searchParams.get('scenarioId') || ''
   const listPath = scenarioId
@@ -182,7 +185,7 @@ export function RmExecutiveDirectivesEditorPage() {
     : '/exercise/rm-executive-directives'
 
   const [sides, setSides] = useState([])
-  const [sideId, setSideId] = useState('')
+  const [sideId, setSideId] = useState(() => (bound && boundId ? boundId : ''))
   const [dateTime, setDateTime] = useState('')
   const [directive, setDirective] = useState('')
   const [pendingFiles, setPendingFiles] = useState([])
@@ -194,11 +197,17 @@ export function RmExecutiveDirectivesEditorPage() {
     let live = true
     get('/sides')
       .then((rows) => {
-        if (live && Array.isArray(rows)) setSides(rows.filter((side) => side.kind === 'side'))
+        if (!live || !Array.isArray(rows)) return
+        const countries = rows.filter((side) => side.kind === 'side')
+        setSides(countries)
+        if (isNew && !sideId) {
+          if (bound && boundId) setSideId(boundId)
+          else if (countries.length === 1) setSideId(String(countries[0].id))
+        }
       })
       .catch(() => {})
     return () => { live = false }
-  }, [])
+  }, [bound, boundId, isNew, sideId])
 
   useEffect(() => {
     if (isNew) return undefined
@@ -281,20 +290,22 @@ export function RmExecutiveDirectivesEditorPage() {
 
         <StickyBack title={formModeTitle('RM Executive Directive', isNew)} onClick={() => navigate(listPath)} />
 
-        <SearchSelect
-          required
-          label="Side"
-          options={sides}
-          value={sideId}
-          onChange={(next) => {
-            setSideId(next)
-            setError('')
-          }}
-          getOptionLabel={(side) => side.name}
-          getOptionValue={(side) => String(side.id)}
-          noOptionsText="No sides available"
-          disabled={!canWrite || busy}
-        />
+        {bound || sides.length <= 1 ? null : (
+          <SearchSelect
+            required
+            label="Side"
+            options={sides}
+            value={sideId}
+            onChange={(next) => {
+              setSideId(next)
+              setError('')
+            }}
+            getOptionLabel={(side) => side.name}
+            getOptionValue={(side) => String(side.id)}
+            noOptionsText="No sides available"
+            disabled={!canWrite || busy}
+          />
+        )}
 
         <TextField
           type="datetime-local"
@@ -536,6 +547,8 @@ export function NationalTerrainEditorPage() {
   const push = useToastStore((state) => state.push)
   const session = useSessionStore((state) => state.session)
   const canWrite = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_NATIONAL_AIM)
+  const bound = isSideBound(session)
+  const boundId = primarySideId(session)
   const isNew = !id || id === 'new'
   const scenarioId = searchParams.get('scenarioId') || ''
   const gameId = searchParams.get('gameId') || ''
@@ -547,7 +560,7 @@ export function NationalTerrainEditorPage() {
     : ''}`
 
   const [sides, setSides] = useState([])
-  const [sideId, setSideId] = useState('')
+  const [sideId, setSideId] = useState(() => (bound && boundId ? boundId : ''))
   const [nationalAim, setNationalAim] = useState('')
   const [militaryAim, setMilitaryAim] = useState('')
   const [pendingFiles, setPendingFiles] = useState([])
@@ -559,11 +572,17 @@ export function NationalTerrainEditorPage() {
     let live = true
     get('/sides')
       .then((rows) => {
-        if (live && Array.isArray(rows)) setSides(rows.filter((side) => side.kind === 'side'))
+        if (!live || !Array.isArray(rows)) return
+        const countries = rows.filter((side) => side.kind === 'side')
+        setSides(countries)
+        if (isNew && !sideId) {
+          if (bound && boundId) setSideId(boundId)
+          else if (countries.length === 1) setSideId(String(countries[0].id))
+        }
       })
       .catch(() => {})
     return () => { live = false }
-  }, [])
+  }, [bound, boundId, isNew, sideId])
 
   useEffect(() => {
     if (isNew) return undefined
@@ -646,20 +665,22 @@ export function NationalTerrainEditorPage() {
 
         <StickyBack title={formModeTitle('National and Military Aim', isNew)} onClick={() => navigate(listPath)} />
 
-        <SearchSelect
-          required
-          label="Side"
-          options={sides}
-          value={sideId}
-          onChange={(next) => {
-            setSideId(next)
-            setError('')
-          }}
-          getOptionLabel={(side) => side.name}
-          getOptionValue={(side) => String(side.id)}
-          noOptionsText="No sides available"
-          disabled={!canWrite || busy}
-        />
+        {bound || sides.length <= 1 ? null : (
+          <SearchSelect
+            required
+            label="Side"
+            options={sides}
+            value={sideId}
+            onChange={(next) => {
+              setSideId(next)
+              setError('')
+            }}
+            getOptionLabel={(side) => side.name}
+            getOptionValue={(side) => String(side.id)}
+            noOptionsText="No sides available"
+            disabled={!canWrite || busy}
+          />
+        )}
 
         <CollapsibleField title="National Aim" defaultOpen={false}>
           {canWrite ? (

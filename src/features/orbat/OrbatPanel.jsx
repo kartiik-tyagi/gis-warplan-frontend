@@ -27,6 +27,7 @@ import UndoIcon from '@mui/icons-material/Undo'
 import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { hasAny } from '../../shared/auth/access'
+import { isAdministrator, isSideBound, primarySideId } from '../../shared/auth/sessionScope'
 import { rolesForAssignmentPicker } from '../../shared/auth/rolePicker'
 import { get, post, put } from '../../shared/api/http'
 import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
@@ -146,16 +147,20 @@ export default function OrbatPanel() {
   const functionalities = session?.functionalities
   const userId = session?.profile?.id
 
-  const roleCodes = session?.me?.roleCodes || []
-  const sideScoped = roleCodes.includes('SIDE_ADMINISTRATOR') && !roleCodes.includes('ADMINISTRATOR')
+  const sideScoped = isSideBound(session) || (
+    (session?.me?.roleCodes || []).includes('SIDE_ADMINISTRATOR') && !isAdministrator(session)
+  )
+  const boundSideId = primarySideId(session)
+  const canViewOrbat = hasFunctionality(functionalities, FunctionalityCodes.VIEW_ORBAT)
   const canStandard = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_STANDARD_ORBAT)
   const canAir = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_AIR)
+  // Side Apex is side-scoped so cannot create sides; viewers never get Manage standard ORBAT.
   const canCreateForce = canStandard && !sideScoped
   const canMark = hasFunctionality(functionalities, FunctionalityCodes.MARK_AS_USER)
   const canPlaying = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_PLAYING_ORBAT)
   const canAlliance = hasFunctionality(functionalities, FunctionalityCodes.MANAGE_ALLIANCE)
-  const showStandard = canStandard || canAir || canMark || hasAny(functionalities, FunctionalityCodes.MANAGE_USERS)
-  const showPlaying = canPlaying || canAlliance
+  const showStandard = canStandard || canViewOrbat || canAir || canMark || hasAny(functionalities, FunctionalityCodes.MANAGE_USERS)
+  const showPlaying = canPlaying || canAlliance || canViewOrbat
 
   const [tab, setTab] = useState(showStandard ? 'standard' : 'playing')
   const [sides, setSides] = useState(null)
@@ -246,10 +251,15 @@ export default function OrbatPanel() {
         if (!live) return
         setSides(rows)
         const countries = rows.filter((side) => side.kind === 'side')
-        const own = countries.find((side) => side.id === session?.me?.administeredSideId)
+        const own = countries.find((side) => String(side.id) === String(boundSideId || session?.me?.administeredSideId))
         const ids = countries.map((side) => String(side.id))
-        setSideId((current) => (current && ids.includes(current) ? current : String((own || countries[0])?.id ?? '')))
+        const preferred = String((own || countries[0])?.id ?? '')
+        setSideId((current) => (current && ids.includes(current) && !sideScoped ? current : preferred))
         setVisibleSideIds((current) => {
+          if (sideScoped && preferred) {
+            sideSelectionReady.current = true
+            return [preferred]
+          }
           if (!sideSelectionReady.current) {
             sideSelectionReady.current = true
             return ids
@@ -272,7 +282,7 @@ export default function OrbatPanel() {
     return () => {
       live = false
     }
-  }, [canMark, functionalities, session?.me?.administeredSideId])
+  }, [boundSideId, canMark, functionalities, session?.me?.administeredSideId, sideScoped])
 
   useEffect(() => {
     let live = true
@@ -389,8 +399,15 @@ export default function OrbatPanel() {
       const [rows, allianceRows] = await Promise.all([api.listPlayingOrbats(gameId), api.listAlliances(gameId)])
       setOrbats(rows)
       setAlliances(allianceRows)
-      const ids = rows.map((row) => String(row.id))
+      const scopedRows = sideScoped && boundSideId
+        ? rows.filter((row) => String(row.sideId) === boundSideId)
+        : rows
+      const ids = (scopedRows.length ? scopedRows : rows).map((row) => String(row.id))
       setVisibleOrbatIds((current) => {
+        if (sideScoped) {
+          playingSelectionReady.current = true
+          return ids
+        }
         if (!playingSelectionReady.current) {
           playingSelectionReady.current = true
           return ids
@@ -403,7 +420,7 @@ export default function OrbatPanel() {
       setOrbatId((current) => {
         const wanted = keepId ?? current
         if (wanted && rows.some((row) => String(row.id) === String(wanted))) return String(wanted)
-        return rows[0] ? String(rows[0].id) : ''
+        return ids[0] || (rows[0] ? String(rows[0].id) : '')
       })
     } catch (error) {
       setOrbats(EMPTY_LIST)
@@ -413,7 +430,7 @@ export default function OrbatPanel() {
     } finally {
       setLoading(false)
     }
-  }, [gameId])
+  }, [boundSideId, gameId, sideScoped])
 
   useEffect(() => {
     if (tab === 'playing') loadPlaying()
@@ -994,26 +1011,30 @@ export default function OrbatPanel() {
       <>
       {tab === 'standard' ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-          <SearchSelect
-            size="small"
-            label="Sides"
-            multiple
-            disableClearable
-            fullWidth={false}
-            options={sideRows}
-            value={visibleSideIds}
-            onChange={(ids) => guard(() => setVisibleSideIds(ids))}
-            getOptionLabel={(side) => side.name}
-            getOptionValue={(side) => String(side.id)}
-            sx={fieldGrow}
-          />
-          <AllSidesToggle
-            total={sideRows.length}
-            selectedCount={visibleSideIds.length}
-            disabled={!sideRows.length}
-            onSelectAll={() => guard(() => setVisibleSideIds(sideRows.map((side) => String(side.id))))}
-            onDeselectAll={() => guard(() => setVisibleSideIds([]))}
-          />
+          {sideScoped || sideRows.length <= 1 ? null : (
+            <>
+              <SearchSelect
+                size="small"
+                label="Sides"
+                multiple
+                disableClearable
+                fullWidth={false}
+                options={sideRows}
+                value={visibleSideIds}
+                onChange={(ids) => guard(() => setVisibleSideIds(ids))}
+                getOptionLabel={(side) => side.name}
+                getOptionValue={(side) => String(side.id)}
+                sx={fieldGrow}
+              />
+              <AllSidesToggle
+                total={sideRows.length}
+                selectedCount={visibleSideIds.length}
+                disabled={!sideRows.length}
+                onSelectAll={() => guard(() => setVisibleSideIds(sideRows.map((side) => String(side.id))))}
+                onDeselectAll={() => guard(() => setVisibleSideIds([]))}
+              />
+            </>
+          )}
           {canCreateForce ? (
             <IconAction label="Create Side" icon={<AddIcon fontSize="small" />} onClick={() => setDialog({ kind: 'force' })} />
           ) : null}
@@ -1045,27 +1066,31 @@ export default function OrbatPanel() {
             getOptionValue={(item) => item.id}
             sx={fieldGrow}
           />
-          <SearchSelect
-            size="small"
-            label="Sides"
-            multiple
-            disableClearable
-            fullWidth={false}
-            options={orbats}
-            value={visibleOrbatIds}
-            onChange={(ids) => guard(() => setVisibleOrbatIds(ids))}
-            disabled={!orbats.length}
-            getOptionLabel={(item) => `${item.name}${item.metadata?.alliance ? ' (alliance)' : ''}`}
-            getOptionValue={(item) => String(item.id)}
-            sx={fieldGrow}
-          />
-          <AllSidesToggle
-            total={orbats.length}
-            selectedCount={visibleOrbatIds.length}
-            disabled={!orbats.length}
-            onSelectAll={() => guard(() => setVisibleOrbatIds(orbats.map((item) => String(item.id))))}
-            onDeselectAll={() => guard(() => setVisibleOrbatIds([]))}
-          />
+          {sideScoped || orbats.length <= 1 ? null : (
+            <>
+              <SearchSelect
+                size="small"
+                label="Sides"
+                multiple
+                disableClearable
+                fullWidth={false}
+                options={orbats}
+                value={visibleOrbatIds}
+                onChange={(ids) => guard(() => setVisibleOrbatIds(ids))}
+                disabled={!orbats.length}
+                getOptionLabel={(item) => `${item.name}${item.metadata?.alliance ? ' (alliance)' : ''}`}
+                getOptionValue={(item) => String(item.id)}
+                sx={fieldGrow}
+              />
+              <AllSidesToggle
+                total={orbats.length}
+                selectedCount={visibleOrbatIds.length}
+                disabled={!orbats.length}
+                onSelectAll={() => guard(() => setVisibleOrbatIds(orbats.map((item) => String(item.id))))}
+                onDeselectAll={() => guard(() => setVisibleOrbatIds([]))}
+              />
+            </>
+          )}
           {canPlaying || canAlliance ? (
             <IconAction label="Create Side" icon={<AddIcon fontSize="small" />} onClick={() => setDialog({ kind: 'playing-side' })} disabled={!gameId} />
           ) : null}

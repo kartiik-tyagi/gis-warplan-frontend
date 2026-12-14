@@ -22,7 +22,9 @@ import { LoadingState } from '../../shared/ui/LoadingState'
 import { EnumValueFields } from '../../shared/ui/EnumValueFields'
 import { attrFromRow, initialAttrs, needsRoles, validateEnumWrite } from '../../shared/ui/enumForm'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
+import { isSideBound, primarySideId } from '../../shared/auth/sessionScope'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
+import { useSessionStore } from '../session/useSessionStore'
 import { useToastStore } from '../feedback/useToastStore'
 
 function matches(value, query) {
@@ -90,11 +92,14 @@ export function EnumValuesPage() {
   const { list } = useParams()
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
+  const session = useSessionStore((state) => state.session)
+  const bound = isSideBound(session)
+  const boundId = primarySideId(session)
   const [meta, setMeta] = useState(null)
   const [rows, setRows] = useState(null)
   const [sides, setSides] = useState(EMPTY_LIST)
   const [query, setQuery] = useState('')
-  const [sideFilter, setSideFilter] = useState('')
+  const [sideFilter, setSideFilter] = useState(() => (bound && boundId ? boundId : ''))
 
   const load = useCallback(async () => {
     const lists = (await listEnumDefs()) || EMPTY_LIST
@@ -109,9 +114,12 @@ export function EnumValuesPage() {
     setRows(values)
     if (found.sideSpecific) {
       const allSides = (await get('/sides')) || EMPTY_LIST
-      setSides(allSides.filter((side) => side.kind === 'side'))
+      const countrySides = allSides.filter((side) => side.kind === 'side')
+      setSides(countrySides)
+      if (bound && boundId) setSideFilter(boundId)
+      else if (countrySides.length === 1) setSideFilter(String(countrySides[0].id))
     }
-  }, [list, navigate, push])
+  }, [bound, boundId, list, navigate, push])
 
   useEffect(() => {
     let live = true
@@ -151,7 +159,7 @@ export function EnumValuesPage() {
           {meta.label}
         </Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-          {meta.sideSpecific ? (
+          {meta.sideSpecific && !bound && sides.length > 1 ? (
             <TextField select label="Side" value={sideFilter} onChange={(event) => setSideFilter(event.target.value)} size="small" sx={{ minWidth: 180 }}>
               <MenuItem value="">All Sides</MenuItem>
               {sides.map((side) => (
@@ -199,7 +207,10 @@ export function EnumEditorPage() {
   const { list, id: pathId } = useParams()
   const [searchParams] = useSearchParams()
   const isNew = !pathId || pathId === 'new'
-  const openedSide = searchParams.get('sideId') || ''
+  const session = useSessionStore((state) => state.session)
+  const bound = isSideBound(session)
+  const boundId = primarySideId(session)
+  const openedSide = searchParams.get('sideId') || (bound && boundId ? boundId : '')
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
   const [ready, setReady] = useState(false)
@@ -231,7 +242,13 @@ export function EnumEditorPage() {
         if (found.sideSpecific) {
           const allSides = (await get('/sides')) || EMPTY_LIST
           if (!live) return
-          setSides(allSides.filter((side) => side.kind === 'side'))
+          const countrySides = allSides.filter((side) => side.kind === 'side')
+          setSides(countrySides)
+          if (isNew) {
+            if (bound && boundId) setSideId(boundId)
+            else if (openedSide) setSideId(openedSide)
+            else if (countrySides.length === 1) setSideId(String(countrySides[0].id))
+          }
         }
         let roleRows = EMPTY_LIST
         if (needsRoles(attributes)) {
@@ -261,7 +278,7 @@ export function EnumEditorPage() {
     return () => {
       live = false
     }
-  }, [isNew, list, navigate, pathId, push])
+  }, [bound, boundId, isNew, list, navigate, openedSide, pathId, push])
 
   const back = () => navigate(`/standard/enums/${list}`)
 
@@ -317,6 +334,7 @@ export function EnumEditorPage() {
           sideId={sideId}
           onSideChange={setSideId}
           sides={sides}
+          sideLocked={bound || sides.length <= 1}
           attrs={attrs}
           onAttrChange={(key, value) => setAttrs((current) => ({ ...current, [key]: value }))}
           roles={roles}
