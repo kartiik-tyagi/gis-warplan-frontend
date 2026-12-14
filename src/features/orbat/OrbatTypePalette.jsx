@@ -9,12 +9,12 @@ import { placeableTypes } from './nodeRules'
 import { ORBAT_TYPE_DRAG } from './useOrbatPicture'
 
 /** Icon rail of placeable node types, opposite the dock. The name is the tooltip. */
-export function OrbatTypePalette({ types, nodes, iconTheme }) {
+export function OrbatTypePalette({ types, nodes, iconTheme, homeSideId = null }) {
   const theme = useTheme()
   const narrow = useMediaQuery(theme.breakpoints.down('md'))
   const edge = useDockPlacement((state) => state.edge)
   const [host, setHost] = useState(null)
-  const listed = placeableTypes(types, nodes)
+  const listed = placeableTypes(types, nodes, homeSideId)
   const alongTop = narrow || edge === 'bottom'
   const placement = alongTop ? 'bottom' : edge === 'start' ? 'left' : 'right'
 

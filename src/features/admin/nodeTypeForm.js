@@ -2,6 +2,8 @@ export const LIMITS = {
   fields: 30,
   options: 40,
   parents: 40,
+  sides: 80,
+  services: 3,
   label: 80,
   key: 40,
   option: 40,
@@ -11,11 +13,46 @@ export const LIMITS = {
   iconPath: 300,
 }
 
+export const FORCE_SERVICES = Object.freeze([
+  { code: 'AIR', label: 'Air' },
+  { code: 'LAND', label: 'Land' },
+  { code: 'NAVAL', label: 'Naval' },
+])
+
+/** Sentinel values for “all” in side/service multi-selects. Stored as empty for the API. */
+export const ALL_SIDES = '__all_sides__'
+export const ALL_SERVICES = '__all_services__'
+
+export const ALL_SIDES_OPTION = Object.freeze({ id: ALL_SIDES, name: 'All Sides' })
+export const ALL_SERVICES_OPTION = Object.freeze({ code: ALL_SERVICES, label: 'All Services' })
+
+/**
+ * Multi-select change for an “All …” option that is mutually exclusive with concrete picks.
+ * Empty stored list means all (API / empty = all). UI shows the All sentinel when empty.
+ */
+export function resolveAllMultiChange(previousStored, nextIds, allToken) {
+  const previous = Array.isArray(previousStored) ? previousStored.map(String) : []
+  const next = (Array.isArray(nextIds) ? nextIds : []).map(String)
+  const wasAll = previous.length === 0
+  const pickedAll = next.includes(allToken)
+  const concrete = next.filter((id) => id !== allToken)
+  if (pickedAll && concrete.length === 0) return []
+  if (pickedAll && concrete.length > 0) return wasAll ? concrete : []
+  return concrete
+}
+
+/** Value shown in the multi-select: All token when stored list is empty. */
+export function allMultiDisplayValue(storedIds, allToken) {
+  const list = Array.isArray(storedIds) ? storedIds.map(String) : []
+  return list.length ? list : [allToken]
+}
+
 const KEY = /^[a-z][a-z0-9_]*$/
 const CODE = /^[A-Za-z][A-Za-z0-9_]*$/
 const PARENT = /^[A-Z][A-Z0-9_]*$/
+const SERVICE = /^(AIR|LAND|NAVAL)$/
 const RESERVED = new Set(['id', 'parentid', 'nodetypeid', 'homesideid', 'name', 'iconpath', 'sourcenodeid'])
-const MAPPED = /^(code|name|description|iconPath|properties|properties\.(root|parents|fields)|properties\.parents\[\d+\]|properties\.fields\[\d+\](\.(key|label|type|required|options)(\[\d+\])?)?)$/
+const MAPPED = /^(code|name|description|iconPath|properties|properties\.(root|parents|fields|sides|services)|properties\.(parents|sides|services)\[\d+\]|properties\.fields\[\d+\](\.(key|label|type|required|options)(\[\d+\])?)?)$/
 
 export function attributeKey(label) {
   const slug = String(label || '')
@@ -40,6 +77,69 @@ export function optionKey(value) {
 
 export function optionLabel(value) {
   return String(value || '').replaceAll('_', ' ')
+}
+
+export function sidesOf(typeOrProps) {
+  const source = typeOrProps?.properties || typeOrProps || {}
+  const sides = source.sides
+  if (!Array.isArray(sides) || !sides.length) return []
+  return sides.map((id) => Number(id)).filter((id) => Number.isFinite(id))
+}
+
+export function servicesOf(typeOrProps) {
+  const source = typeOrProps?.properties || typeOrProps || {}
+  const services = source.services
+  if (!Array.isArray(services) || !services.length) return []
+  const next = []
+  services.forEach((item) => {
+    const code = String(item || '').trim().toUpperCase()
+    if (SERVICE.test(code) && !next.includes(code)) next.push(code)
+  })
+  return next
+}
+
+/** Empty sides = all. */
+export function sideAllowed(typeOrProps, sideId) {
+  const sides = sidesOf(typeOrProps)
+  if (!sides.length) return true
+  if (sideId == null || sideId === '') return false
+  return sides.some((id) => String(id) === String(sideId))
+}
+
+/** Empty services on either side = all (overlap). */
+export function servicesOverlap(left, right) {
+  const a = servicesOf(left)
+  const b = servicesOf(right)
+  if (!a.length || !b.length) return true
+  return a.some((service) => b.includes(service))
+}
+
+/** Parent candidates for Orbatted To given this type's side/service scope. */
+export function parentCandidates(catalogue, draft, currentId) {
+  return (catalogue || []).filter((type) => {
+    if (currentId != null && String(type.id) === String(currentId)) return false
+    if (!sideScopesOverlap(draft, type)) return false
+    if (!servicesOverlap(draft, type)) return false
+    return true
+  })
+}
+
+function sideScopesOverlap(draft, type) {
+  const draftSides = Array.isArray(draft?.sideIds) ? draft.sideIds.map(Number).filter(Number.isFinite) : sidesOf(draft)
+  const typeSides = sidesOf(type)
+  if (!draftSides.length || !typeSides.length) return true
+  return draftSides.some((id) => typeSides.some((other) => String(other) === String(id)))
+}
+
+export function typeMatchesFilters(type, { sideIds = [], services = [], query = '' } = {}) {
+  if (sideIds.length && !sideIds.some((id) => sideAllowed(type, id))) return false
+  if (services.length) {
+    const owned = servicesOf(type)
+    if (owned.length && !services.some((service) => owned.includes(String(service).toUpperCase()))) return false
+  }
+  const needle = String(query || '').trim().toLowerCase()
+  if (!needle) return true
+  return String(type?.name || '').toLowerCase().includes(needle) || String(type?.code || '').toLowerCase().includes(needle)
 }
 
 export function parentNames(type) {
@@ -96,6 +196,8 @@ export function formFromProperties(properties) {
     parentCodes: Array.isArray(source.parents)
       ? source.parents.map((code) => String(code).trim().toUpperCase()).filter(Boolean)
       : [],
+    sideIds: sidesOf(source).map(String),
+    serviceCodes: servicesOf(source),
     fields: fields.map((field, index) => ({
       localId: `loaded-${index}-${field?.key || 'field'}`,
       key: typeof field?.key === 'string' ? field.key : '',
@@ -109,21 +211,32 @@ export function formFromProperties(properties) {
   }
 }
 
-export function propertiesFromForm({ root, parentCodes, fields }) {
+/** Builds properties for save. Pass existingFields to preserve DB attributes when the UI no longer edits them. */
+export function propertiesFromForm({ root, parentCodes, sideIds, serviceCodes, fields, existingFields }) {
+  const sourceFields = fields != null ? fields : existingFields
   const properties = {
     root: Boolean(root),
-    fields: (fields || []).map((field) => {
-      const item = {
-        key: String(field.key || '').trim().toLowerCase(),
-        label: String(field.label || '').trim().replace(/\s+/g, ' '),
-        type: field.type,
-        required: Boolean(field.required),
-      }
-      if (field.type === 'choice') item.options = field.options || []
-      return item
-    }),
+    fields: Array.isArray(sourceFields)
+      ? sourceFields.map((field) => {
+        if (field?.key != null && field?.label != null && field?.type) {
+          const item = {
+            key: String(field.key || '').trim().toLowerCase(),
+            label: String(field.label || '').trim().replace(/\s+/g, ' '),
+            type: field.type,
+            required: Boolean(field.required),
+          }
+          if (field.type === 'choice') item.options = field.options || []
+          return item
+        }
+        return field
+      }).filter((field) => field && field.key)
+      : [],
   }
   if (parentCodes?.length) properties.parents = parentCodes
+  const sides = (sideIds || []).map((id) => Number(id)).filter((id) => Number.isFinite(id))
+  if (sides.length) properties.sides = sides
+  const services = (serviceCodes || []).map((code) => String(code).trim().toUpperCase()).filter((code) => SERVICE.test(code))
+  if (services.length) properties.services = services
   return properties
 }
 
@@ -133,10 +246,16 @@ export function validateNodeType(input) {
   const name = String(input.name || '').trim()
   const description = String(input.description || '')
   const iconPath = String(input.iconPath || '')
-  if (!code) errors.code = 'Enter a code.'
-  else if (code.length > LIMITS.code) errors.code = `Code must be ${LIMITS.code} characters or fewer.`
-  else if (!CODE.test(code)) errors.code = 'Use a letter, then letters, numbers, or underscores.'
-  else if (input.catalogueReady && takenCode(input, code)) errors.code = 'A node type with this code already exists.'
+  // Create: code is auto-generated server-side. Edit: code is read-only and already set.
+  if (!input.isNew) {
+    if (!code) errors.code = 'Enter a code.'
+    else if (code.length > LIMITS.code) errors.code = `Code must be ${LIMITS.code} characters or fewer.`
+    else if (!CODE.test(code)) errors.code = 'Use a letter, then letters, numbers, or underscores.'
+  } else if (code) {
+    if (code.length > LIMITS.code) errors.code = `Code must be ${LIMITS.code} characters or fewer.`
+    else if (!CODE.test(code)) errors.code = 'Use a letter, then letters, numbers, or underscores.'
+    else if (input.catalogueReady && takenCode(input, code)) errors.code = 'A node type with this code already exists.'
+  }
   if (!name) errors.name = 'Enter a name.'
   else if (name.length > LIMITS.name) errors.name = `Name must be ${LIMITS.name} characters or fewer.`
   if (description.trim().length > LIMITS.description) {
@@ -154,7 +273,7 @@ export function validateNodeType(input) {
       errors[path] = 'Use a letter, then letters, numbers, or underscores.'
       return
     }
-    if (parent === own) {
+    if (own && parent === own) {
       errors[path] = 'A type cannot list itself as a parent.'
       return
     }
@@ -169,40 +288,45 @@ export function validateNodeType(input) {
     seenParents.add(parent)
   })
 
-  const fields = input.fields || []
-  if (fields.length > LIMITS.fields) errors['properties.fields'] = `A node type can have at most ${LIMITS.fields} attributes.`
-  const keys = []
-  const labels = []
-  fields.slice(0, LIMITS.fields).forEach((field, index) => {
-    const path = `properties.fields[${index}]`
-    const key = String(field.key || '').trim().toLowerCase()
-    const label = String(field.label || '').trim().replace(/\s+/g, ' ')
-    if (!key) errors[`${path}.key`] = 'Enter a key.'
-    else if (key.length > LIMITS.key) errors[`${path}.key`] = `Key must be ${LIMITS.key} characters or fewer.`
-    else if (!KEY.test(key)) errors[`${path}.key`] = 'Use a letter, then lowercase letters, numbers, or underscores.'
-    else if (RESERVED.has(key)) errors[`${path}.key`] = 'This key is reserved.'
-    keys.push(errors[`${path}.key`] ? '' : key)
-
-    if (!label) errors[`${path}.label`] = 'Enter a label.'
-    else if (label.length > LIMITS.label) errors[`${path}.label`] = `Label must be ${LIMITS.label} characters or fewer.`
-    labels.push(errors[`${path}.label`] ? '' : label.toLowerCase())
-
-    if (!['text', 'number', 'choice'].includes(field.type)) errors[`${path}.type`] = 'Choose text, number, or choice.'
-    if (field.type === 'choice') {
-      const options = field.options || []
-      if (!options.length) errors[`${path}.options`] = 'Add at least one option.'
-      else if (options.length > LIMITS.options) errors[`${path}.options`] = `An attribute can have at most ${LIMITS.options} options.`
-      const seen = new Set()
-      options.slice(0, LIMITS.options).forEach((option, optionIndex) => {
-        if (!option || option.length > LIMITS.option || !/^[a-z0-9_]+$/.test(option)) {
-          errors[`${path}.options[${optionIndex}]`] = 'Use letters or numbers.'
-        } else if (seen.has(option)) errors[`${path}.options[${optionIndex}]`] = 'This option is listed more than once.'
-        else seen.add(option)
-      })
-    } else if ((field.options || []).length) errors[`${path}.options`] = 'Options are only for a choice.'
+  const sideIds = input.sideIds || []
+  if (sideIds.length > LIMITS.sides) errors['properties.sides'] = `Choose at most ${LIMITS.sides} sides.`
+  const seenSides = new Set()
+  sideIds.forEach((raw, index) => {
+    const path = `properties.sides[${index}]`
+    const id = Number(raw)
+    if (!Number.isFinite(id)) {
+      errors[path] = 'Each side must be a numeric id.'
+      return
+    }
+    if (input.sidesReady && !(input.knownSideIds || []).some((known) => String(known) === String(id))) {
+      errors[path] = 'No side uses this id.'
+      return
+    }
+    if (seenSides.has(String(id))) {
+      errors[path] = 'This side is listed more than once.'
+      return
+    }
+    seenSides.add(String(id))
   })
-  markDuplicates(keys, 'key', 'Another attribute already uses this key.', errors)
-  markDuplicates(labels, 'label', 'Another attribute already uses this label.', errors)
+
+  const serviceCodes = input.serviceCodes || []
+  if (serviceCodes.length > LIMITS.services) errors['properties.services'] = `Choose at most ${LIMITS.services} services.`
+  const seenServices = new Set()
+  serviceCodes.forEach((raw, index) => {
+    const path = `properties.services[${index}]`
+    const codeValue = String(raw || '').trim().toUpperCase()
+    if (!SERVICE.test(codeValue)) {
+      errors[path] = 'Choose AIR, LAND, or NAVAL.'
+      return
+    }
+    if (seenServices.has(codeValue)) {
+      errors[path] = 'This service is listed more than once.'
+      return
+    }
+    seenServices.add(codeValue)
+  })
+
+  // Attributes are catalogue-owned (CSV/DB); the admin form no longer edits them.
   return errors
 }
 
@@ -258,16 +382,4 @@ function takenCode(input, code) {
 
 function knownCode(input, code) {
   return (input.catalogue || []).some((type) => String(type.code).toUpperCase() === code && String(type.id) !== String(input.currentId ?? ''))
-}
-
-function markDuplicates(values, field, message, errors) {
-  values.forEach((value, index) => {
-    if (!value) return
-    const first = values.indexOf(value)
-    if (first === index) return
-    const firstPath = `properties.fields[${first}].${field}`
-    const path = `properties.fields[${index}].${field}`
-    if (!errors[firstPath]) errors[firstPath] = message
-    if (!errors[path]) errors[path] = message
-  })
 }

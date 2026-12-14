@@ -1,3 +1,5 @@
+import { servicesOverlap, sideAllowed, sidesOf, servicesOf } from '../admin/nodeTypeForm'
+
 export function typeCode(type) {
   return type?.code || ''
 }
@@ -25,25 +27,29 @@ function typeById(typesById, id) {
 /**
  * A root with no parent list can only sit at the top. A root that names parents may also sit under those
  * types. Any other type with no parent list may sit anywhere.
+ * Side and service scopes must also allow the placement (empty = all).
  */
-export function canSitUnder(type, parentCode) {
+export function canSitUnder(type, parentType, homeSideId = null) {
   if (!type) return false
+  if (homeSideId != null && homeSideId !== '' && !sideAllowed(type, homeSideId)) return false
+  if (parentType && !servicesOverlap(type, parentType)) return false
   const parents = parentsOf(type)
+  const parentCode = typeCode(parentType)
   if (isRootType(type) && !parents) return false
   if (!parents) return true
   return parents.includes(parentCode)
 }
 
-/** Types that may be added under this parent. */
-export function allowedChildren(types, parentType) {
-  const parentCode = typeCode(parentType)
-  return types.filter((type) => canSitUnder(type, parentCode))
+/** Types that may be added under this parent for the given home side. */
+export function allowedChildren(types, parentType, homeSideId = null) {
+  return (types || []).filter((type) => canSitUnder(type, parentType, homeSideId))
 }
 
-export function childAllowed(typesById, node, parent) {
+export function childAllowed(typesById, node, parent, homeSideId = null) {
   const type = typeById(typesById, node?.nodeTypeId)
   const parentType = typeById(typesById, parent?.nodeTypeId)
-  return canSitUnder(type, typeCode(parentType))
+  const side = homeSideId != null && homeSideId !== '' ? homeSideId : node?.homeSideId
+  return canSitUnder(type, parentType, side)
 }
 
 function typeOfNode(types, node) {
@@ -51,12 +57,21 @@ function typeOfNode(types, node) {
 }
 
 /** Nodes already in the tree that this type is allowed to sit under. */
-export function parentsForType(type, nodes, types) {
+export function parentsForType(type, nodes, types, homeSideId = null) {
   if (!type) return []
-  return (nodes || []).filter((node) => canSitUnder(type, typeCode(typeOfNode(types, node))))
+  return (nodes || []).filter((node) => {
+    const parentType = typeOfNode(types, node)
+    const side = homeSideId != null && homeSideId !== '' ? homeSideId : node?.homeSideId
+    return canSitUnder(type, parentType, side)
+  })
 }
 
-/** Types that have at least one legal parent in the current tree. */
-export function placeableTypes(types, nodes) {
-  return (types || []).filter((type) => parentsForType(type, nodes, types).length > 0)
+/** Types that have at least one legal parent in the current tree for this side. */
+export function placeableTypes(types, nodes, homeSideId = null) {
+  return (types || []).filter((type) => {
+    if (homeSideId != null && homeSideId !== '' && !sideAllowed(type, homeSideId)) return false
+    return parentsForType(type, nodes, types, homeSideId).length > 0
+  })
 }
+
+export { sideAllowed, servicesOverlap, sidesOf, servicesOf }

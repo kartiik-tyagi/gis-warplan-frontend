@@ -697,7 +697,7 @@ export default function OrbatPanel() {
   const moveNode = (id, parentId) => {
     const node = index.byId.get(id)
     const parent = index.byId.get(parentId)
-    if (!childAllowed(nodeTypes, node, parent)) {
+    if (!childAllowed(nodeTypes, node, parent, node?.homeSideId ?? homeSideNumeric)) {
       push('That type cannot sit under the chosen parent.', 'warning')
       return
     }
@@ -1212,7 +1212,12 @@ export default function OrbatPanel() {
       ) : null}
 
       {editable ? (
-        <OrbatTypePalette types={[...nodeTypes.values()]} nodes={nodes} iconTheme={pictureTheme} />
+        <OrbatTypePalette
+          types={[...nodeTypes.values()]}
+          nodes={nodes}
+          iconTheme={pictureTheme}
+          homeSideId={tab === 'standard' ? homeSideNumeric : null}
+        />
       ) : null}
       <Menu
         open={Boolean(menu)}
@@ -1254,6 +1259,13 @@ export default function OrbatPanel() {
         landUnitTypeOptions={landUnitTypeOptions}
         canAddEnum={hasFunctionality(functionalities, FunctionalityCodes.MANAGE_ENUMS)}
         sideId={sideId}
+        homeSideId={
+          dialog?.kind === 'edit'
+            ? (index.byId.get(dialog?.id)?.homeSideId ?? homeSideNumeric)
+            : (index.byId.get(dialog?.id)?.homeSideId
+              ?? index.byId.get(index.byId.get(dialog?.id)?.parentId)?.homeSideId
+              ?? homeSideNumeric)
+        }
         side={dialog?.kind === 'edit' && index.byId.get(dialog?.id)?.parentId == null && tab === 'standard'
           ? (sidesById.get(Number(sideId)) || sidesById.get(sideId))
           : null}
