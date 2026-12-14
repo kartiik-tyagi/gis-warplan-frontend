@@ -1,13 +1,16 @@
+import { titleCase } from '../lib/titleCase'
+
 /**
  * Shared enum write helpers — same rules for Enum Management and dropdown "Add…".
  * List meta comes from GET /enums: { key, label, sideSpecific, attributes: [{ key, type, required }] }.
  */
 
 export function attrLabel(key) {
-  if (key === 'allowedRoleIds') return 'Allowed roles'
+  if (key === 'allowedRoleIds') return 'Allowed Roles'
   if (key === 'latitude') return 'Latitude'
   if (key === 'longitude') return 'Longitude'
-  return key.replace(/([A-Z])/g, ' $1').replace(/^./, (ch) => ch.toUpperCase())
+  if (key === 'location_name' || key === 'locationName') return 'Location Name'
+  return titleCase(key.replace(/([A-Z])/g, ' $1').replace(/_/g, ' '))
 }
 
 export function emptyAttr(attr) {

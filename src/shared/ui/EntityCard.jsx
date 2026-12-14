@@ -1,4 +1,5 @@
 import { Box, Chip, Stack, Typography } from '@mui/material'
+import { titleCase } from '../lib/titleCase'
 
 /**
  * List row. With no meta, the name and icons share one line. A long name ellipsizes.
@@ -15,6 +16,9 @@ export function EntityCard({
   onClick,
 }) {
   const oneLine = !meta
+  const titled = typeof title === 'string' ? titleCase(title) : title
+  const chipLabel = typeof chip === 'string' ? titleCase(chip) : chip
+  const metaText = typeof meta === 'string' ? titleCase(meta) : meta
   return (
     <Box
       onClick={onClick}
@@ -34,7 +38,7 @@ export function EntityCard({
         <Typography
           variant="subtitle2"
           noWrap
-          title={typeof title === 'string' ? title : undefined}
+          title={typeof titled === 'string' ? titled : undefined}
           sx={{
             flex: 1,
             minWidth: 0,
@@ -46,9 +50,9 @@ export function EntityCard({
             color: 'inherit',
           }}
         >
-          {title}
+          {titled}
         </Typography>
-        {chip ? (typeof chip === 'string' ? <Chip size="small" label={chip} color="success" /> : chip) : null}
+        {chipLabel ? (typeof chipLabel === 'string' ? <Chip size="small" label={chipLabel} color="success" /> : chipLabel) : null}
         {oneLine && actions ? (
           <Stack
             direction="row"
@@ -69,7 +73,7 @@ export function EntityCard({
       {oneLine ? null : (
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', mt: 0.25, minHeight: 28, minWidth: 0 }}>
           <Typography variant="caption" color={active ? 'inherit' : 'text.secondary'} noWrap sx={{ flex: 1, minWidth: 0 }}>
-            {meta}
+            {metaText}
           </Typography>
           {actions ? (
             <Stack direction="row" spacing={0} sx={{ alignItems: 'center', flexShrink: 0 }} onClick={(event) => event.stopPropagation()}>

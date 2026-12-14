@@ -40,6 +40,11 @@ function item(id, label, icon) {
   return { id, label, icon }
 }
 
+/** True when the role can open the section to read it, but not manage/edit it. */
+function viewOnlySection(functionalities, manageCode, viewCode) {
+  return hasFunctionality(functionalities, viewCode) && !hasFunctionality(functionalities, manageCode)
+}
+
 /** Application-menu sections, gated by functionality. */
 export function navigationForFunctionalities(functionalities) {
   const groups = []
@@ -58,7 +63,13 @@ export function sectionsForFunctionalities(functionalities) {
     sections.push({ id: 'scenario', kicker: 'Exercise', label: 'Scenario Management', icon: 'chakravyu' })
   }
   if (hasAny(functionalities, FunctionalityCodes.VIEW_SCENARIO, FunctionalityCodes.MANAGE_SCENARIO)) {
-    sections.push({ id: 'scenario-details', kicker: 'Exercise', label: 'Scenario Details', icon: 'chakravyu' })
+    sections.push({
+      id: 'scenario-details',
+      kicker: 'Exercise',
+      label: 'Scenario Details',
+      icon: 'chakravyu',
+      viewOnly: viewOnlySection(functionalities, FunctionalityCodes.MANAGE_SCENARIO, FunctionalityCodes.VIEW_SCENARIO),
+    })
   }
   if (
     hasAny(
@@ -68,7 +79,13 @@ export function sectionsForFunctionalities(functionalities) {
       FunctionalityCodes.VIEW_RM_DIRECTIVES,
     )
   ) {
-    sections.push({ id: 'rm-executive-directives', kicker: 'Exercise', label: 'RM Executive Directives', icon: 'plans' })
+    sections.push({
+      id: 'rm-executive-directives',
+      kicker: 'Exercise',
+      label: 'RM Executive Directives',
+      icon: 'plans',
+      viewOnly: viewOnlySection(functionalities, FunctionalityCodes.MANAGE_RM_DIRECTIVES, FunctionalityCodes.VIEW_RM_DIRECTIVES),
+    })
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_GAME)) {
     sections.push({ id: 'game', kicker: 'Exercise', label: 'Game Management', icon: 'dice' })
@@ -81,7 +98,13 @@ export function sectionsForFunctionalities(functionalities) {
       FunctionalityCodes.VIEW_NATIONAL_AIM,
     )
   ) {
-    sections.push({ id: 'national-terrain', kicker: 'Exercise', label: 'National and Military Aim', icon: 'layers' })
+    sections.push({
+      id: 'national-terrain',
+      kicker: 'Exercise',
+      label: 'National and Military Aim',
+      icon: 'layers',
+      viewOnly: viewOnlySection(functionalities, FunctionalityCodes.MANAGE_NATIONAL_AIM, FunctionalityCodes.VIEW_NATIONAL_AIM),
+    })
   }
   if (
     hasAny(
@@ -90,13 +113,25 @@ export function sectionsForFunctionalities(functionalities) {
       FunctionalityCodes.VIEW_COSC_INSTRUCTIONS,
     )
   ) {
-    sections.push({ id: 'cosc-instructions', kicker: 'Exercise', label: 'COSC Instructions', icon: 'plans' })
+    sections.push({
+      id: 'cosc-instructions',
+      kicker: 'Exercise',
+      label: 'COSC Instructions',
+      icon: 'plans',
+      viewOnly: viewOnlySection(functionalities, FunctionalityCodes.MANAGE_COSC_INSTRUCTIONS, FunctionalityCodes.VIEW_COSC_INSTRUCTIONS),
+    })
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_THEATRE_INSTRUCTIONS)) {
     sections.push({ id: 'theatre-instructions', kicker: 'Exercise', label: 'Theatre Instructions', icon: 'plans' })
   }
   if (hasAny(functionalities, FunctionalityCodes.MANAGE_VA_VP, FunctionalityCodes.VIEW_VA_VP)) {
-    sections.push({ id: 'vulnerabilities', kicker: 'VA / VP', label: 'VA / VP', icon: 'layers' })
+    sections.push({
+      id: 'vulnerabilities',
+      kicker: 'VA / VP',
+      label: 'VA / VP',
+      icon: 'layers',
+      viewOnly: viewOnlySection(functionalities, FunctionalityCodes.MANAGE_VA_VP, FunctionalityCodes.VIEW_VA_VP),
+    })
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_MAP)) {
     sections.push({ id: 'map-servers', kicker: 'Map', label: 'Map Servers', icon: 'settings' })

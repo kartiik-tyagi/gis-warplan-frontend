@@ -6,12 +6,22 @@ import { IconField } from '../../shared/ui/IconPicker'
 import { IconAction } from '../../shared/ui/IconAction'
 import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
+import { SideIconColorField, SIDE_ICON_COLOR_FALLBACK } from '../../shared/ui/SideIconColorField'
 import { LocationFields } from '../../shared/map/LocationFields'
 import { roundCoordinate, useLocationPick } from '../../shared/map/useLocationPick'
+import { titleCase } from '../../shared/lib/titleCase'
 import { allowedChildren, fieldsOf, parentsForType } from './nodeRules'
 import { submarinePotentialOf, surfacePotentialOf } from '../naval/navalModel'
 
 const ROLLUP_KEYS = new Set(['rollup_a_vehicles', 'rollup_b_vehicles'])
+
+/** ORBAT node attribute labels shown in create/edit forms. */
+function fieldLabel(field) {
+  if (!field) return ''
+  if (field.key === 'code' || String(field.label || '').trim().toLowerCase() === 'code') return 'Alias'
+  if (field.key === 'location_name') return 'Location Name'
+  return titleCase(field.label || field.key)
+}
 
 function emptyValues(type, preset) {
   const values = { name: preset?.name || '', nodeTypeId: type?.id ?? preset?.nodeTypeId ?? '' }
@@ -39,6 +49,8 @@ export function NodeFormDialog({
   nodes = [],
   chooseParent = false,
   suggestedParentId = null,
+  side = null,
+  themes = [],
   onLandUnitTypeAdded,
   onClose,
   onSubmit,
@@ -52,10 +64,14 @@ export function NodeFormDialog({
   const [typeId, setTypeId] = useState('')
   const [parentChoice, setParentChoice] = useState('')
   const [iconPath, setIconPath] = useState('')
+  const [sideColour, setSideColour] = useState(SIDE_ICON_COLOR_FALLBACK)
+  const [sideIcon, setSideIcon] = useState('')
+  const [sideThemeId, setSideThemeId] = useState('')
   const [values, setValues] = useState({ name: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const type = types.find((item) => String(item.id) === String(typeId)) || null
+  const editSide = Boolean(side)
 
   const wasOpen = useRef(false)
   useEffect(() => {
@@ -66,6 +82,9 @@ export function NodeFormDialog({
     const start = types.find((item) => String(item.id) === String(startId))
     setTypeId(startId === '' ? '' : String(startId))
     setIconPath(initial?.iconPath || start?.iconPath || '')
+    setSideColour(side?.colour || SIDE_ICON_COLOR_FALLBACK)
+    setSideIcon(side?.icon || '')
+    setSideThemeId(side?.themeId == null ? '' : String(side.themeId))
     const next = emptyValues(start, initial || preset)
     if (chooseParent && start) {
       const options = parentsForType(start, nodes, types)
@@ -78,7 +97,7 @@ export function NodeFormDialog({
     }
     setValues(next)
     setError('')
-  }, [open, initial, preset, presetTypeId, parent, choices, types, chooseParent, nodes, suggestedParentId])
+  }, [open, initial, preset, presetTypeId, parent, choices, types, chooseParent, nodes, suggestedParentId, side])
 
   const setField = (key, value) => setValues((current) => ({ ...current, [key]: value }))
   const picking = useLocationPick((state) => state.armed)
@@ -86,6 +105,13 @@ export function NodeFormDialog({
     () => (chooseParent ? parentsForType(type, nodes, types) : []),
     [chooseParent, type, nodes, types],
   )
+  const sideThemeOptions = useMemo(() => {
+    if (!side) return []
+    return (themes || []).filter((theme) => (
+      theme.holderKind === 'FREE'
+      || (theme.holderKind === 'SIDE' && String(theme.holderId) === String(side.id))
+    ))
+  }, [side, themes])
   const pickParent = (id) => {
     setParentChoice(id)
   }
@@ -103,6 +129,10 @@ export function NodeFormDialog({
       setError('Enter a name.')
       return
     }
+    if (editSide && !sideThemeId) {
+      setError('Choose a theme.')
+      return
+    }
     const node = { ...values, name: String(values.name).trim(), nodeTypeId: type.id, iconPath: iconPath || null }
     fieldsOf(type).forEach((field) => {
       const raw = node[field.key]
@@ -113,10 +143,13 @@ export function NodeFormDialog({
     })
     if (type.code === 'NAVAL_SURFACE') node.potential = surfacePotentialOf(node, navalBook, arsenalBook)
     if (type.code === 'NAVAL_SUBMARINE') node.potential = submarinePotentialOf(node, navalBook, arsenalBook)
+    const sidePatch = editSide
+      ? { colour: sideColour, icon: sideIcon || null, themeId: sideThemeId }
+      : undefined
     setBusy(true)
     setError('')
     try {
-      await onSubmit(node, chooseParent ? parentChoice : undefined)
+      await onSubmit(node, chooseParent ? parentChoice : undefined, sidePatch)
     } catch (failure) {
       setError(failure?.message || 'The node could not be saved.')
     } finally {
@@ -127,7 +160,10 @@ export function NodeFormDialog({
   const catalogue = fieldsOf(type)
   const latitude = catalogue.find((field) => field.key === 'latitude')
   const longitude = catalogue.find((field) => field.key === 'longitude')
-  const otherFields = catalogue.filter((field) => field.key !== 'latitude' && field.key !== 'longitude')
+  const locationField = catalogue.find((field) => field.key === 'location_name')
+  const otherFields = catalogue.filter((field) => (
+    field.key !== 'latitude' && field.key !== 'longitude' && field.key !== 'location_name'
+  ))
   const navalPotential = type?.code === 'NAVAL_SURFACE'
     ? surfacePotentialOf(values, navalBook, arsenalBook)
     : type?.code === 'NAVAL_SUBMARINE'
@@ -172,10 +208,10 @@ export function NodeFormDialog({
           )}
           {chooseParent ? (
             <FormControl size="small" required fullWidth>
-              <InputLabel id="orbat-parent-label">Parent</InputLabel>
+              <InputLabel id="orbat-parent-label">Orbatted To</InputLabel>
               <Select
                 labelId="orbat-parent-label"
-                label="Parent"
+                label="Orbatted To"
                 value={parentOptions.some((node) => node.id === parentChoice) ? parentChoice : ''}
                 onChange={(event) => pickParent(event.target.value)}
                 MenuProps={{
@@ -209,6 +245,31 @@ export function NodeFormDialog({
           />
           <IconField label="Icon" value={iconPath} onChange={setIconPath} theme={iconTheme} />
           <TextField required size="small" label="Name" value={values.name || ''} onChange={(event) => setField('name', event.target.value)} />
+          {editSide ? (
+            <>
+              <SideIconColorField size="small" colour={sideColour} onChange={setSideColour} />
+              <IconField label="Side Icon" value={sideIcon} onChange={setSideIcon} />
+              <SearchSelect
+                size="small"
+                required
+                label="Theme"
+                options={sideThemeOptions}
+                value={sideThemeId}
+                onChange={setSideThemeId}
+                getOptionLabel={(theme) => theme.name}
+                getOptionValue={(theme) => String(theme.id)}
+              />
+            </>
+          ) : null}
+          {locationField ? (
+            <TextField
+              required={Boolean(locationField.required)}
+              size="small"
+              label={fieldLabel(locationField)}
+              value={values.location_name ?? ''}
+              onChange={(event) => setField('location_name', event.target.value)}
+            />
+          ) : null}
           {latitude || longitude ? (
             <LocationFields
               required={Boolean(latitude?.required || longitude?.required)}
@@ -225,7 +286,7 @@ export function NodeFormDialog({
                   key={field.key}
                   listKey="land-unit-type"
                   required={field.required}
-                  label={field.label}
+                  label={fieldLabel(field)}
                   options={landUnitTypeOptions}
                   value={values[field.key] ?? ''}
                   onChange={(id) => setField(field.key, id === '' || id == null ? '' : String(id))} // text node field keeps the enum id as a string
@@ -241,7 +302,7 @@ export function NodeFormDialog({
                   key={field.key}
                   required={field.required}
                   size="small"
-                  label={field.label}
+                  label={fieldLabel(field)}
                   options={surfaceClasses}
                   value={values[field.key] ?? ''}
                   onChange={(code) => setField(field.key, code)}
@@ -256,7 +317,7 @@ export function NodeFormDialog({
                   key={field.key}
                   required={field.required}
                   size="small"
-                  label={field.label}
+                  label={fieldLabel(field)}
                   options={submarineClasses}
                   value={values[field.key] ?? ''}
                   onChange={(code) => setField(field.key, code)}
@@ -271,7 +332,7 @@ export function NodeFormDialog({
                   key={field.key}
                   required={field.required}
                   size="small"
-                  label={field.label}
+                  label={fieldLabel(field)}
                   clearLabel={field.required ? undefined : 'None'}
                   options={(field.options || []).map((option) => ({ id: option, name: String(option).replaceAll('_', ' ') }))}
                   value={values[field.key] ?? ''}
@@ -293,7 +354,7 @@ export function NodeFormDialog({
                 required={derived ? false : field.required}
                 size="small"
                 type={field.type === 'number' ? 'number' : 'text'}
-                label={field.label}
+                label={fieldLabel(field)}
                 value={displayValue}
                 slotProps={{
                   ...(derived ? { input: { readOnly: true } } : {}),
@@ -308,7 +369,7 @@ export function NodeFormDialog({
       </DialogContent>
       <DialogActions>
         <IconAction label="Cancel" icon={<CloseIcon fontSize="small" />} onClick={onClose} disabled={busy} />
-        <IconAction type="submit" label={busy ? 'Saving' : 'Done'} icon={<CheckIcon fontSize="small" />} variant="contained" disabled={busy || !typeId} />
+        <IconAction type="submit" label={busy ? 'Saving' : 'Done'} icon={<CheckIcon fontSize="small" />} variant="contained" disabled={busy || !typeId || (editSide && !sideThemeId)} />
       </DialogActions>
     </Dialog>
   )

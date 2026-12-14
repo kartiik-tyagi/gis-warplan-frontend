@@ -3,6 +3,7 @@ import { Box, ButtonBase, Collapse, ListItemIcon, ListItemText, Menu, MenuItem, 
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { SECTION_ROUTE } from '../auth/access'
 import { useSections } from '../../features/session/useSections'
 import { titleCase } from '../lib/titleCase'
@@ -140,7 +141,9 @@ export function SectionSwitcher({ currentId, title }) {
                     sx={{ width: 'fit-content', maxWidth: 'calc(100% - 16px)', mx: 1, my: 0.25, pl: 1.5, borderRadius: 1, fontSize: 14, lineHeight: '18px', minHeight: 34 }}
                   >
                     <ListItemIcon sx={{ color: section.id === currentId ? 'primary.main' : 'text.secondary' }}>
-                      <EditOutlinedIcon fontSize="small" />
+                      {section.viewOnly
+                        ? <VisibilityOutlinedIcon fontSize="small" />
+                        : <EditOutlinedIcon fontSize="small" />}
                     </ListItemIcon>
                     <ListItemText
                       primary={titleCase(section.label)}

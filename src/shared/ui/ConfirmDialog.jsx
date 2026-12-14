@@ -2,6 +2,7 @@ import { Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@
 import CheckOutlinedIcon from '@mui/icons-material/CheckOutlined'
 import CloseIcon from '@mui/icons-material/Close'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
+import { titleCase } from '../lib/titleCase'
 import { IconAction } from './IconAction'
 
 function isDestructiveConfirm(label) {
@@ -12,7 +13,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel = 'Confirm', 
   const destructive = isDestructiveConfirm(confirmLabel)
   return (
     <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="xs">
-      <DialogTitle>{title}</DialogTitle>
+      <DialogTitle>{titleCase(title)}</DialogTitle>
       <DialogContent>
         <Typography variant="body2">{message}</Typography>
         {error ? (

@@ -53,8 +53,7 @@ import { useOrbatPicture } from './useOrbatPicture'
 import { themeFromEntity } from '../../shared/api/mappers'
 import { applySideIconColor } from '../../shared/icons/iconTheme'
 import { createAppTheme } from '../../shared/theme/createAppTheme'
-import { IconField } from '../../shared/ui/IconPicker'
-import { SideIconColorField, SIDE_ICON_COLOR_FALLBACK } from '../../shared/ui/SideIconColorField'
+import { SIDE_ICON_COLOR_FALLBACK } from '../../shared/ui/SideIconColorField'
 import { OrbatTree } from './OrbatTree'
 import { addChild, descendantIds, indexNodes, nodesOf, removeSubtree, reparent, sameNodes, updateNode } from './orbatDoc'
 import { AirAllotmentPanel } from '../air/AirAllotmentPanel'
@@ -137,50 +136,6 @@ function AllSidesToggle({ total, selectedCount, disabled, onSelectAll, onDeselec
         '& .MuiFormControlLabel-label': { fontSize: 12, fontWeight: 650, lineHeight: 1.2 },
       }}
     />
-  )
-}
-
-function ForceFields({ side, themes, onSave }) {
-  const [colour, setColour] = useState(side?.colour || SIDE_ICON_COLOR_FALLBACK)
-  const [icon, setIcon] = useState(side?.icon || '')
-  const [themeId, setThemeId] = useState(side?.themeId == null ? '' : String(side.themeId))
-  const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    setColour(side?.colour || SIDE_ICON_COLOR_FALLBACK)
-    setIcon(side?.icon || '')
-    setThemeId(side?.themeId == null ? '' : String(side.themeId))
-  }, [side?.id, side?.colour, side?.icon, side?.themeId])
-  if (!side) return null
-  const options = themes.filter((theme) => theme.holderKind === 'FREE' || (theme.holderKind === 'SIDE' && String(theme.holderId) === String(side.id)))
-  return (
-    <Stack spacing={1}>
-      <SideIconColorField size="small" colour={colour} onChange={setColour} />
-      <IconField value={icon} onChange={setIcon} />
-      <SearchSelect
-        size="small"
-        required
-        label="Theme"
-        options={options}
-        value={themeId}
-        onChange={setThemeId}
-        getOptionLabel={(theme) => theme.name}
-        getOptionValue={(theme) => String(theme.id)}
-      />
-      <IconAction
-        label={busy ? 'Saving' : 'Save side'}
-        icon={<SaveOutlinedIcon fontSize="small" />}
-        variant="contained"
-        disabled={busy || !themeId}
-        onClick={async () => {
-          setBusy(true)
-          try {
-            await onSave(side, { colour, icon, themeId })
-          } finally {
-            setBusy(false)
-          }
-        }}
-      />
-    </Stack>
   )
 }
 
@@ -592,8 +547,17 @@ export default function OrbatPanel() {
     if (action === 'delete') openDelete(id)
   }
 
-  const commitNode = (values, parentId) => {
+  const commitNode = async (values, parentId, sidePatch) => {
     if (dialog?.kind === 'edit') {
+      if (sidePatch) {
+        const side = sidesById.get(Number(sideId)) || sidesById.get(sideId)
+        if (side) {
+          await saveForce(side, {
+            ...sidePatch,
+            name: values.name,
+          })
+        }
+      }
       setNodes((current) => applyLandSync(updateNode(current, dialog.id, values)))
     } else {
       const under = parentId || dialog.id
@@ -873,7 +837,7 @@ export default function OrbatPanel() {
   const saveForce = async (side, patch) => {
     try {
       await put(`/sides/${side.id}`, {
-        name: side.name,
+        name: patch.name || side.name,
         description: side.description || '',
         colour: patch.colour,
         icon: patch.icon || null,
@@ -886,6 +850,7 @@ export default function OrbatPanel() {
       push('Side saved.', 'success')
     } catch (error) {
       push(error?.message || 'The side could not be saved.', 'error')
+      throw error
     }
   }
 
@@ -1255,7 +1220,6 @@ export default function OrbatPanel() {
         anchorReference="anchorPosition"
         anchorPosition={menu ? { top: menu.y, left: menu.x } : undefined}
       >
-        {editable && menuNode?.parentId == null && tab === 'standard' ? <MenuItem onClick={() => { closeMenu(); setDialog({ kind: 'side' }) }}>Edit Side</MenuItem> : null}
         {tab === 'standard' && isAirbase(menuNode) && (canEditAir || canStandard) ? (
           <MenuItem onClick={() => { closeMenu(); openAirAllotment(menu.id) }}>Allot air resources…</MenuItem>
         ) : null}
@@ -1272,7 +1236,7 @@ export default function OrbatPanel() {
       <NodeFormDialog
         open={dialog?.kind === 'add' || dialog?.kind === 'edit'}
         title={dialog?.kind === 'edit'
-          ? 'Edit Node'
+          ? (index.byId.get(dialog?.id)?.parentId == null && tab === 'standard' ? 'Edit Side' : 'Edit Node')
           : dialog?.chooseParent
             ? `Create ${[...nodeTypes.values()].find((type) => String(type.id) === String(dialog?.presetTypeId))?.name || 'Node'}`
             : 'Create Node'}
@@ -1290,18 +1254,16 @@ export default function OrbatPanel() {
         landUnitTypeOptions={landUnitTypeOptions}
         canAddEnum={hasFunctionality(functionalities, FunctionalityCodes.MANAGE_ENUMS)}
         sideId={sideId}
+        side={dialog?.kind === 'edit' && index.byId.get(dialog?.id)?.parentId == null && tab === 'standard'
+          ? (sidesById.get(Number(sideId)) || sidesById.get(sideId))
+          : null}
+        themes={themes}
         onLandUnitTypeAdded={(created) => setLandUnitTypeOptions((current) => (
           current.some((row) => String(row.id) === String(created.id)) ? current : sortEnumChoices([...current, created])
         ))}
         onClose={() => setDialog(null)}
         onSubmit={commitNode}
       />
-      <Dialog open={dialog?.kind === 'side'} onClose={() => setDialog(null)} fullWidth maxWidth="xs">
-        <DialogTitle>Edit Side</DialogTitle>
-        <DialogContent>
-          <ForceFields side={sidesById.get(Number(sideId))} themes={themes} onSave={async (side, patch) => { await saveForce(side, patch); setDialog(null) }} />
-        </DialogContent>
-      </Dialog>
       <ConfirmDialog
         open={dialog?.kind === 'delete'}
         title="Delete Node"

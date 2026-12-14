@@ -109,7 +109,7 @@ function HoverCard() {
                 <HoverRow label="Code" value={single.code} />
                 <HoverRow label="Location" value={single.locationName} />
                 <HoverRow label="Side" value={single.homeSideName} />
-                <HoverRow label="Parent" value={single.parentName} />
+                <HoverRow label="Orbatted To" value={single.parentName} />
                 <HoverRow label="ORBAT" value={single.orbatName} />
               </Stack>
             </>

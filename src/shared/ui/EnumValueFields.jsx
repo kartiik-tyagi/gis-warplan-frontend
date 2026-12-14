@@ -9,6 +9,21 @@ import { EMPTY_LIST } from '../lib/empty'
 import { SearchSelect } from './SearchSelect'
 import { attrLabel } from './enumForm'
 
+const LOCATION_KEYS = new Set(['location_name', 'locationName', 'location'])
+const COORD_KEYS = new Set(['latitude', 'longitude'])
+
+/** Keep Location Name above Latitude / Longitude wherever both appear. */
+function orderLocationAttrs(attributes) {
+  const list = Array.isArray(attributes) ? [...attributes] : []
+  const location = list.filter((attr) => LOCATION_KEYS.has(attr.key))
+  const coords = list.filter((attr) => COORD_KEYS.has(attr.key))
+  const rest = list.filter((attr) => !LOCATION_KEYS.has(attr.key) && !COORD_KEYS.has(attr.key))
+  const lat = coords.filter((attr) => attr.key === 'latitude')
+  const lon = coords.filter((attr) => attr.key === 'longitude')
+  const otherCoords = coords.filter((attr) => attr.key !== 'latitude' && attr.key !== 'longitude')
+  return [...rest, ...location, ...lat, ...lon, ...otherCoords]
+}
+
 /**
  * Fields for creating/editing one enum row from list meta.
  * Used by Enum Management and by dropdown "Add…" dialogs.
@@ -31,7 +46,7 @@ export function EnumValueFields({
   disabled = false,
   dense = false,
 }) {
-  const attributes = meta?.attributes || EMPTY_LIST
+  const attributes = orderLocationAttrs(meta?.attributes || EMPTY_LIST)
   const size = dense ? 'small' : 'medium'
   const gap = dense ? 1.25 : 2
 

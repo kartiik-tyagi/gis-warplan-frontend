@@ -724,7 +724,7 @@ function NodeTypeEditor() {
             <SearchSelect
               multiple
               size="small"
-              label="Allowed Parents"
+              label="Orbatted To"
               loading={catalogueState === 'loading'}
               options={parentOptions}
               value={parentCodes}

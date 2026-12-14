@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Autocomplete, Checkbox, TextField } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import { createFilterOptions } from '@mui/material/Autocomplete'
+import { titleCase } from '../lib/titleCase'
 
 const EMPTY = { __empty: true }
 const ACTION = { __action: true }
@@ -56,10 +57,10 @@ export function SearchSelect({
   'aria-label': ariaLabel,
 }) {
   const labelOf = (option) => {
-    if (option == null || option.__empty) return clearLabel || ''
-    if (option.__action) return action?.label || ''
-    if (option.__orphan) return String(option.raw ?? '')
-    return getOptionLabel(option) ?? ''
+    if (option == null || option.__empty) return titleCase(clearLabel || '')
+    if (option.__action) return titleCase(action?.label || '')
+    if (option.__orphan) return titleCase(String(option.raw ?? ''))
+    return titleCase(getOptionLabel(option) ?? '')
   }
   const valueOf = (option) => {
     if (option == null || option.__empty) return ''
@@ -217,7 +218,7 @@ export function SearchSelect({
       renderInput={(params) => (
         <TextField
           {...params}
-          label={hiddenLabel ? undefined : label}
+          label={hiddenLabel ? undefined : (typeof label === 'string' ? titleCase(label) : label)}
           hiddenLabel={hiddenLabel}
           required={multiple ? (required && selected.length === 0) : required}
           error={error}

@@ -13,14 +13,12 @@ function NodeHover({ node, ctx }) {
   const path = pathTo(ctx.nodes, node.id).map((item) => item.name).join(' / ')
   const marked = ctx.userByNode.get(node.id)
   const user = marked && typeof marked === 'object' ? marked.name : marked
-  const kids = (ctx.children.get(node.id) || []).length
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25, py: 0.25 }}>
       <Typography variant="caption" sx={{ fontWeight: 650 }}>{node.name}</Typography>
       {type ? <Typography variant="caption">Node Type · {type.name}</Typography> : null}
       <Typography variant="caption">Home Side · {side?.name || '—'}</Typography>
       <Typography variant="caption">Position · {path}</Typography>
-      <Typography variant="caption">{kids} {kids === 1 ? 'child' : 'children'}</Typography>
       {user ? <Typography variant="caption">User · {user}</Typography> : null}
       {node.participationHeld ? <Typography variant="caption">User is off for this game</Typography> : null}
     </Box>
@@ -116,7 +114,6 @@ function TreeRow({ node, depth, ctx }) {
           {node.name}
         </Typography>
         {user ? <Chip size="small" label={user} variant="outlined" color="primary" sx={{ height: 20, maxWidth: '40%' }} /> : null}
-        {kids.length ? <Typography variant="caption" color="text.secondary">{kids.length}</Typography> : null}
       </Box>
       </Tooltip>
       {kids.length && open ? (

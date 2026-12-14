@@ -1,7 +1,12 @@
 import { Box, IconButton, Tooltip } from '@mui/material'
 import { titleCase } from '../lib/titleCase'
 
-/** Icon-only action — label lives in tooltip / aria-label (title-cased). */
+function toneOf(color) {
+  if (color === 'error' || color === 'success' || color === 'warning' || color === 'info') return color
+  return 'primary'
+}
+
+/** Icon-only action — filled like Save; label lives in tooltip / aria-label (title-cased). */
 export function IconAction({
   label,
   icon,
@@ -10,11 +15,11 @@ export function IconAction({
   color = 'default',
   size = 'small',
   edge,
-  variant = 'icon',
+  variant: _variant = 'contained',
   type = 'button',
 }) {
   const titled = titleCase(label)
-  const contained = variant === 'contained'
+  const tone = toneOf(color)
   return (
     <Tooltip title={titled}>
       <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', lineHeight: 0 }}>
@@ -22,21 +27,17 @@ export function IconAction({
           type={type}
           aria-label={titled}
           size={size}
-          color={contained ? 'primary' : color}
+          color={tone}
           edge={edge}
           disabled={disabled}
           onClick={onClick}
-          sx={
-            contained
-              ? {
-                  bgcolor: 'primary.main',
-                  color: 'primary.contrastText',
-                  borderRadius: 1,
-                  '&:hover': { bgcolor: 'primary.dark' },
-                  '&.Mui-disabled': { bgcolor: 'action.disabledBackground', color: 'action.disabled' },
-                }
-              : undefined
-          }
+          sx={{
+            bgcolor: `${tone}.main`,
+            color: `${tone}.contrastText`,
+            borderRadius: 1,
+            '&:hover': { bgcolor: `${tone}.dark` },
+            '&.Mui-disabled': { bgcolor: 'action.disabledBackground', color: 'action.disabled' },
+          }}
         >
           {icon}
         </IconButton>

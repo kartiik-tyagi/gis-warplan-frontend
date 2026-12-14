@@ -10,6 +10,7 @@ import * as api from '../../shared/api/client'
 import { get } from '../api/http'
 import { themeFromEntity } from '../api/mappers'
 import { EMPTY_LIST } from '../lib/empty'
+import { titleCase } from '../lib/titleCase'
 import { IconAction } from './IconAction'
 import { SearchSelect } from './SearchSelect'
 
@@ -70,12 +71,30 @@ export function UserMenu({ open = false, onOpenChange, buttonRef }) {
 
   return (
     <>
-      <IconButton ref={ref} aria-label={`${profile.title} profile`} onClick={(event) => setAnchor(event.currentTarget)} sx={{ p: 0.5 }}>
-        <Avatar src={profile.avatarUrl} alt="" variant="rounded" sx={{ width: 36, height: 36 }} />
+      <IconButton
+        ref={ref}
+        aria-label={`${profile.title} profile`}
+        onClick={(event) => setAnchor(event.currentTarget)}
+        sx={{
+          p: 0.5,
+          borderRadius: 1,
+          gap: 1,
+          maxWidth: { xs: 160, sm: 220 },
+          '&:hover': { bgcolor: 'action.hover' },
+        }}
+      >
+        <Avatar src={profile.avatarUrl} alt="" variant="rounded" sx={{ width: 36, height: 36, flexShrink: 0 }} />
+        <Typography
+          variant="body2"
+          noWrap
+          sx={{ fontWeight: 600, display: { xs: 'none', sm: 'block' }, minWidth: 0, textAlign: 'left' }}
+        >
+          {titleCase(profile.title)}
+        </Typography>
       </IconButton>
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={close} slotProps={{ paper: { sx: { maxHeight: 480 } } }}>
         <Box sx={{ px: 2, py: 1, width: 280 }}>
-          <Typography variant="subtitle1">{profile.title}</Typography>
+          <Typography variant="subtitle1">{titleCase(profile.title)}</Typography>
           <Typography variant="body2" color="text.secondary">
             {profile.role}
           </Typography>

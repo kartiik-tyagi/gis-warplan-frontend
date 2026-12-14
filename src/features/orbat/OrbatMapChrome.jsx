@@ -70,9 +70,9 @@ function HoverCard({ hover, nodes, types }) {
             <>
               <Divider sx={{ mb: 0.75 }} />
               <Stack spacing={0.4}>
-                <HoverRow label="Code" value={single.code} />
+                <HoverRow label="Alias" value={single.code} />
                 <HoverRow label="Location" value={single.location_name} />
-                <HoverRow label="Parent" value={parent?.name} />
+                <HoverRow label="Orbatted To" value={parent?.name} />
                 <HoverRow label="Aircraft" value={single.airAllotted ? `${single.airAllotted} allotted` : ''} />
               </Stack>
             </>

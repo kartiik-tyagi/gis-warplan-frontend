@@ -17,6 +17,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import MenuIcon from '@mui/icons-material/Menu'
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { useSections } from '../../features/session/useSections'
 import { NavIcon } from './navIcons'
 import { scrollbarSx } from './scrollbar'
@@ -144,7 +145,9 @@ function PopupMenuGroups({ sections, sectionId, onSelect }) {
                 sx={{ width: 'fit-content', maxWidth: 'calc(100% - 16px)', mx: 1, my: 0.25, pl: 1.5, borderRadius: 1, fontSize: 14, lineHeight: '18px', minHeight: 34 }}
               >
                 <ListItemIcon sx={{ color: section.id === sectionId ? 'primary.main' : 'text.secondary' }}>
-                  <EditOutlinedIcon fontSize="small" />
+                  {section.viewOnly
+                    ? <VisibilityOutlinedIcon fontSize="small" />
+                    : <EditOutlinedIcon fontSize="small" />}
                 </ListItemIcon>
                 {section.label}
               </MenuItem>
@@ -163,7 +166,7 @@ export function ApplicationMenu({ presentation = 'rail', expanded = false, onExp
   if (presentation === 'menu') {
     return (
       <>
-        <Tooltip title="Application menu">
+        <Tooltip title="Application Menu">
           <IconButton
             aria-label="Application menu"
             aria-haspopup="menu"
