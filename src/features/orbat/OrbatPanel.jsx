@@ -127,7 +127,7 @@ function AllSidesToggle({ total, selectedCount, disabled, onSelectAll, onDeselec
           onChange={(_, checked) => (checked ? onSelectAll() : onDeselectAll())}
         />
       )}
-      label={all ? 'All sides' : some ? `${selectedCount} of ${total}` : 'All sides'}
+      label={all ? 'All Sides' : some ? `${selectedCount} of ${total}` : 'All Sides'}
       sx={{
         flexShrink: 0,
         mr: 0.5,
@@ -928,12 +928,12 @@ export default function OrbatPanel() {
   const emptyHint = !loading && !loadError
     ? (tab === 'standard'
       ? (!sideRows.length
-        ? 'No sides yet'
+        ? 'No Sides Yet'
         : !visibleSideIds.length
           ? 'Select at least one side'
           : '')
       : (!gameId
-        ? 'Choose a game'
+        ? 'Choose A Game'
         : !orbats.length
           ? 'No playing ORBAT yet'
           : !visibleOrbatIds.length

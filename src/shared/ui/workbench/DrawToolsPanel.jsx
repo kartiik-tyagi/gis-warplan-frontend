@@ -1,168 +1,385 @@
-import { Box, Button, Chip, Divider, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import { useEffect, useState } from 'react'
+import {
+  Box,
+  Button,
+  Collapse,
+  IconButton,
+  MenuItem,
+  Stack,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
+} from '@mui/material'
 import ClearIcon from '@mui/icons-material/Clear'
+import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import CropSquareOutlinedIcon from '@mui/icons-material/CropSquareOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
-import GestureOutlinedIcon from '@mui/icons-material/GestureOutlined'
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import NearMeOutlinedIcon from '@mui/icons-material/NearMeOutlined'
-import NorthEastOutlinedIcon from '@mui/icons-material/NorthEastOutlined'
 import PanoramaFishEyeIcon from '@mui/icons-material/PanoramaFishEye'
 import PentagonOutlinedIcon from '@mui/icons-material/PentagonOutlined'
-import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined'
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
 import SquareFootOutlinedIcon from '@mui/icons-material/SquareFootOutlined'
 import StraightenOutlinedIcon from '@mui/icons-material/StraightenOutlined'
-import TimelineOutlinedIcon from '@mui/icons-material/TimelineOutlined'
+import { get } from '../../api/http'
+import { EMPTY_LIST } from '../../lib/empty'
+import { titleCase } from '../../lib/titleCase'
 import { useDirectoryStore } from '../../../features/directory/useDirectoryStore'
+import { LocationFields } from '../../map/LocationFields'
+import { SearchSelect } from '../SearchSelect'
 
-const GROUPS = [
-  {
-    title: 'Pointer',
-    items: [
-      { id: 'select', label: 'Select', icon: <NearMeOutlinedIcon fontSize="small" /> },
-      { id: 'edit', label: 'Edit', icon: <EditOutlinedIcon fontSize="small" /> },
-    ],
-  },
-  {
-    title: 'Measure',
-    items: [
-      { id: 'measure-line', label: 'Distance', icon: <StraightenOutlinedIcon fontSize="small" /> },
-      { id: 'measure-area', label: 'Area', icon: <SquareFootOutlinedIcon fontSize="small" /> },
-    ],
-  },
-  {
-    title: 'Draw',
-    items: [
-      { id: 'point', label: 'Point', icon: <PlaceOutlinedIcon fontSize="small" /> },
-      { id: 'route', label: 'Route', icon: <TimelineOutlinedIcon fontSize="small" /> },
-      { id: 'zone', label: 'Area / Zone', icon: <PentagonOutlinedIcon fontSize="small" /> },
-      { id: 'line', label: 'Line', icon: <StraightenOutlinedIcon fontSize="small" /> },
-      { id: 'arrow', label: 'Arrow', icon: <NorthEastOutlinedIcon fontSize="small" /> },
-      { id: 'polygon', label: 'Polygon', icon: <PentagonOutlinedIcon fontSize="small" /> },
-      { id: 'rectangle', label: 'Rectangle', icon: <CropSquareOutlinedIcon fontSize="small" /> },
-      { id: 'circle', label: 'Circle', icon: <RadioButtonUncheckedIcon fontSize="small" /> },
-      { id: 'ellipse', label: 'Ellipse', icon: <PanoramaFishEyeIcon fontSize="small" /> },
-      { id: 'freehand', label: 'Freehand', icon: <GestureOutlinedIcon fontSize="small" /> },
-    ],
-  },
+const POINTER_TOOLS = [
+  { id: 'select', label: 'Select', icon: <NearMeOutlinedIcon fontSize="small" /> },
+  { id: 'edit', label: 'Edit', icon: <EditOutlinedIcon fontSize="small" /> },
 ]
+
+const MEASURE_TOOLS = [
+  { id: 'measure-line', label: 'Distance', icon: <StraightenOutlinedIcon fontSize="small" /> },
+  { id: 'measure-area', label: 'Area', icon: <SquareFootOutlinedIcon fontSize="small" /> },
+]
+
+const AIR_SHAPES = [
+  { id: 'polygon', label: 'Polygon', icon: <PentagonOutlinedIcon fontSize="small" /> },
+  { id: 'rectangle', label: 'Rectangle', icon: <CropSquareOutlinedIcon fontSize="small" /> },
+  { id: 'circle', label: 'Circle', icon: <RadioButtonUncheckedIcon fontSize="small" /> },
+  { id: 'ellipse', label: 'Ellipse', icon: <PanoramaFishEyeIcon fontSize="small" /> },
+]
+
+const AREA_TYPES = [
+  { id: 'NFZ', label: 'NFZ' },
+  { id: 'WFZ', label: 'WFZ' },
+]
+
+const AIR_SHAPE_IDS = new Set(AIR_SHAPES.map((item) => item.id))
+
+const TOOL_GROUP_SX = {
+  display: 'grid',
+  width: '100%',
+  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+  gap: 0.5,
+  '& .MuiToggleButtonGroup-grouped': {
+    border: '1px solid',
+    borderColor: 'divider',
+    borderRadius: '6px !important',
+    m: 0,
+    px: 0.75,
+    py: 0.5,
+    justifyContent: 'flex-start',
+    gap: 0.5,
+    textTransform: 'none',
+    fontSize: 12,
+    fontWeight: 600,
+    minHeight: 32,
+  },
+  '& .MuiToggleButton-root.Mui-selected': {
+    bgcolor: 'primary.main',
+    color: 'primary.contrastText',
+    borderColor: 'primary.main',
+    '&:hover': { bgcolor: 'primary.dark' },
+  },
+}
+
+function ToolGroup({ value, items, onChange }) {
+  return (
+    <ToggleButtonGroup
+      exclusive
+      size="small"
+      value={value}
+      onChange={(_, next) => {
+        if (next) onChange(next)
+      }}
+      sx={TOOL_GROUP_SX}
+    >
+      {items.map((item) => (
+        <ToggleButton key={item.id} value={item.id} aria-label={item.label}>
+          {item.icon}
+          <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {item.label}
+          </Box>
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
+  )
+}
+
+/** Compact accordion section for the drawing tools panel. */
+function Section({ title, defaultOpen = true, children }) {
+  const [open, setOpen] = useState(defaultOpen)
+  return (
+    <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
+      <Box
+        component="button"
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        sx={{
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 0.25,
+          px: 0.75,
+          py: 0.35,
+          minHeight: 32,
+          border: 0,
+          bgcolor: 'action.hover',
+          color: 'text.primary',
+          cursor: 'pointer',
+          textAlign: 'left',
+        }}
+      >
+        <IconButton size="small" tabIndex={-1} component="span" sx={{ p: 0.15, color: 'text.secondary' }}>
+          {open ? <ExpandMoreIcon sx={{ fontSize: 18 }} /> : <ChevronRightIcon sx={{ fontSize: 18 }} />}
+        </IconButton>
+        <Typography
+          component="span"
+          sx={{
+            fontWeight: 700,
+            fontSize: 12,
+            letterSpacing: '0.05em',
+            textTransform: 'uppercase',
+            lineHeight: 1.2,
+          }}
+        >
+          {title}
+        </Typography>
+      </Box>
+      <Collapse in={open} timeout="auto" unmountOnExit={false}>
+        <Box sx={{ p: 0.75 }}>{children}</Box>
+      </Collapse>
+    </Box>
+  )
+}
 
 export function DrawToolsPanel() {
   const tool = useDirectoryStore((state) => state.tool)
   const setTool = useDirectoryStore((state) => state.setTool)
+  const setAirTool = useDirectoryStore((state) => state.setAirTool)
+  const drawingFor = useDirectoryStore((state) => state.drawingFor)
+  const airDraft = useDirectoryStore((state) => state.airDraft)
+  const clearAirDraft = useDirectoryStore((state) => state.clearAirDraft)
   const measure = useDirectoryStore((state) => state.measure)
-  const setMeasure = useDirectoryStore((state) => state.setMeasure)
+  const clearMeasureHold = useDirectoryStore((state) => state.clearMeasureHold)
   const measureDurationSec = useDirectoryStore((state) => state.measureDurationSec)
   const setMeasureDurationSec = useDirectoryStore((state) => state.setMeasureDurationSec)
 
+  const [sides, setSides] = useState(EMPTY_LIST)
+  const [sideId, setSideId] = useState('')
+  const [areaName, setAreaName] = useState('')
+  const [areaType, setAreaType] = useState('NFZ')
+  const [latitude, setLatitude] = useState('')
+  const [longitude, setLongitude] = useState('')
+  const [saved, setSaved] = useState(EMPTY_LIST)
+
+  useEffect(() => {
+    let live = true
+    get('/sides')
+      .then((rows) => {
+        if (!live) return
+        setSides((Array.isArray(rows) ? rows : EMPTY_LIST).filter((side) => side.kind === 'side' || !side.kind))
+      })
+      .catch(() => {
+        if (live) setSides(EMPTY_LIST)
+      })
+    return () => { live = false }
+  }, [])
+
+  useEffect(() => {
+    if (!airDraft) {
+      setAreaName('')
+      setAreaType('NFZ')
+      setLatitude('')
+      setLongitude('')
+      return
+    }
+    setLatitude(airDraft.latitude == null ? '' : String(airDraft.latitude))
+    setLongitude(airDraft.longitude == null ? '' : String(airDraft.longitude))
+  }, [airDraft])
+
+  const airTool = drawingFor === 'air' && AIR_SHAPE_IDS.has(tool) ? tool : null
+  const pointerTool = POINTER_TOOLS.some((item) => item.id === tool) ? tool : null
+  const measureTool = MEASURE_TOOLS.some((item) => item.id === tool) ? tool : null
+
+  const addArea = () => {
+    const name = String(areaName || '').trim()
+    if (!airDraft || !sideId || !name) return
+    const side = sides.find((row) => String(row.id) === String(sideId))
+    setSaved((current) => [
+      {
+        id: `air-${Date.now().toString(36)}`,
+        sideId,
+        sideName: side?.name || '',
+        areaName: name,
+        areaType,
+        latitude,
+        longitude,
+        shape: airDraft.shape,
+      },
+      ...current,
+    ])
+    clearAirDraft()
+    setAreaName('')
+    setTool('select')
+  }
+
+  const cancelDraft = () => {
+    clearAirDraft()
+  }
+
   return (
-    <Stack spacing={1}>
+    <Stack spacing={0.75}>
       {measure ? (
         <Stack
           direction="row"
-          spacing={1}
+          spacing={0.75}
           sx={{
             alignItems: 'center',
             justifyContent: 'space-between',
-            px: 1.25,
-            py: 0.75,
+            px: 1,
+            py: 0.5,
             border: 1,
             borderColor: 'primary.main',
             borderRadius: 1,
             bgcolor: 'action.hover',
           }}
         >
-          <Box sx={{ minWidth: 0 }}>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.1 }}>
-              Measurement
-            </Typography>
-            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-              {measure}
-            </Typography>
-          </Box>
-          <Button
-            size="small"
-            startIcon={<ClearIcon fontSize="small" />}
-            onClick={() => setMeasure('')}
-            sx={{ textTransform: 'none', flexShrink: 0 }}
-          >
-            Clear
-          </Button>
+          <Typography variant="body2" sx={{ fontWeight: 700, minWidth: 0 }} noWrap>
+            {measure}
+          </Typography>
+          <IconButton size="small" aria-label="Clear measurement" onClick={() => clearMeasureHold()}>
+            <ClearIcon fontSize="small" />
+          </IconButton>
         </Stack>
       ) : null}
 
-      {GROUPS.map((group, index) => (
-        <Box key={group.title}>
-          {index > 0 ? <Divider sx={{ mb: 1 }} /> : null}
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{ display: 'block', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', mb: 0.75 }}
-          >
-            {group.title}
-          </Typography>
-          <ToggleButtonGroup
-            exclusive
+      <Section title="Pointer" defaultOpen>
+        <ToolGroup value={pointerTool} items={POINTER_TOOLS} onChange={setTool} />
+      </Section>
+
+      <Section title="Measure" defaultOpen>
+        <Stack spacing={0.75}>
+          <ToolGroup value={measureTool} items={MEASURE_TOOLS} onChange={setTool} />
+          <TextField
             size="small"
-            value={tool}
-            onChange={(_, next) => {
-              if (next) setTool(next)
-            }}
-            sx={{
-              display: 'grid',
-              width: '100%',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(9rem, 1fr))',
-              gap: 0.75,
-              '& .MuiToggleButtonGroup-grouped': {
-                border: '1px solid',
-                borderColor: 'divider',
-                borderRadius: '6px !important',
-                m: 0,
-                px: 1,
-                py: 0.75,
-                justifyContent: 'flex-start',
-                gap: 0.75,
-                textTransform: 'none',
-                fontSize: 12,
-                fontWeight: 600,
-              },
-              '& .MuiToggleButton-root.Mui-selected': {
-                bgcolor: 'primary.main',
-                color: 'primary.contrastText',
-                borderColor: 'primary.main',
-                '&:hover': { bgcolor: 'primary.dark' },
-              },
-            }}
-          >
-            {group.items.map((item) => (
-              <ToggleButton key={item.id} value={item.id} aria-label={item.label}>
-                {item.icon}
-                <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {item.label}
-                </Box>
-              </ToggleButton>
-            ))}
-          </ToggleButtonGroup>
-        </Box>
-      ))}
+            type="number"
+            label="Keep (sec)"
+            value={measureDurationSec}
+            onChange={(event) => setMeasureDurationSec(event.target.value)}
+            slotProps={{ htmlInput: { min: 0, step: 1 } }}
+            fullWidth
+          />
+        </Stack>
+      </Section>
 
-      <TextField
-        size="small"
-        type="number"
-        label="Keep measurement (seconds)"
-        value={measureDurationSec}
-        onChange={(event) => setMeasureDurationSec(event.target.value)}
-        slotProps={{ htmlInput: { min: 0, step: 1 } }}
-        fullWidth
-      />
+      <Section title="Air" defaultOpen>
+        <Stack spacing={0.75}>
+          <ToolGroup value={airTool} items={AIR_SHAPES} onChange={setAirTool} />
+          {!airDraft ? (
+            <Typography variant="caption" color="text.secondary">
+              Choose a shape, draw the area on the map, then fill the fields.
+            </Typography>
+          ) : (
+            <Stack spacing={0.75} sx={{ pt: 0.25 }}>
+              <Typography variant="caption" color="text.secondary">
+                Area marked ({titleCase(airDraft.shape)}). Complete the fields.
+              </Typography>
+              <SearchSelect
+                size="small"
+                required
+                label="Side"
+                options={sides}
+                value={sideId}
+                onChange={setSideId}
+                getOptionLabel={(side) => side.name}
+                getOptionValue={(side) => String(side.id)}
+                noOptionsText="No sides"
+              />
+              <TextField
+                size="small"
+                required
+                label="Area Name"
+                value={areaName}
+                onChange={(event) => setAreaName(event.target.value)}
+                fullWidth
+              />
+              <TextField
+                select
+                size="small"
+                required
+                label="Area Type"
+                value={areaType}
+                onChange={(event) => setAreaType(event.target.value)}
+                fullWidth
+              >
+                {AREA_TYPES.map((row) => (
+                  <MenuItem key={row.id} value={row.id}>{row.label}</MenuItem>
+                ))}
+              </TextField>
+              <LocationFields
+                latitude={latitude}
+                longitude={longitude}
+                onLatitude={setLatitude}
+                onLongitude={setLongitude}
+              />
+              <Stack direction="row" spacing={0.75} sx={{ justifyContent: 'flex-end' }}>
+                <Button size="small" onClick={cancelDraft} sx={{ textTransform: 'none' }}>
+                  Cancel
+                </Button>
+                <Button
+                  size="small"
+                  variant="contained"
+                  disabled={!sideId || !String(areaName || '').trim()}
+                  onClick={addArea}
+                  sx={{ textTransform: 'none' }}
+                >
+                  Add
+                </Button>
+              </Stack>
+            </Stack>
+          )}
+          {saved.length ? (
+            <Stack spacing={0.5}>
+              {saved.map((row) => (
+                <Stack
+                  key={row.id}
+                  direction="row"
+                  spacing={0.5}
+                  sx={{
+                    alignItems: 'center',
+                    px: 0.75,
+                    py: 0.5,
+                    border: 1,
+                    borderColor: 'divider',
+                    borderRadius: 1,
+                  }}
+                >
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Typography variant="caption" noWrap sx={{ fontWeight: 700, display: 'block' }}>
+                      {titleCase(row.areaName)} · {row.areaType}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" noWrap>
+                      {titleCase(row.sideName)} · {titleCase(row.shape)}
+                    </Typography>
+                  </Box>
+                  <Button
+                    size="small"
+                    onClick={() => setSaved((current) => current.filter((item) => item.id !== row.id))}
+                    sx={{ textTransform: 'none', minWidth: 0 }}
+                  >
+                    Remove
+                  </Button>
+                </Stack>
+              ))}
+            </Stack>
+          ) : null}
+        </Stack>
+      </Section>
 
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', pt: 0.5 }}>
-        <Chip size="small" label={`Active: ${tool}`} variant="outlined" />
-        {tool !== 'select' ? (
-          <Button size="small" onClick={() => setTool('select')} sx={{ textTransform: 'none' }}>
-            Reset to Select
-          </Button>
-        ) : null}
-      </Stack>
+      <Section title="Land" defaultOpen={false}>
+        <Typography variant="caption" color="text.secondary">
+          Land tools will be added here.
+        </Typography>
+      </Section>
     </Stack>
   )
 }

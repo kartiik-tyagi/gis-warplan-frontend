@@ -153,7 +153,7 @@ export function EnumValuesPage() {
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
           {meta.sideSpecific ? (
             <TextField select label="Side" value={sideFilter} onChange={(event) => setSideFilter(event.target.value)} size="small" sx={{ minWidth: 180 }}>
-              <MenuItem value="">All sides</MenuItem>
+              <MenuItem value="">All Sides</MenuItem>
               {sides.map((side) => (
                 <MenuItem key={side.id} value={String(side.id)}>
                   {side.name}

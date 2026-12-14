@@ -7,35 +7,31 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import GestureOutlinedIcon from '@mui/icons-material/GestureOutlined'
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined'
 import NearMeOutlinedIcon from '@mui/icons-material/NearMeOutlined'
-import NorthEastOutlinedIcon from '@mui/icons-material/NorthEastOutlined'
 import PanoramaFishEyeIcon from '@mui/icons-material/PanoramaFishEye'
 import PentagonOutlinedIcon from '@mui/icons-material/PentagonOutlined'
-import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined'
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
 import SquareFootOutlinedIcon from '@mui/icons-material/SquareFootOutlined'
 import StraightenOutlinedIcon from '@mui/icons-material/StraightenOutlined'
-import TimelineOutlinedIcon from '@mui/icons-material/TimelineOutlined'
 import { useDemoUiStore } from '../../features/demo/useDemoUiStore'
 import { useDirectoryStore } from '../../features/directory/useDirectoryStore'
 import { useNavigation } from '../../features/directory/useNavigation'
 import { NavIcon } from './navIcons'
 
-const DRAW_ITEMS = [
-  { id: 'select', label: 'Select', icon: NearMeOutlinedIcon },
-  { id: 'edit', label: 'Edit Shape', icon: EditOutlinedIcon },
-  { id: 'measure-line', label: 'Measure Distance', icon: StraightenOutlinedIcon },
-  { id: 'measure-area', label: 'Measure Area', icon: SquareFootOutlinedIcon },
-  { id: 'point', label: 'Point', icon: PlaceOutlinedIcon },
-  { id: 'route', label: 'Route', icon: TimelineOutlinedIcon },
-  { id: 'zone', label: 'Area / Zone', icon: PentagonOutlinedIcon },
-  { id: 'line', label: 'Line', icon: StraightenOutlinedIcon },
-  { id: 'arrow', label: 'Arrow', icon: NorthEastOutlinedIcon },
-  { id: 'polygon', label: 'Polygon', icon: PentagonOutlinedIcon },
-  { id: 'rectangle', label: 'Rectangle', icon: CropSquareOutlinedIcon },
-  { id: 'circle', label: 'Circle', icon: RadioButtonUncheckedIcon },
-  { id: 'ellipse', label: 'Ellipse', icon: PanoramaFishEyeIcon },
-  { id: 'freehand', label: 'Freehand', icon: GestureOutlinedIcon },
+const POINTER_MEASURE_ITEMS = [
+  { id: 'select', label: 'Select', icon: NearMeOutlinedIcon, kind: 'tool' },
+  { id: 'edit', label: 'Edit Shape', icon: EditOutlinedIcon, kind: 'tool' },
+  { id: 'measure-line', label: 'Measure Distance', icon: StraightenOutlinedIcon, kind: 'tool' },
+  { id: 'measure-area', label: 'Measure Area', icon: SquareFootOutlinedIcon, kind: 'tool' },
 ]
+
+const AIR_ITEMS = [
+  { id: 'polygon', label: 'Air Polygon', icon: PentagonOutlinedIcon, kind: 'air' },
+  { id: 'rectangle', label: 'Air Rectangle', icon: CropSquareOutlinedIcon, kind: 'air' },
+  { id: 'circle', label: 'Air Circle', icon: RadioButtonUncheckedIcon, kind: 'air' },
+  { id: 'ellipse', label: 'Air Ellipse', icon: PanoramaFishEyeIcon, kind: 'air' },
+]
+
+const DRAW_ITEMS = [...POINTER_MEASURE_ITEMS, ...AIR_ITEMS]
 
 const GROUP_ICON = {
   tools: 'layers',
@@ -75,7 +71,9 @@ export function MapToolbar({ orientation = 'horizontal', activeId, onSelect, onH
   const groups = useNavigation()
   const demoEnabled = useDemoUiStore((state) => state.enabled)
   const drawTool = useDirectoryStore((state) => state.tool)
+  const drawingFor = useDirectoryStore((state) => state.drawingFor)
   const setDrawTool = useDirectoryStore((state) => state.setTool)
+  const setAirTool = useDirectoryStore((state) => state.setAirTool)
   const theme = useTheme()
   const compact = useMediaQuery(theme.breakpoints.down('md'))
   const vertical = orientation === 'vertical'
@@ -222,7 +220,9 @@ export function MapToolbar({ orientation = 'horizontal', activeId, onSelect, onH
         {openGroups.includes('draw-bar')
           ? DRAW_ITEMS.map((item) => {
               const Icon = item.icon
-              const selected = drawTool === item.id
+              const selected = item.kind === 'air'
+                ? drawingFor === 'air' && drawTool === item.id
+                : drawingFor !== 'air' && drawTool === item.id
               return (
                 <Tooltip key={item.id} title={item.label} placement={placement}>
                   <IconButton
@@ -230,7 +230,14 @@ export function MapToolbar({ orientation = 'horizontal', activeId, onSelect, onH
                     aria-label={item.label}
                     aria-pressed={selected}
                     color={selected ? 'primary' : 'default'}
-                    onClick={() => setDrawTool(selected && item.id !== 'select' ? 'select' : item.id)}
+                    onClick={() => {
+                      if (selected && item.id !== 'select') {
+                        setDrawTool('select')
+                        return
+                      }
+                      if (item.kind === 'air') setAirTool(item.id)
+                      else setDrawTool(item.id)
+                    }}
                     sx={{ width: 32, height: 32 }}
                   >
                     <Icon fontSize="small" />

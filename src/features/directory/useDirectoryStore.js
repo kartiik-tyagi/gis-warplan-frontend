@@ -29,7 +29,12 @@ export const useDirectoryStore = create((set, get) => ({
   stampId: 'objective',
   symbolId: 'friendly-infantry',
   pending: null,
+  /** When 'air', shape drawend fills airDraft instead of the keep-graphic dialog. */
+  drawingFor: null,
+  airDraft: null,
   measure: '',
+  /** Finished measure geometry kept on the map for measureDurationSec (independent of Draw). */
+  measureHold: null,
   measureDurationSec: 5,
   selectedId: null,
   entityOpen: false,
@@ -51,7 +56,10 @@ export const useDirectoryStore = create((set, get) => ({
       surface: 'picture',
       tool: 'select',
       pending: null,
+      drawingFor: null,
+      airDraft: null,
       measure: '',
+      measureHold: null,
       selectedId: null,
       entityOpen: false,
     })
@@ -67,10 +75,19 @@ export const useDirectoryStore = create((set, get) => ({
     }
   },
   setSurface(surface) {
-    set({ surface, tool: 'select', measure: '' })
+    set({ surface, tool: 'select', measure: '', measureHold: null, drawingFor: null, airDraft: null })
   },
   setTool(tool) {
-    set({ tool, measure: '' })
+    set({ tool, drawingFor: null, airDraft: null })
+  },
+  setAirTool(shape) {
+    set({ tool: shape, drawingFor: 'air', airDraft: null, pending: null })
+  },
+  setAirDraft(airDraft) {
+    set({ airDraft })
+  },
+  clearAirDraft() {
+    set({ airDraft: null })
   },
   setCurved(curved) {
     set({ curved })
@@ -86,6 +103,15 @@ export const useDirectoryStore = create((set, get) => ({
   },
   setMeasure(measure) {
     set({ measure })
+  },
+  setMeasureHold(hold) {
+    set({
+      measureHold: hold,
+      measure: hold?.label || '',
+    })
+  },
+  clearMeasureHold() {
+    set({ measureHold: null, measure: '' })
   },
   setMeasureDurationSec(sec) {
     const parsed = Number(sec)
