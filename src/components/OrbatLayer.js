@@ -10,6 +10,7 @@ import { fromLonLat, toLonLat } from 'ol/proj'
 import { Circle, Fill, Stroke, Style, Text } from 'ol/style'
 import { ORBAT_TYPE_DRAG, useOrbatPicture } from '../features/orbat/useOrbatPicture'
 import { locationPickedJustNow, useLocationPick } from '../shared/map/useLocationPick'
+import { mapDrawingActive } from '../shared/map/mapDrawing'
 import { CLUSTER_DISTANCE, CLUSTER_MIN_DISTANCE, cachedIcon, finite, iconKey, loadIcon, mapSymbol, membersOf, zoomUntilOneSeparates } from './orbatMarkers'
 
 /** Draws the open ORBAT draft on the situation map. Nearby markers cluster as you zoom out. */
@@ -47,6 +48,8 @@ export function OrbatLayer({ map }) {
       if (!armed) return
       armed = false
       if (useLocationPick.getState().armed || locationPickedJustNow()) return
+      // Do not steal vertices / zoom while a measure or draw tool is sketching.
+      if (mapDrawingActive(map)) return
       const hit = map.forEachFeatureAtPixel(event.pixel, (feature) => feature, { layerFilter: (item) => item === layer })
       const members = membersOf(hit)
       if (members.length > 1) {

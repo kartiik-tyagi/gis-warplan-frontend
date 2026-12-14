@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Typography } from '@mui/material'
 import { MapWorkbench } from '../../components/MapWorkbench'
+import { AirDraftLayer } from '../map/AirDraftLayer'
 import { MeasureHoldLayer } from '../map/MeasureHoldLayer'
 import SituationMap from '../../components/SituationMap'
 import { OrbatLayer } from '../../components/OrbatLayer'
@@ -232,6 +233,7 @@ export function MapStage({ readout = 'bar', onReadout }) {
         />
         <MapWorkbench map={map} />
         <MeasureHoldLayer map={map} />
+        <AirDraftLayer map={map} />
         {measure ? (
           <Box sx={{ position: 'absolute', top: 12, left: 12, zIndex: 2, px: 1, py: 0.5, bgcolor: 'background.paper', border: 1, borderColor: 'divider' }}>
             <Typography variant="caption">{measure}</Typography>

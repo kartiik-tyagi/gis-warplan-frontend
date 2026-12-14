@@ -13,14 +13,33 @@ import { getArea, getLength } from 'ol/sphere'
 import { Circle as CircleStyle, Fill, RegularShape, Stroke, Style, Text } from 'ol/style'
 import { click } from 'ol/events/condition'
 import { locationPickedJustNow, useLocationPick } from '../shared/map/useLocationPick'
+import { mapDrawingActive } from '../shared/map/mapDrawing'
 import { usePolygonDraw } from '../shared/map/usePolygonDraw'
+import * as api from '../shared/api/client'
+import { useCommit, useDirectoryStore } from '../features/directory/useDirectoryStore'
+import { useSessionStore } from '../features/session/useSessionStore'
 
 function mapFormArmed() {
   return useLocationPick.getState().armed || usePolygonDraw.getState().armed || locationPickedJustNow()
 }
-import * as api from '../shared/api/client'
-import { useCommit, useDirectoryStore } from '../features/directory/useDirectoryStore'
-import { useSessionStore } from '../features/session/useSessionStore'
+
+const DRAW_TYPES = {
+  unit: 'Point',
+  point: 'Point',
+  stamp: 'Point',
+  symbol: 'Point',
+  route: 'LineString',
+  line: 'LineString',
+  arrow: 'LineString',
+  'measure-line': 'LineString',
+  zone: 'Polygon',
+  polygon: 'Polygon',
+  'measure-area': 'Polygon',
+  freehand: 'LineString',
+  circle: 'Circle',
+  ellipse: 'Circle',
+  rectangle: 'Circle',
+}
 
 const format = new GeoJSON()
 const projection = { dataProjection: 'EPSG:4326', featureProjection: 'EPSG:3857' }
@@ -125,6 +144,8 @@ export function MapWorkbench({ map }) {
   const userId = useSessionStore((state) => state.session?.profile?.id)
   const home = useSessionStore((state) => state.session?.mapView)
   const saved = useRef(false)
+  const sourceRef = useRef(null)
+  const layerRef = useRef(null)
 
   useEffect(() => {
     if (!map || !data?.settings) return
@@ -141,8 +162,11 @@ export function MapWorkbench({ map }) {
     if (!map || !userId || !data?.flags?.mapSettings) return undefined
     let timer = 0
     const save = () => {
+      // Saving the view bumps workbench revision; skip while sketching so Draw is not remounted.
+      if (mapDrawingActive(map)) return
       window.clearTimeout(timer)
       timer = window.setTimeout(() => {
+        if (mapDrawingActive(map)) return
         const view = map.getView()
         const center = view.getCenter()
         if (!center) return
@@ -155,11 +179,34 @@ export function MapWorkbench({ map }) {
       window.clearTimeout(timer)
       map.un('moveend', save)
     }
-  }, [map, userId, surface, data?.flags?.mapSettings])
+  }, [map, userId, surface, data?.flags?.mapSettings, commit])
+
+  // Feature layer only — refresh data without tearing down Draw mid-sketch.
+  useEffect(() => {
+    if (!map) return undefined
+    const source = new VectorSource()
+    const layer = new VectorLayer({
+      source,
+      style: (feature) => {
+        const marks = useDirectoryStore.getState().data?.marks
+        if (!marks) return null
+        return styleFor(feature, marks)
+      },
+    })
+    sourceRef.current = source
+    layerRef.current = layer
+    map.addLayer(layer)
+    return () => {
+      map.removeLayer(layer)
+      sourceRef.current = null
+      layerRef.current = null
+    }
+  }, [map])
 
   useEffect(() => {
-    if (!map || !data?.marks) return undefined
-    const source = new VectorSource()
+    const source = sourceRef.current
+    if (!source || !data?.marks) return
+    source.clear()
     const sideColor = (sideId) => data.sides.find((side) => side.id === sideId)?.color || data.marks.objective
     if (surface === 'planning') {
       const query = graphicQuery
@@ -207,40 +254,28 @@ export function MapWorkbench({ map }) {
         addFeature(source, { id: marker.id, geometry: { type: 'Point', coordinates: [marker.lon, marker.lat] }, label: marker.name, color: marker.color, collection: 'scenario' }, 'point')
       }
     }
-    const layer = new VectorLayer({ source, style: (feature) => styleFor(feature, data.marks) })
-    map.addLayer(layer)
+  }, [map, revision, surface, userId, graphicQuery, data])
+
+  // Draw / edit / select — only recreate when the tool (or draw options) change.
+  useEffect(() => {
+    if (!map) return undefined
+    const source = sourceRef.current
+    const layer = layerRef.current
+    if (!source || !layer) return undefined
 
     const interactions = []
     const track = (interaction) => {
       interactions.push(interaction)
       map.addInteraction(interaction)
     }
-    const drawing = {
-      unit: 'Point',
-      point: 'Point',
-      stamp: 'Point',
-      symbol: 'Point',
-      route: 'LineString',
-      line: 'LineString',
-      arrow: 'LineString',
-      'measure-line': 'LineString',
-      zone: 'Polygon',
-      polygon: 'Polygon',
-      'measure-area': 'Polygon',
-      freehand: 'LineString',
-      circle: 'Circle',
-      ellipse: 'Circle',
-      rectangle: 'Circle',
-    }
-    if (drawing[tool]) {
-      const isMeasure = tool === 'measure-line' || tool === 'measure-area'
-      // Sketch source is temporary (Draw overlay only). Finished measures go to measureHold
-      // so they survive Draw's post-double-click sketch teardown.
-      const sketchSource = new VectorSource()
 
+    if (DRAW_TYPES[tool]) {
+      const isMeasure = tool === 'measure-line' || tool === 'measure-area'
+      // Sketch source is temporary (Draw overlay only). Finished measures go to measureHold.
+      const sketchSource = new VectorSource()
       const draw = new Draw({
         source: sketchSource,
-        type: drawing[tool],
+        type: DRAW_TYPES[tool],
         freehand: tool === 'freehand',
         geometryFunction: tool === 'rectangle' ? createBox() : undefined,
         condition: () => !mapFormArmed(),
@@ -258,7 +293,6 @@ export function MapWorkbench({ map }) {
             label: text,
             durationSec: Number.isFinite(durationSec) ? durationSec : 5,
           })
-          // Drop the sketch feature once Draw finishes adding it; MeasureHoldLayer owns display.
           queueMicrotask(() => sketchSource.clear())
           return
         }
@@ -271,6 +305,7 @@ export function MapWorkbench({ map }) {
             latitude: Number(latitude.toFixed(4)),
             longitude: Number(longitude.toFixed(4)),
           })
+          queueMicrotask(() => sketchSource.clear())
           return
         }
         if (surface === 'planning') setPending({ surface, shapeType: tool, geometry, stampId, symbolId })
@@ -282,7 +317,14 @@ export function MapWorkbench({ map }) {
         source,
         condition: () => !mapFormArmed(),
       })
-      modify.on('modifyend', onModify)
+      modify.on('modifyend', (event) => {
+        const feature = event.features?.item(0)
+        if (!feature || feature.get('collection') === 'replay' || feature.get('collection') === 'scenario') return
+        const geometry = format.writeGeometryObject(feature.getGeometry(), projection)
+        const id = feature.getId()
+        if (surface === 'planning') commit((user) => api.updateGraphic(user, id, { geometry }))
+        else commit((user) => api.updateFeature(user, id, { geometry }))
+      })
       track(modify)
     } else if (tool === 'select') {
       const picker = new Select({
@@ -297,24 +339,12 @@ export function MapWorkbench({ map }) {
       track(picker)
     }
 
-    function onModify(event) {
-      const feature = event.features?.item(0)
-      if (!feature || feature.get('collection') === 'replay' || feature.get('collection') === 'scenario') return
-      const geometry = format.writeGeometryObject(feature.getGeometry(), projection)
-      const id = feature.getId()
-      if (surface === 'planning') commit((user) => api.updateGraphic(user, id, { geometry }))
-      else commit((user) => api.updateFeature(user, id, { geometry }))
-    }
-
     return () => {
       for (const interaction of interactions) {
-        if (interaction.__cleanup) interaction.__cleanup()
-        if (interaction.__layer) map.removeLayer(interaction.__layer)
-        else map.removeInteraction(interaction)
+        map.removeInteraction(interaction)
       }
-      map.removeLayer(layer)
     }
-  }, [map, revision, surface, tool, curved, stampId, symbolId, userId, graphicQuery])
+  }, [map, tool, curved, stampId, symbolId, surface, setPending, setMeasureHold, select, commit])
 
   useEffect(() => {
     if (!map || !data?.settings?.views || saved.current) return

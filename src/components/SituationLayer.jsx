@@ -14,6 +14,7 @@ import { applySideIconColor } from '../shared/icons/iconTheme'
 import { createAppTheme } from '../shared/theme/createAppTheme'
 import { useOrbatPicture } from '../features/orbat/useOrbatPicture'
 import { useSituation } from '../features/situation/useSituation'
+import { mapDrawingActive } from '../shared/map/mapDrawing'
 import { CLUSTER_DISTANCE, CLUSTER_MIN_DISTANCE, cachedIcon, finite, loadIcon, mapSymbol, membersOf, zoomUntilOneSeparates } from './orbatMarkers'
 
 /** Side id -> theme with Side Icon Color as primary for themed SVG paints. */
@@ -187,6 +188,7 @@ export function SituationLayer({ map }) {
     map.addLayer(layer)
 
     const onClick = (event) => {
+      if (mapDrawingActive(map)) return
       const hit = map.forEachFeatureAtPixel(event.pixel, (feature) => feature, { layerFilter: (item) => item === layer })
       const members = membersOf(hit)
       if (members.length < 2) return

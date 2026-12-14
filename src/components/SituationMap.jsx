@@ -16,6 +16,7 @@ import { createXYZ } from 'ol/tilegrid'
 import { Box } from '@mui/material'
 import 'ol/ol.css'
 import { useLocationPick } from '../shared/map/useLocationPick'
+import { mapDrawingActive } from '../shared/map/mapDrawing'
 import { composePaintJobs, footprintMarks } from '../shared/map/renderUnits'
 import { sharedTileLoadFunction } from '../shared/map/engine/tileLoad'
 import { setTilesPaused } from '../shared/map/engine/tilePause'
@@ -217,9 +218,6 @@ function footprintAt(map, pixel) {
   return found
 }
 
-function drawingInProgress(map) {
-  return map.getInteractions().getArray().some((interaction) => interaction.getActive() && typeof interaction.finishDrawing === 'function')
-}
 
 function paintMarks(source, marks, iconStyles) {
   const wanted = {}
@@ -431,7 +429,7 @@ function SituationMap({
     map.on('singleclick', (event) => {
       const [longitude, latitude] = toLonLat(event.coordinate)
       if (useLocationPick.getState().offer(latitude, longitude)) return
-      if (drawingInProgress(map)) return
+      if (mapDrawingActive(map)) return
       const mark = footprintAt(map, event.pixel)
       if (mark) zoomToFootprint(map, mark)
     })
