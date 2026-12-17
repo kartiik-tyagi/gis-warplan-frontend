@@ -1016,9 +1016,9 @@ function LayerFields({ form, errors, change, servers, isNew }) {
                 onChange={change}
               />
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, minHeight: 40 }}>
-                <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>Icon</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>Symbol</Typography>
                 <IconField
-                  label="Footprint icon"
+                  label="Footprint symbol"
                   value={form.footprintIcon || ''}
                   onChange={(path) => change('footprintIcon', path || '')}
                 />

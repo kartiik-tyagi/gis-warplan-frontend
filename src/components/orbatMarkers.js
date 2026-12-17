@@ -111,7 +111,21 @@ export function loadIcon(path, theme) {
       iconUrls.set(key, record)
       return record
     })
-    .catch(() => null)
+    .catch(() => {
+      const record = placeholderRecord()
+      iconUrls.set(key, record)
+      return record
+    })
+}
+
+const PLACEHOLDER_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="#666" stroke-width="1.6"/></svg>'
+
+function placeholderRecord() {
+  return {
+    url: URL.createObjectURL(new Blob([PLACEHOLDER_SVG], { type: 'image/svg+xml' })),
+    width: 24,
+    height: 24,
+  }
 }
 
 /**

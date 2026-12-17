@@ -428,12 +428,12 @@ export function NodeFormDialog({
                 getOptionLabel={(item) => item.name}
                 getOptionValue={(item) => String(item.id)}
               />
-              <IconField label="Icon" value={iconPath} onChange={setIconPath} theme={iconTheme} />
+              <IconField label="Symbol" value={iconPath} onChange={setIconPath} theme={iconTheme} />
               <TextField required size="small" label="Name" value={values.name || ''} onChange={(event) => setField('name', event.target.value)} />
               {editSide ? (
                 <>
                   <SideIconColorField size="small" colour={sideColour} onChange={setSideColour} />
-                  <IconField label="Side Icon" value={sideIcon} onChange={setSideIcon} />
+                  <IconField label="Side symbol" value={sideIcon} onChange={setSideIcon} />
                   <SearchSelect
                     size="small"
                     required

@@ -109,6 +109,7 @@ export function ExerciseFileAttachments({
   const [rows, setRows] = useState([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [missingKeys, setMissingKeys] = useState(() => new Set())
   const [expandedId, setExpandedId] = useState(null)
   const [previewUrl, setPreviewUrl] = useState(null)
   const [textPreview, setTextPreview] = useState('')
@@ -122,6 +123,7 @@ export function ExerciseFileAttachments({
     }
     const list = (await get(`${filesBasePath}/files`)) || []
     setRows(Array.isArray(list) ? list : [])
+    setMissingKeys(new Set())
   }, [filesBasePath])
 
   useEffect(() => {
@@ -186,8 +188,13 @@ export function ExerciseFileAttachments({
           objectUrl = URL.createObjectURL(blob)
           setPreviewUrl(objectUrl)
         }
-      } catch {
-        if (live) setError('Preview could not be loaded.')
+      } catch (failure) {
+        if (live) {
+          setMissingKeys((current) => new Set(current).add(expandedId))
+          if (!(failure?.status === 404 || /not found/i.test(failure?.message || ''))) {
+            setError(failure?.message || 'File not found.')
+          }
+        }
       }
     })()
     return () => {
@@ -261,7 +268,10 @@ export function ExerciseFileAttachments({
       link.click()
       URL.revokeObjectURL(url)
     } catch (failure) {
-      setError(failure?.message || 'Download failed.')
+      setMissingKeys((current) => new Set(current).add(fileSegment(file)))
+      if (!(failure?.status === 404 || /not found/i.test(failure?.message || ''))) {
+        setError(failure?.message || 'File not found.')
+      }
     }
   }
 
@@ -315,6 +325,7 @@ export function ExerciseFileAttachments({
         <Stack spacing={1}>
           {shown.map((item) => {
             const open = expandedId === item.key
+            const missing = missingKeys.has(item.key)
             return (
               <Box key={item.key} sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1.25 }}>
                 <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
@@ -327,7 +338,7 @@ export function ExerciseFileAttachments({
                       label={open ? 'Hide preview' : 'Preview'}
                       icon={open ? <VisibilityOffOutlinedIcon fontSize="small" /> : <VisibilityOutlinedIcon fontSize="small" />}
                       onClick={() => setExpandedId(open ? null : item.key)}
-                      disabled={busy}
+                      disabled={busy || missing}
                     />
                   ) : null}
                   {!pendingMode ? (
@@ -335,7 +346,7 @@ export function ExerciseFileAttachments({
                       label="Download"
                       icon={<DownloadOutlinedIcon fontSize="small" />}
                       onClick={() => download(item.stored)}
-                      disabled={busy}
+                      disabled={busy || missing}
                     />
                   ) : null}
                   {write ? (
@@ -348,7 +359,12 @@ export function ExerciseFileAttachments({
                     />
                   ) : null}
                 </Stack>
-                {open ? (
+                {missing ? (
+                  <Typography variant="body2" color="error" sx={{ mt: 1 }}>
+                    File not found.
+                  </Typography>
+                ) : null}
+                {open && !missing ? (
                   <FilePreview
                     fileName={item.name}
                     previewUrl={previewUrl}

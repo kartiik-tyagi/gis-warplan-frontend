@@ -111,6 +111,7 @@ export function ScenarioAttachment({
   const inputRef = useRef(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [missing, setMissing] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [previewUrl, setPreviewUrl] = useState(null)
   const [textPreview, setTextPreview] = useState('')
@@ -125,6 +126,7 @@ export function ScenarioAttachment({
     setPreviewUrl(null)
     setTextPreview('')
     setError('')
+    setMissing(false)
 
     if (!previewOpen || !displayName) return undefined
 
@@ -165,8 +167,11 @@ export function ScenarioAttachment({
           objectUrl = URL.createObjectURL(blob)
           setPreviewUrl(objectUrl)
         }
-      } catch {
-        if (live) setError('The attachment could not be loaded.')
+      } catch (failure) {
+        if (live) {
+          setMissing(true)
+          setError(failure?.status === 404 || /not found/i.test(failure?.message || '') ? 'File not found.' : (failure?.message || 'File not found.'))
+        }
       }
     })()
 
@@ -179,6 +184,7 @@ export function ScenarioAttachment({
   // New/replaced file → hide preview until the user asks again.
   useEffect(() => {
     setPreviewOpen(false)
+    setMissing(false)
   }, [scenarioId, fileName, pendingFile])
 
   const pick = () => inputRef.current?.click()
@@ -253,7 +259,8 @@ export function ScenarioAttachment({
       link.click()
       URL.revokeObjectURL(url)
     } catch (failure) {
-      setError(failure?.message || 'Download failed.')
+      setMissing(true)
+      setError(failure?.status === 404 || /not found/i.test(failure?.message || '') ? 'File not found.' : (failure?.message || 'File not found.'))
     }
   }
 
@@ -294,10 +301,10 @@ export function ScenarioAttachment({
                 label={previewOpen ? 'Hide preview' : 'Preview'}
                 icon={previewOpen ? <VisibilityOffOutlinedIcon fontSize="small" /> : <VisibilityOutlinedIcon fontSize="small" />}
                 onClick={() => setPreviewOpen((open) => !open)}
-                disabled={busy}
+                disabled={busy || missing}
               />
             ) : null}
-            <IconAction label="Download" icon={<DownloadOutlinedIcon fontSize="small" />} onClick={download} disabled={busy} />
+            <IconAction label="Download" icon={<DownloadOutlinedIcon fontSize="small" />} onClick={download} disabled={busy || missing} />
             {!disabled ? (
               <IconAction label="Remove" icon={<DeleteOutlinedIcon fontSize="small" />} color="error" onClick={remove} disabled={busy} />
             ) : null}

@@ -493,7 +493,7 @@ function PaintField({ label, value, onChange }) {
   )
 }
 
-export function IconStudio({ open, mode = 'create', directory = '', path = '', initialLabel = '', onClose, onSaved }) {
+export function IconStudio({ open, mode = 'create', directory = '', path = '', initialLabel = '', shared = true, sideId = null, onClose, onSaved }) {
   const theme = useTheme()
   const push = useToastStore((state) => state.push)
   const svgRef = useRef(null)
@@ -656,7 +656,7 @@ export function IconStudio({ open, mode = 'create', directory = '', path = '', i
       })
       .catch((failure) => {
         if (!live) return
-        setError(failure?.message || 'The icon could not be opened.')
+        setError(failure?.status === 404 || /not found/i.test(failure?.message || '') ? 'File not found.' : (failure?.message || 'The symbol could not be opened.'))
         setLoading(false)
       })
     return () => {
@@ -915,7 +915,7 @@ export function IconStudio({ open, mode = 'create', directory = '', path = '', i
     const savedName = fileNameFrom(name)
     const originalName = (path.split('/').pop() || '').toLowerCase()
     if (mode !== 'create' && savedName.toLowerCase() === originalName) {
-      setError('Choose a new file name. The original icon is left unchanged.')
+      setError('Choose a new file name. The original symbol is left unchanged.')
       return
     }
     setBusy(true)
@@ -926,15 +926,17 @@ export function IconStudio({ open, mode = 'create', directory = '', path = '', i
         directory: folder,
         label: trimmedLabel,
         svg,
+        shared: Boolean(shared),
+        sideId: shared ? undefined : sideId,
       })
       const saved = result?.path || savedName
       forgetIconPreview(saved)
       invalidateIconLabels()
       logger.info('icons.studio.saved', { path: saved, mode })
-      push(mode === 'create' ? `Drew ${saved}.` : `Saved a new icon ${saved}. The original was not changed.`, 'success')
+      push(mode === 'create' ? `Drew ${saved}.` : `Saved a new symbol ${saved}. The original was not changed.`, 'success')
       onSaved?.(saved)
     } catch (failure) {
-      const text = failure?.message || 'The icon could not be saved.'
+      const text = failure?.message || 'The symbol could not be saved.'
       setError(text)
       push(text, 'error')
       logger.warn('icons.studio.failed', { message: text })
@@ -967,13 +969,13 @@ export function IconStudio({ open, mode = 'create', directory = '', path = '', i
       maxWidth="lg"
     >
       <DialogTitle sx={{ pb: 0.5 }}>
-        {mode === 'create' ? 'Draw an icon' : 'Save a new icon'}
+        {mode === 'create' ? 'Draw a symbol' : 'Save a new symbol'}
       </DialogTitle>
       <DialogContent dividers>
         <Stack spacing={1.5}>
           {error ? <Alert severity="error">{error}</Alert> : null}
           {lossy ? <Alert severity="warning">Some parts of this drawing cannot be edited.</Alert> : null}
-          {loading ? <LoadingState label="Opening icon" /> : (
+          {loading ? <LoadingState label="Opening symbol" /> : (
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) 240px' }, gap: 1.5, alignItems: 'start' }}>
               <Stack spacing={0.75} sx={{ minWidth: 0 }}>
                 <Stack direction="row" spacing={0.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
@@ -1024,7 +1026,7 @@ export function IconStudio({ open, mode = 'create', directory = '', path = '', i
                       width="100%"
                       height="100%"
                       role="img"
-                      aria-label="Icon canvas"
+                      aria-label="Symbol canvas"
                       style={{ ...iconCssVars(theme), touchAction: 'none', userSelect: 'none', display: 'block' }}
                       onPointerDown={onPointerDown}
                       onPointerMove={onPointerMove}
@@ -1198,7 +1200,7 @@ export function IconStudio({ open, mode = 'create', directory = '', path = '', i
         />
         <IconAction label="Cancel" icon={<CloseIcon fontSize="small" />} onClick={onClose} disabled={busy} />
         <IconAction
-          label={busy ? 'Saving' : 'Save new icon'}
+          label={busy ? 'Saving' : 'Save new symbol'}
           icon={<SaveOutlinedIcon fontSize="small" />}
           disabled={busy || loading || !shapes.length || !nameOk}
           onClick={save}

@@ -258,7 +258,7 @@ export function validateNodeType(input) {
   if (description.trim().length > LIMITS.description) {
     errors.description = `Description must be ${LIMITS.description} characters or fewer.`
   }
-  if (iconPath.length > LIMITS.iconPath) errors.iconPath = `Icon path must be ${LIMITS.iconPath} characters or fewer.`
+  if (iconPath.length > LIMITS.iconPath) errors.iconPath = `Symbol path must be ${LIMITS.iconPath} characters or fewer.`
 
   const parentCodes = input.parentCodes || []
   const own = code.toUpperCase()

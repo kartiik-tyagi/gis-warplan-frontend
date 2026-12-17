@@ -23,6 +23,7 @@ import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { useSessionStore } from '../../features/session/useSessionStore'
 import { FunctionalityCodes, hasFunctionality } from '../auth/functionalityCodes'
 import { listAssets, setAssetLabel } from '../api/assets'
+import { get } from '../api/http'
 import { useTheme } from '@mui/material/styles'
 import { httpBlob, httpText } from '../api/http'
 import { iconCssVars } from '../icons/iconTheme'
@@ -30,9 +31,15 @@ import { isSvgPath, sanitizeToNode } from '../icons/svgDocument'
 import { sortAlpha } from '../lib/alphaSort'
 import { IconAction } from './IconAction'
 
+const PLACEHOLDER_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 16.5 10.2 12l2.4 2.8 2.2-2.6L18 16.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>'
+
 const previews = new Map()
 const previewListeners = new Set()
 let previewEpoch = 0
+
+function placeholderEntry() {
+  return { kind: 'svg', markup: PLACEHOLDER_SVG, placeholder: true }
+}
 
 function readPreview(path) {
   const entry = previews.get(path)
@@ -89,7 +96,12 @@ export function IconPreview({ path, size = 32, alt = '', theme: themeOverride = 
       ? httpText('/assets/content', { query: { path } }).then((markup) => done({ kind: 'svg', markup }))
       : httpBlob('/assets/content', { query: { path } }).then((blob) => done({ kind: 'image', url: URL.createObjectURL(blob) }))
     request.catch(() => {
-      if (live) setFailed(true)
+      const fallback = placeholderEntry()
+      previews.set(path, fallback)
+      if (live) {
+        setEntry(fallback)
+        setFailed(false)
+      }
     })
     return () => {
       live = false
@@ -101,15 +113,24 @@ export function IconPreview({ path, size = 32, alt = '', theme: themeOverride = 
     if (!host) return undefined
     host.replaceChildren()
     if (entry?.kind === 'svg') {
-      const node = sanitizeToNode(entry.markup)
+      const node = sanitizeToNode(entry.markup) || sanitizeToNode(PLACEHOLDER_SVG)
       if (node) host.appendChild(node)
     }
     return undefined
   }, [entry])
 
   const box = { width: size, height: size, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }
-  if (!path || failed || !entry) {
-    return <Box sx={{ ...box, border: 1, borderColor: 'divider', borderRadius: 0.5, color: 'text.disabled', fontSize: 10 }} aria-hidden>{failed ? '!' : ''}</Box>
+  if (!path) {
+    return <Box sx={{ ...box, border: 1, borderColor: 'divider', borderRadius: 0.5 }} aria-hidden />
+  }
+  if (failed || !entry) {
+    return (
+      <Box
+        aria-hidden
+        sx={{ ...box, color: 'text.disabled', '& svg': { width: '100%', height: '100%', display: 'block' } }}
+        dangerouslySetInnerHTML={{ __html: PLACEHOLDER_SVG }}
+      />
+    )
   }
   if (entry.kind === 'image') {
     return <Box component="img" src={entry.url} alt={alt} sx={{ ...box, objectFit: 'contain' }} />
@@ -141,29 +162,52 @@ function fileNameOf(path) {
 /** Lists icon assets only. The label is the same for every user. */
 export function IconPicker({ open, value = '', onClose, onSelect, theme = null }) {
   const canEdit = useSessionStore((state) => hasFunctionality(state.session?.functionalities, FunctionalityCodes.MANAGE_ICONS))
+  const session = useSessionStore((state) => state.session)
   const [files, setFiles] = useState(null)
+  const [sides, setSides] = useState([])
+  const [scope, setScope] = useState('all')
   const [chosen, setChosen] = useState(value)
   const [query, setQuery] = useState('')
   const [labelDraft, setLabelDraft] = useState('')
   const [savingLabel, setSavingLabel] = useState(false)
   const [error, setError] = useState('')
 
-  const load = useCallback(async () => {
+  const defaultScope = useCallback(() => {
+    const roles = session?.me?.roleCodes || []
+    const own = session?.me?.administeredSideId || session?.me?.homeSideId
+    if (!roles.includes('ADMINISTRATOR') && own) return String(own)
+    return 'all'
+  }, [session])
+
+  const load = useCallback(async (nextScope = scope) => {
     setError('')
     try {
-      const rows = await listAssets('icon')
+      const query = nextScope === 'all'
+        ? {}
+        : nextScope === 'shared'
+          ? { shared: true }
+          : { sideId: nextScope }
+      const rows = await listAssets('icon', query)
       setFiles(Array.isArray(rows) ? rows : [])
     } catch (failure) {
-      setError(failure?.message || 'The icons could not be listed.')
+      setError(failure?.message || 'The symbols could not be listed.')
       setFiles([])
     }
-  }, [])
+  }, [scope])
 
   useEffect(() => {
-    if (!open) return
+    if (!open) return undefined
     setChosen(value)
-    load()
-  }, [open, value, load])
+    const next = defaultScope()
+    setScope(next)
+    get('/sides').then((rows) => {
+      setSides(sortAlpha((Array.isArray(rows) ? rows : []).filter((side) => side.kind === 'side'), (side) => side.name))
+    }).catch(() => setSides([]))
+    load(next)
+    return undefined
+    // Reload only when the dialog opens or the current value changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, value])
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -199,23 +243,44 @@ export function IconPicker({ open, value = '', onClose, onSelect, theme = null }
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" slotProps={{ paper: { sx: { borderRadius: 3, overflow: 'hidden' } } }}>
       <DialogTitle sx={{ pb: 0.5 }}>
-        Choose an icon
+        Choose a symbol
       </DialogTitle>
       <DialogContent dividers sx={{ p: 0 }}>
         {error ? <Alert severity="error" sx={{ m: 2, mb: 0, borderRadius: 2 }}>{error}</Alert> : null}
         {!files && !error ? (
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1.5, minHeight: 280, color: 'text.secondary' }}>
             <CircularProgress size={20} />
-            <Typography variant="body2">Loading icons…</Typography>
+            <Typography variant="body2">Loading symbols…</Typography>
           </Box>
         ) : null}
         {files ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
             <Box sx={{ p: 1.5, pb: 1 }}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mb: 1 }}>
+                <TextField
+                  select
+                  size="small"
+                  label="Side"
+                  value={scope}
+                  onChange={(event) => {
+                    const next = event.target.value
+                    setScope(next)
+                    load(next)
+                  }}
+                  sx={{ minWidth: 180 }}
+                  slotProps={{ select: { native: true } }}
+                >
+                  <option value="all">All</option>
+                  <option value="shared">Shared</option>
+                  {sides.map((side) => (
+                    <option key={side.id} value={String(side.id)}>{side.name}</option>
+                  ))}
+                </TextField>
+              </Stack>
               <TextField
                 size="small"
                 fullWidth
-                placeholder="Search icons"
+                placeholder="Search symbols"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 slotProps={{ input: { startAdornment: (<InputAdornment position="start"><SearchOutlinedIcon fontSize="small" color="disabled" /></InputAdornment>) } }}
@@ -258,7 +323,7 @@ export function IconPicker({ open, value = '', onClose, onSelect, theme = null }
               ) : (
                 <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: 184, color: 'text.secondary', textAlign: 'center' }}>
                   <ImageOutlinedIcon sx={{ fontSize: 36, opacity: 0.5 }} />
-                  <Typography variant="body2">{query ? 'No icons match your search.' : 'No icons yet.'}</Typography>
+                  <Typography variant="body2">{query ? 'No symbols match your search.' : 'No symbols yet.'}</Typography>
                 </Box>
               )}
             </Box>
@@ -291,7 +356,7 @@ export function IconPicker({ open, value = '', onClose, onSelect, theme = null }
         <Stack direction="row" spacing={1}>
           <IconAction label="Cancel" icon={<CloseIcon fontSize="small" />} onClick={onClose} />
           <IconAction
-            label="Use icon"
+            label="Use symbol"
             icon={<CheckOutlinedIcon fontSize="small" />}
             disabled={!chosen}
             onClick={() => onSelect(chosen)}
@@ -334,7 +399,7 @@ function loadIconLabels(force = false) {
 }
 
 /** A small button that shows the chosen icon and the shared label. */
-export function IconField({ value, onChange, label = 'Icon', theme = null }) {
+export function IconField({ value, onChange, label = 'Symbol', theme = null }) {
   const [open, setOpen] = useState(false)
   const [labels, setLabels] = useState(iconLabelCache)
 
