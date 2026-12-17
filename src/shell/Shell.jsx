@@ -18,12 +18,18 @@ import {
 } from '../features/arsenal/ArsenalPages'
 import { LandHubPage, LandOperationEditorPage, LandResourceEditorPage } from '../features/land/LandPages'
 import {
-  MiscHubPage,
+  LrvHubPage,
+  MiscEditorRedirect,
+  MiscHubRedirect,
   MiscLrvEditorPage,
   MiscRadarEditorPage,
   MiscSagwEditorPage,
   MiscUavEditorPage,
   MiscUcavEditorPage,
+  RadarHubPage,
+  SagwHubPage,
+  UavHubPage,
+  UcavHubPage,
 } from '../features/misc/MiscPages'
 import {
   NavalAircraftEditorPage,
@@ -218,12 +224,22 @@ export default function Shell() {
         <Route path="/standard/naval/mines/:id" element={<NavalMineEditorPage />} />
         <Route path="/standard/naval/categories/:id" element={<NavalCategoryEditorPage />} />
         <Route path="/standard/naval/weapons/:id" element={<NavalWeaponEditorPage />} />
-        <Route path="/standard/misc" element={<MiscHubPage />} />
-        <Route path="/standard/misc/lrv/:id" element={<MiscLrvEditorPage />} />
-        <Route path="/standard/misc/radars/:id" element={<MiscRadarEditorPage />} />
-        <Route path="/standard/misc/sagw/:id" element={<MiscSagwEditorPage />} />
-        <Route path="/standard/misc/uav/:id" element={<MiscUavEditorPage />} />
-        <Route path="/standard/misc/ucav/:id" element={<MiscUcavEditorPage />} />
+        <Route path="/standard/lrv" element={<LrvHubPage />} />
+        <Route path="/standard/lrv/:id" element={<MiscLrvEditorPage />} />
+        <Route path="/standard/radars" element={<RadarHubPage />} />
+        <Route path="/standard/radars/:id" element={<MiscRadarEditorPage />} />
+        <Route path="/standard/sagw" element={<SagwHubPage />} />
+        <Route path="/standard/sagw/:id" element={<MiscSagwEditorPage />} />
+        <Route path="/standard/uav" element={<UavHubPage />} />
+        <Route path="/standard/uav/:id" element={<MiscUavEditorPage />} />
+        <Route path="/standard/ucav" element={<UcavHubPage />} />
+        <Route path="/standard/ucav/:id" element={<MiscUcavEditorPage />} />
+        <Route path="/standard/misc" element={<MiscHubRedirect />} />
+        <Route path="/standard/misc/lrv/:id" element={<MiscEditorRedirect catalogue="lrv" />} />
+        <Route path="/standard/misc/radars/:id" element={<MiscEditorRedirect catalogue="radars" />} />
+        <Route path="/standard/misc/sagw/:id" element={<MiscEditorRedirect catalogue="sagw" />} />
+        <Route path="/standard/misc/uav/:id" element={<MiscEditorRedirect catalogue="uav" />} />
+        <Route path="/standard/misc/ucav/:id" element={<MiscEditorRedirect catalogue="ucav" />} />
         <Route path="/records/audit" element={<AuditPage />} />
         <Route path="/records/icons" element={<IconsPage />} />
         <Route path="/access/users" element={<UsersListPage />} />

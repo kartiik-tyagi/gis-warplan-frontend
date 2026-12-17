@@ -26,7 +26,7 @@ export function ExerciseLayout({
   const sections = useSessionStore((state) => state.session?.sections ?? EMPTY_LIST)
   const location = useLocation()
   const navigate = useNavigate()
-  const current = sectionFromPath(location.pathname)
+  const current = sectionFromPath(location.pathname, location.search)
 
   useEffect(() => {
     refresh().catch(() => {})

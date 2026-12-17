@@ -157,8 +157,20 @@ export function sectionsForFunctionalities(functionalities) {
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_NAVAL)) {
     sections.push({ id: 'naval', kicker: 'Standard Data', label: 'Naval', icon: 'orbat' })
   }
-  if (hasAny(functionalities, ...MISC_FUNCTIONALITY_CODES)) {
-    sections.push({ id: 'misc', kicker: 'Standard Data', label: 'Miscellaneous', icon: 'orbat' })
+  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_LRV)) {
+    sections.push({ id: 'lrv', kicker: 'Standard Data', label: 'LRV', icon: 'orbat' })
+  }
+  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_RADAR)) {
+    sections.push({ id: 'radars', kicker: 'Standard Data', label: 'Radar', icon: 'orbat' })
+  }
+  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_SAGW)) {
+    sections.push({ id: 'sagw', kicker: 'Standard Data', label: 'SAGW', icon: 'orbat' })
+  }
+  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_UAV)) {
+    sections.push({ id: 'uav', kicker: 'Standard Data', label: 'UAV', icon: 'orbat' })
+  }
+  if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_UCAV)) {
+    sections.push({ id: 'ucav', kicker: 'Standard Data', label: 'UCAV', icon: 'orbat' })
   }
   if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_USERS)) {
     sections.push({ id: 'users', kicker: 'Access', label: 'Users', icon: 'users' })
@@ -209,6 +221,11 @@ export const SECTION_ROUTE = Object.freeze({
   air: '/standard/air',
   land: '/standard/land',
   naval: '/standard/naval',
+  lrv: '/standard/lrv',
+  radars: '/standard/radars',
+  sagw: '/standard/sagw',
+  uav: '/standard/uav',
+  ucav: '/standard/ucav',
   misc: '/standard/misc',
   audit: '/records/audit',
   users: '/access/users',
@@ -242,6 +259,11 @@ const SECTION_TITLE = Object.freeze({
   air: 'Air Standard Data',
   land: 'Land Standard Data',
   naval: 'Naval Standard Data',
+  lrv: 'LRV Standard Data',
+  radars: 'Radar Standard Data',
+  sagw: 'SAGW Standard Data',
+  uav: 'UAV Standard Data',
+  ucav: 'UCAV Standard Data',
   misc: 'Miscellaneous Standard Data',
   audit: 'Audit',
   users: 'Users',
@@ -251,12 +273,25 @@ const SECTION_TITLE = Object.freeze({
   messenger: 'Internal Messenger',
 })
 
+const MISC_CATALOGUE_ROUTES = Object.freeze(['lrv', 'radars', 'sagw', 'uav', 'ucav'])
+
+/** Old Miscellaneous URLs keep the work window framed until they redirect. */
+function sectionFromMiscPath(pathname, search = '') {
+  if (pathname !== '/standard/misc' && !pathname.startsWith('/standard/misc/')) return null
+  const editor = pathname.match(/^\/standard\/misc\/(lrv|radars|sagw|uav|ucav)(?:\/|$)/)
+  const tab = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search).get('tab')
+  const id = editor?.[1] || (MISC_CATALOGUE_ROUTES.includes(tab) ? tab : 'lrv')
+  return { id, title: SECTION_TITLE[id] }
+}
+
 /** The work-window section for a path, or null when the map is showing on its own. */
-export function sectionFromPath(pathname) {
+export function sectionFromPath(pathname, search = '') {
   // Groups are edited under Map Layers (no separate tab); keep the work window open.
   if (pathname === '/map/layer-groups' || pathname.startsWith('/map/layer-groups/')) {
     return { id: 'map-layers', title: SECTION_TITLE['map-layers'] }
   }
+  const misc = sectionFromMiscPath(pathname, search)
+  if (misc) return misc
   const match = Object.entries(SECTION_ROUTE).find(
     ([, route]) => pathname === route || pathname.startsWith(`${route}/`),
   )

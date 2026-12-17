@@ -110,22 +110,22 @@ export function WorkWindow() {
   const outlet = useOutlet()
   const location = useLocation()
   const navigate = useNavigate()
-  const section = sectionFromPath(location.pathname)
+  const section = sectionFromPath(location.pathname, location.search)
   const box = useWorkWindowStore((state) => state.box)
   const place = useWorkWindowStore((state) => state.place)
   const ensure = useWorkWindowStore((state) => state.ensure)
   const picking = useLocationPick((state) => state.armed)
 
   useEffect(() => {
-    if (sectionFromPath(location.pathname)) ensure()
-  }, [location.pathname, ensure])
+    if (sectionFromPath(location.pathname, location.search)) ensure()
+  }, [location.pathname, location.search, ensure])
 
   useEffect(() => {
-    if (!sectionFromPath(location.pathname)) return undefined
+    if (!sectionFromPath(location.pathname, location.search)) return undefined
     const onResize = () => useWorkWindowStore.getState().ensure()
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
-  }, [location.pathname])
+  }, [location.pathname, location.search])
 
   if (!section) return outlet
   const frame = box ?? defaultWorkBox()

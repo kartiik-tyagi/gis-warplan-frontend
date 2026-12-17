@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Checkbox,
@@ -40,7 +40,19 @@ const TABS = [
   { id: 'ucav', label: 'UCAV', code: FunctionalityCodes.MANAGE_UCAV },
 ]
 
-const TAB_CODE = Object.freeze(Object.fromEntries(TABS.map((tab) => [tab.id, tab.code])))
+const CATALOGUE_ROUTES = Object.freeze(TABS.map((tab) => tab.id))
+
+function catalogueListPath(route, sideId) {
+  return `/standard/${route}${sideId ? `?sideId=${encodeURIComponent(sideId)}` : ''}`
+}
+
+function catalogueEditorPath(route, id, sideId) {
+  return `/standard/${route}/${id}${sideId ? `?sideId=${encodeURIComponent(sideId)}` : ''}`
+}
+
+function validCatalogue(value) {
+  return CATALOGUE_ROUTES.includes(value) ? value : 'lrv'
+}
 
 const CATALOGUE = {
   lrv: {
@@ -148,26 +160,17 @@ function cardMeta(row, def, choices) {
   return labels.join(' · ')
 }
 
-function MiscHub() {
+function CatalogueHub({ kind }) {
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
   const session = useSessionStore((state) => state.session)
   const functionalities = session?.functionalities
-  const visibleTabs = TABS.filter((item) => hasFunctionality(functionalities, item.code))
+  const tabMeta = TABS.find((item) => item.id === kind)
+  const canManage = Boolean(tabMeta && hasFunctionality(functionalities, tabMeta.code))
   const [sides, setSides] = useState(null)
   const [searchParams, setSearchParams] = useSearchParams()
-  const requestedTab = searchParams.get('tab') || ''
-  const tab = visibleTabs.some((item) => item.id === requestedTab)
-    ? requestedTab
-    : (visibleTabs[0]?.id || 'lrv')
   const sideId = searchParams.get('sideId') || ''
-  const canEdit = hasFunctionality(functionalities, TAB_CODE[tab])
-
-  useEffect(() => {
-    if (!visibleTabs.length) return
-    if (requestedTab === tab) return
-    setSearchParams({ tab, ...(sideId ? { sideId } : {}) }, { replace: true })
-  }, [requestedTab, setSearchParams, sideId, tab, visibleTabs.length])
+  const canEdit = canManage
 
   useEffect(() => {
     let live = true
@@ -177,7 +180,7 @@ function MiscHub() {
         if (!live) return
         setSides(rows)
         if (!sideId && rows[0]) {
-          setSearchParams({ tab, sideId: String(rows[0].id) }, { replace: true })
+          setSearchParams({ sideId: String(rows[0].id) }, { replace: true })
         }
       } catch (error) {
         if (!live) return
@@ -186,18 +189,22 @@ function MiscHub() {
       }
     })()
     return () => { live = false }
-  }, [push, setSearchParams, sideId, tab])
+  }, [push, setSearchParams, sideId])
 
-  if (!sides) return <LoadingState label="Loading sides" />
-  if (!visibleTabs.length) {
-    return <Typography variant="body2" color="text.secondary">No catalogues yet.</Typography>
+  if (!canManage) {
+    return (
+      <ExerciseLayout>
+        <Typography variant="body2" color="text.secondary">No catalogues yet.</Typography>
+      </ExerciseLayout>
+    )
   }
+  if (!sides) return <LoadingState label="Loading sides" />
 
-  const catalogue = CATALOGUE[tab]
+  const catalogue = CATALOGUE[kind]
   const createAction = catalogue && canEdit ? (
     <CreateAction
-      label={formModeTitle(TABS.find((item) => item.id === tab)?.label || 'Record', true)}
-      onClick={() => navigate(`/standard/misc/${catalogue.route}/new?sideId=${sideId}`)}
+      label={formModeTitle(tabMeta?.label || 'Record', true)}
+      onClick={() => navigate(catalogueEditorPath(catalogue.route, 'new', sideId))}
     />
   ) : null
 
@@ -205,18 +212,16 @@ function MiscHub() {
     <StandardDataHub
       sides={sides}
       sideId={sideId}
-      onSideChange={(id) => setSearchParams({ tab, sideId: id })}
-      tabs={visibleTabs}
-      tab={tab}
-      onTabChange={(next) => setSearchParams({ tab: next, sideId })}
+      onSideChange={(id) => setSearchParams({ sideId: id })}
+      tabs={[]}
       canEdit={canEdit}
       createAction={createAction}
     >
       <MiscSideBook
         sideId={sideId}
-        tab={tab}
+        tab={kind}
         canEdit={canEdit}
-        onOpen={(kind, id) => navigate(`/standard/misc/${kind}/${id}?sideId=${sideId}`)}
+        onOpen={(route, id) => navigate(catalogueEditorPath(route, id, sideId))}
       />
     </StandardDataHub>
   )
@@ -236,7 +241,7 @@ function MiscSideBook({ sideId, tab, canEdit, onOpen }) {
     } catch (error) {
       setOrbat(null)
       setMisc(emptyMiscBook())
-      push(error?.message || 'Miscellaneous data could not be loaded.', 'error')
+      push(error?.message || 'Catalogue data could not be loaded.', 'error')
     }
   }, [push, sideId])
 
@@ -259,7 +264,7 @@ function MiscSideBook({ sideId, tab, canEdit, onOpen }) {
     return () => { live = false }
   }, [sideId, tab])
 
-  if (orbat === undefined) return <LoadingState label="Loading miscellaneous data" />
+  if (orbat === undefined) return <LoadingState label="Loading catalogue data" />
   if (!orbat) {
     return <Alert severity="warning">No standard ORBAT yet.</Alert>
   }
@@ -344,7 +349,7 @@ function MiscEditor({ kind }) {
         })
       } catch (error) {
         push(error?.message || 'Entry could not be loaded.', 'error')
-        navigate(`/standard/misc?tab=${def.route}&sideId=${sideId}`)
+        navigate(catalogueListPath(def.route, sideId))
       }
     })()
     return () => { live = false }
@@ -387,7 +392,7 @@ function MiscEditor({ kind }) {
       }
       await saveMiscBook(sideId, next, orbat)
       push(creating ? 'Created.' : 'Saved.', 'success')
-      navigate(`/standard/misc?tab=${def.route}&sideId=${sideId}`)
+      navigate(catalogueListPath(def.route, sideId))
     } catch (error) {
       push(error?.message || 'Could not save.', 'error')
     } finally {
@@ -404,7 +409,7 @@ function MiscEditor({ kind }) {
       }
       await saveMiscBook(sideId, next, orbat)
       push('Removed.', 'success')
-      navigate(`/standard/misc?tab=${def.route}&sideId=${sideId}`)
+      navigate(catalogueListPath(def.route, sideId))
     } catch (error) {
       push(error?.message || 'Could not remove.', 'error')
     } finally {
@@ -415,7 +420,7 @@ function MiscEditor({ kind }) {
   return (
     <ExerciseLayout>
       <EditorColumn>
-        <StickyBack title={formModeTitle(TABS.find((item) => item.id === def.route)?.label || 'Record', creating)} onClick={() => navigate(`/standard/misc?tab=${def.route}&sideId=${sideId}`)} disabled={busy} />
+        <StickyBack title={formModeTitle(TABS.find((item) => item.id === def.route)?.label || 'Record', creating)} onClick={() => navigate(catalogueListPath(def.route, sideId))} disabled={busy} />
         <SearchSelect
           size="small"
           label="Side"
@@ -488,8 +493,35 @@ function MiscEditor({ kind }) {
   )
 }
 
-export function MiscHubPage() {
-  return <MiscHub />
+export function LrvHubPage() {
+  return <CatalogueHub kind="lrv" />
+}
+
+export function RadarHubPage() {
+  return <CatalogueHub kind="radars" />
+}
+
+export function SagwHubPage() {
+  return <CatalogueHub kind="sagw" />
+}
+
+export function UavHubPage() {
+  return <CatalogueHub kind="uav" />
+}
+
+export function UcavHubPage() {
+  return <CatalogueHub kind="ucav" />
+}
+
+export function MiscHubRedirect() {
+  const [searchParams] = useSearchParams()
+  return <Navigate to={catalogueListPath(validCatalogue(searchParams.get('tab') || 'lrv'), searchParams.get('sideId') || '')} replace />
+}
+
+export function MiscEditorRedirect({ catalogue }) {
+  const { id } = useParams()
+  const [searchParams] = useSearchParams()
+  return <Navigate to={catalogueEditorPath(validCatalogue(catalogue), id, searchParams.get('sideId') || '')} replace />
 }
 
 export function MiscLrvEditorPage() {

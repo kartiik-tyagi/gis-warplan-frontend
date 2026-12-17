@@ -62,11 +62,13 @@ export function StandardDataHub({
         )}
         {!sideId ? null : (
           <>
-            <PagedTabBar
-              tabs={tabs}
-              value={tabs.some((item) => item.id === tab) ? tab : tabs[0]?.id}
-              onChange={onTabChange}
-            />
+            {tabs.length > 1 ? (
+              <PagedTabBar
+                tabs={tabs}
+                value={tabs.some((item) => item.id === tab) ? tab : tabs[0]?.id}
+                onChange={onTabChange}
+              />
+            ) : null}
             {children}
           </>
         )}

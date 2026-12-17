@@ -19,7 +19,7 @@ export function useSections() {
   const navigate = useNavigate()
   const location = useLocation()
   const [dockSection, setDockSection] = useState(null)
-  const routeSection = sectionFromPath(location.pathname)
+  const routeSection = sectionFromPath(location.pathname, location.search)
   const selected = routeSection && sections.some((section) => section.id === routeSection.id)
     ? routeSection.id
     : sections.some((section) => section.id === dockSection)
