@@ -22,6 +22,7 @@ import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
 import { get } from '../../shared/api/http'
 import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
@@ -269,7 +270,7 @@ function MiscSideBook({ sideId, tab, canEdit, onOpen }) {
   return (
     <Stack spacing={0.75}>
       {!rows.length ? <Typography variant="body2" color="text.secondary">No entries yet.</Typography> : null}
-      {rows.map((row) => (
+      {sortAlpha(rows, (row) => row.name).map((row) => (
         <EntityCard
           key={row.id}
           title={row.name}

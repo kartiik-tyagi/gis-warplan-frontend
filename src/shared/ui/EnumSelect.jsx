@@ -1,4 +1,5 @@
 import { FormControl, InputLabel, MenuItem, Select } from '@mui/material'
+import { sortAlpha } from '../lib/alphaSort'
 
 function defaultLabel(option) {
   if (option == null) return ''
@@ -32,7 +33,8 @@ export function EnumSelect({
   createLabel = 'Add…',
 }) {
   const fieldId = id || `enum-${String(label || 'field').toLowerCase().replace(/\s+/g, '-')}`
-  const matched = options.find((option) => String(getOptionValue(option) ?? '') === String(value ?? ''))
+  const ordered = sortAlpha(options, (option) => getOptionLabel(option))
+  const matched = ordered.find((option) => String(getOptionValue(option) ?? '') === String(value ?? ''))
   const current = matched !== undefined ? getOptionValue(matched) : ''
   return (
     <FormControl size={size} fullWidth={fullWidth} required={required} disabled={disabled}>
@@ -55,7 +57,7 @@ export function EnumSelect({
             <em>{clearLabel}</em>
           </MenuItem>
         ) : null}
-        {options.map((option) => {
+        {ordered.map((option) => {
           const code = getOptionValue(option)
           return (
             <MenuItem key={String(code)} value={code}>

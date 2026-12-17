@@ -1,7 +1,9 @@
 import { get, put } from '../../shared/api/http'
+import { listEnumChoices } from '../../shared/api/enumChoices'
 import {
   arsenalFromMetadata,
   emptyArsenal,
+  forceServiceIdForBook,
   metadataWithArsenal,
   validateArsenal,
 } from './arsenalModel'
@@ -26,7 +28,8 @@ export async function loadArsenalBook(sideId) {
 
 export async function saveArsenalBook(sideId, arsenal, orbat) {
   if (!orbat) throw new Error('Create the standard ORBAT for this side first.')
-  const next = validateArsenal(arsenal)
+  const services = await listEnumChoices('force-service').catch(() => [])
+  const next = validateArsenal(arsenal, services.map((row) => row.id), forceServiceIdForBook(services, 'LAND'))
   const metadata = metadataWithArsenal(orbat.metadata || {}, next)
   const saved = await put(`/sides/${sideId}/standard-orbat`, {
     metadata,

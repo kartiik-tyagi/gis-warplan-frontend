@@ -27,6 +27,7 @@ import { useTheme } from '@mui/material/styles'
 import { httpBlob, httpText } from '../api/http'
 import { iconCssVars } from '../icons/iconTheme'
 import { isSvgPath, sanitizeToNode } from '../icons/svgDocument'
+import { sortAlpha } from '../lib/alphaSort'
 import { IconAction } from './IconAction'
 
 const previews = new Map()
@@ -166,7 +167,7 @@ export function IconPicker({ open, value = '', onClose, onSelect, theme = null }
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const rows = files || []
+    const rows = sortAlpha(files || [], (file) => file.label || file.name || file.path)
     if (!q) return rows
     return rows.filter((file) => `${file.label || ''} ${file.name || ''} ${file.path || ''}`.toLowerCase().includes(q))
   }, [files, query])

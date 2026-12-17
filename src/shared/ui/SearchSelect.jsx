@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Autocomplete, Checkbox, TextField } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import { createFilterOptions } from '@mui/material/Autocomplete'
+import { alphaCompare } from '../lib/alphaSort'
 import { titleCase } from '../lib/titleCase'
 
 const EMPTY = { __empty: true }
@@ -54,6 +55,7 @@ export function SearchSelect({
   hiddenLabel = false,
   action,
   optionSx,
+  sort = true,
   'aria-label': ariaLabel,
 }) {
   const labelOf = (option) => {
@@ -74,11 +76,19 @@ export function SearchSelect({
     : (value === '' || value == null ? [] : [value])
   const missing = chosenIds.filter((id) => !options.some((option) => same(valueOf(option), id)))
   const orphans = missing.map((id) => ({ __orphan: true, raw: id }))
+  const pinned = []
+  const sortable = []
+  for (const option of options) {
+    if (String(valueOf(option) ?? '').startsWith('__')) pinned.push(option)
+    else sortable.push(option)
+  }
+  if (sort) sortable.sort((left, right) => alphaCompare(labelOf(left), labelOf(right)))
   const list = [
     ...(action ? [ACTION] : []),
     ...(clearLabel && !multiple ? [EMPTY] : []),
     ...orphans,
-    ...options,
+    ...pinned,
+    ...sortable,
   ]
 
   const selected = multiple

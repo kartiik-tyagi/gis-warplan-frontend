@@ -17,6 +17,7 @@ import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { del, get, post, put } from '../../shared/api/http'
 import { loadMoonPhases, moonPhaseOf } from '../../shared/api/moonPhases'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { logger } from '../../shared/lib/logger'
@@ -194,7 +195,7 @@ function GameList() {
         </Box>
       ) : (
         <Stack spacing={0.75}>
-          {games.map((item) => (
+          {sortAlpha(games, (item) => item.name).map((item) => (
             <EntityCard
               key={item.id}
               title={item.name}
@@ -548,6 +549,7 @@ function GameEditor() {
       <SearchSelect
         label="Moon Phase"
         clearLabel="None"
+        sort={false}
         options={phases}
         value={form.moonphases}
         onChange={(id) => change('moonphases', id)}

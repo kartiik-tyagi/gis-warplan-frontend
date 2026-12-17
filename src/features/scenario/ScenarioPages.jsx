@@ -18,6 +18,7 @@ import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { DiceIcon } from '../../shared/ui/exerciseIcons'
 import { del, get, post, put } from '../../shared/api/http'
 import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
 import { CollapsibleField } from '../../shared/ui/CollapsibleField'
@@ -144,7 +145,7 @@ function ScenarioList() {
         </Box>
       ) : (
         <Stack spacing={0.75}>
-          {items.map((item) => (
+          {sortAlpha(items, (item) => item.name).map((item) => (
             <EntityCard
               key={item.id}
               title={item.name}

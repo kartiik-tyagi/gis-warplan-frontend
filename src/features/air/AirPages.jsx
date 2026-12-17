@@ -25,6 +25,7 @@ import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
 import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { get } from '../../shared/api/http'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
@@ -34,7 +35,7 @@ import { useSessionStore } from '../session/useSessionStore'
 import { loadAirBook, saveAirBook } from './airApi'
 import { loadArsenalBook } from '../arsenal/arsenalApi'
 import { ServiceArsenalList } from '../arsenal/ArsenalPages'
-import { airWeaponsFromBooks } from '../arsenal/arsenalModel'
+import { airWeaponsFromBooks, forceServiceIdForBook } from '../arsenal/arsenalModel'
 import {
   allottedQty,
   emptyAirBook,
@@ -130,17 +131,18 @@ function AirSideBook({ sideId, tab, canEdit, onOpen }) {
 
   const reload = useCallback(async () => {
     try {
-      const [loaded, arsenalLoaded, weaponCategories, aircraftCats] = await Promise.all([
+      const [loaded, arsenalLoaded, weaponCategories, aircraftCats, forceServices] = await Promise.all([
         loadAirBook(sideId),
         loadArsenalBook(sideId),
         listEnumChoices('air-weapon-category', sideId).catch(() => EMPTY_LIST),
         listEnumChoices('aircraft-category', sideId).catch(() => EMPTY_LIST),
+        listEnumChoices('force-service').catch(() => EMPTY_LIST),
       ])
       setOrbat(loaded.orbat)
       setAircraftCategories(aircraftCats)
       setAir({
         ...loaded.air,
-        weapons: airWeaponsFromBooks(loaded.air, arsenalLoaded.arsenal, weaponCategories),
+        weapons: airWeaponsFromBooks(loaded.air, arsenalLoaded.arsenal, weaponCategories, forceServiceIdForBook(forceServices, 'AIR')),
       })
     } catch (error) {
       setOrbat(null)
@@ -176,7 +178,7 @@ function AirSideBook({ sideId, tab, canEdit, onOpen }) {
     return (
       <Stack spacing={0.75}>
         {!air.aircraft.length ? <Typography variant="body2" color="text.secondary">No aircraft types yet.</Typography> : null}
-        {air.aircraft.map((row) => (
+        {sortAlpha(air.aircraft, (row) => row.name).map((row) => (
           <EntityCard
             key={row.id}
             title={row.name}
@@ -311,14 +313,14 @@ function HoldingsTab({ air, disabled, onSave }) {
 /** One screen: pick an aircraft, then which weapons it carries and how many of each. */
 function WeaponConfigTab({ air, disabled, onSave }) {
   const [draft, setDraft] = useState(air)
-  const [aircraftId, setAircraftId] = useState(air.aircraft[0]?.id || '')
+  const [aircraftId, setAircraftId] = useState(sortAlpha(air.aircraft, (row) => row.name)[0]?.id || '')
   const [addWeaponId, setAddWeaponId] = useState('')
   const [addQty, setAddQty] = useState('1')
 
   useEffect(() => {
     setDraft(air)
     if (!air.aircraft.some((row) => String(row.id) === String(aircraftId))) {
-      setAircraftId(air.aircraft[0]?.id || '')
+      setAircraftId(sortAlpha(air.aircraft, (row) => row.name)[0]?.id || '')
     }
   }, [air, aircraftId])
 
@@ -334,7 +336,7 @@ function WeaponConfigTab({ air, disabled, onSave }) {
 
   useEffect(() => {
     if (!availableWeapons.some((row) => String(row.id) === String(addWeaponId))) {
-      setAddWeaponId(availableWeapons[0]?.id || '')
+      setAddWeaponId(sortAlpha(availableWeapons, (row) => row.name)[0]?.id || '')
     }
   }, [availableWeapons, addWeaponId])
 
@@ -393,7 +395,7 @@ function WeaponConfigTab({ air, disabled, onSave }) {
       <SearchSelect
         size="small"
         label="Aircraft"
-        options={draft.aircraft}
+        options={sortAlpha(draft.aircraft, (row) => row.name)}
         value={aircraftId}
         onChange={setAircraftId}
         getOptionLabel={(row) => row.name}
@@ -416,7 +418,7 @@ function WeaponConfigTab({ air, disabled, onSave }) {
         <Typography variant="body2" color="text.secondary">No weapons on this aircraft yet.</Typography>
       ) : (
         <Stack spacing={0.5}>
-          {loadout.map((row) => {
+          {sortAlpha(loadout, (row) => draft.weapons.find((item) => String(item.id) === String(row.weaponId))?.name || '').map((row) => {
             const weapon = draft.weapons.find((item) => String(item.id) === String(row.weaponId))
             return (
               <Stack key={row.id} direction="row" spacing={1} sx={{ alignItems: 'center' }}>

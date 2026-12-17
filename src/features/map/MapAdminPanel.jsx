@@ -36,6 +36,7 @@ import { byDrawOrder, canMove, compareDrawOrder, moveRow } from '../../shared/ma
 import { LocationFields } from '../../shared/map/LocationFields'
 import { roundCoordinate } from '../../shared/map/useLocationPick'
 import { del, get, post, put } from '../../shared/api/http'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
@@ -212,7 +213,7 @@ function ServerList() {
         </Box>
       ) : (
         <Stack spacing={0.75}>
-          {items.map((item) => (
+          {sortAlpha(items, (item) => item.name || item.code).map((item) => (
             <EntityCard
               key={item.id}
               title={item.name || item.code}

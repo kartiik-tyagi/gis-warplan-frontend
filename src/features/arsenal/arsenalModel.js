@@ -1,6 +1,6 @@
 /**
  * Shared service arsenal — Phase 0 on standard ORBAT metadata.std.arsenal.
- * See docs/LAND-STANDARD-DATA-SCHEMA.docx. Services: AIR | LAND | NAVAL.
+ * See docs/LAND-STANDARD-DATA-SCHEMA.docx. Weapons store Force service ids.
  *
  * Weapon categories are enum lists (air-weapon-category, land-weapon-category,
  * naval-weapon-category), not part of the arsenal metadata. Weapons keep `categoryId`
@@ -13,16 +13,37 @@ const CATEGORY_LIST_KEYS = Object.freeze({
   NAVAL: 'naval-weapon-category',
 })
 
-/** Enum list key for the weapon categories of a service. */
-export function categoryListKey(service) {
-  return CATEGORY_LIST_KEYS[String(service).toUpperCase()] || CATEGORY_LIST_KEYS.AIR
+export const BOOK_LABELS = Object.freeze({
+  AIR: 'Air',
+  LAND: 'Land',
+  NAVAL: 'Naval',
+})
+
+/** Enum list key for the weapon categories of an Air / Land / Naval book. */
+export function categoryListKey(book) {
+  return CATEGORY_LIST_KEYS[String(book).toUpperCase()] || CATEGORY_LIST_KEYS.AIR
 }
 
-export const FORCE_SERVICES = Object.freeze([
-  { code: 'AIR', label: 'Air' },
-  { code: 'LAND', label: 'Land' },
-  { code: 'NAVAL', label: 'Naval' },
-])
+export function forceServiceIdForBook(choices, book) {
+  const label = BOOK_LABELS[String(book || '').toUpperCase()]
+  if (!label) return null
+  const row = (choices || []).find((item) => String(item.label || '').trim().toLowerCase() === label.toLowerCase())
+  return row ? row.id : null
+}
+
+export function bookForForceService(choices, serviceId) {
+  const row = (choices || []).find((item) => String(item.id) === String(serviceId))
+  const label = String(row?.label || '').trim().toLowerCase()
+  if (label === 'air') return 'AIR'
+  if (label === 'land') return 'LAND'
+  if (label === 'naval') return 'NAVAL'
+  return ''
+}
+
+export function missingBookServiceMessage(book) {
+  const label = BOOK_LABELS[String(book || '').toUpperCase()] || 'Air'
+  return `Create Force service ${label} first.`
+}
 
 export function emptyArsenal() {
   return { categories: [], weapons: [] }
@@ -99,8 +120,8 @@ export function promoteAirWeaponsToArsenal(metadata) {
  * Resolve weapons list for Air UI: arsenal AIR weapons, else legacy air.weapons.
  * `categoryChoices` are the air-weapon-category enum choices used to label `type`.
  */
-export function airWeaponsFromBooks(air, arsenal, categoryChoices = []) {
-  const fromArsenal = weaponsForService(arsenal, 'AIR')
+export function airWeaponsFromBooks(air, arsenal, categoryChoices = [], airServiceId = null) {
+  const fromArsenal = airServiceId == null ? [] : weaponsForService(arsenal, airServiceId)
   if (fromArsenal.length) {
     return fromArsenal.map((row) => ({
       id: row.id,
@@ -127,30 +148,33 @@ function positiveId(value) {
  * Only weapons are persisted. `categoryId` must be a category enum id. LAND weapons also need
  * `armTypeId` (land-arm-type enum id). Existing categories in the payload are dropped.
  */
-export function validateArsenal(arsenal) {
+export function validateArsenal(arsenal, knownServiceIds = null, landServiceId = null) {
   const weapons = Array.isArray(arsenal?.weapons) ? arsenal.weapons : []
   const names = new Set()
+  const known = Array.isArray(knownServiceIds) ? knownServiceIds.map(String) : null
   weapons.forEach((row) => {
     if (!row.name?.trim()) throw new Error('Weapon name is required.')
-    if (!['AIR', 'LAND', 'NAVAL'].includes(String(row.service))) {
-      throw new Error('Weapon service must be AIR, LAND, or NAVAL.')
-    }
+    const serviceId = positiveId(row.service)
+    if (serviceId == null) throw new Error('Weapon service must be a Force service.')
+    if (known && !known.includes(String(serviceId))) throw new Error('Weapon service must be a live Force service.')
     if (positiveId(row.categoryId) == null) throw new Error(`Weapon "${row.name}" requires a category.`)
-    if (row.service === 'LAND') {
+    const land = landServiceId != null && String(row.service) === String(landServiceId)
+    if (land) {
       if (row.props?.potential == null && row.props?.oli == null && row.props?.wei == null) {
         throw new Error(`Land weapon "${row.name}" requires OLI/WEI.`)
       }
       if (positiveId(row.armTypeId) == null) throw new Error(`Land weapon "${row.name}" requires an arm type.`)
     }
-    const key = `${row.service}:${String(row.name).trim().toLowerCase()}`
-    if (names.has(key)) throw new Error(`Duplicate weapon name for ${row.service}: ${row.name}`)
+    const key = `${serviceId}:${String(row.name).trim().toLowerCase()}`
+    if (names.has(key)) throw new Error(`Duplicate weapon name for this Force service: ${row.name}`)
     names.add(key)
   })
   const next = weapons.map((row) => {
     // eslint-disable-next-line no-unused-vars
     const { armType, ...rest } = row
-    const base = { ...rest, categoryId: positiveId(row.categoryId) }
-    if (String(row.service) !== 'LAND') return base
+    const serviceId = positiveId(row.service)
+    const base = { ...rest, service: serviceId, categoryId: positiveId(row.categoryId) }
+    if (landServiceId == null || String(serviceId) !== String(landServiceId)) return base
     const potential = asNonNeg(row.props?.potential ?? row.props?.oli ?? row.props?.wei, 'Weapon potential')
     return { ...base, armTypeId: positiveId(row.armTypeId), props: { potential } }
   })

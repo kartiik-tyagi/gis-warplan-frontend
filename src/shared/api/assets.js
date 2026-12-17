@@ -1,6 +1,7 @@
 import { appServiceUnreachable } from '../brand'
 import { ApiError } from './errors'
 import { API_BASE, del, get, post, put } from './http'
+import { sortAlpha } from '../lib/alphaSort'
 import { getToken } from './tokenStore'
 
 /** Folder and the three size limits. */
@@ -9,7 +10,10 @@ export const getAssetSettings = () => get('/asset-management')
 /** Changes the base folder and, when given, the size limits. */
 export const updateAssetSettings = (body) => put('/asset-management', body)
 
-export const listAssets = (kind) => get('/assets', { kind })
+export async function listAssets(kind) {
+  const rows = await get('/assets', { kind })
+  return sortAlpha(Array.isArray(rows) ? rows : [], (row) => row.label || row.name)
+}
 
 export const setAssetLabel = (id, label) => put(`/assets/${id}/label`, { label })
 

@@ -15,6 +15,7 @@ import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
 import { clearEnumListMetaCache, listEnumDefs } from '../../shared/api/enumChoices'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { get, post, put } from '../../shared/api/http'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
@@ -66,7 +67,7 @@ export function EnumListsPage() {
   }, [push])
 
   const visible = useMemo(
-    () => [...CUSTOM_LISTS, ...(rows || EMPTY_LIST)].filter((row) => matches(row.label, query)),
+    () => sortAlpha([...CUSTOM_LISTS, ...(rows || EMPTY_LIST)].filter((row) => matches(row.label, query)), (row) => row.label),
     [rows, query],
   )
 
@@ -122,7 +123,7 @@ export function EnumValuesPage() {
     setRows(values)
     if (found.sideSpecific) {
       const allSides = (await get('/sides')) || EMPTY_LIST
-      const countrySides = allSides.filter((side) => side.kind === 'side')
+      const countrySides = sortAlpha(allSides.filter((side) => side.kind === 'side'), (side) => side.name)
       setSides(countrySides)
       if (bound && boundId) setSideFilter(boundId)
       else if (countrySides.length === 1) setSideFilter(String(countrySides[0].id))
@@ -146,10 +147,10 @@ export function EnumValuesPage() {
   }, [load, push])
 
   const visible = useMemo(() => {
-    return (rows || EMPTY_LIST).filter((row) => {
+    return sortAlpha((rows || EMPTY_LIST).filter((row) => {
       if (sideFilter && String(row.sideId) !== sideFilter) return false
       return matches(row.label, query)
-    })
+    }), (row) => row.label)
   }, [rows, query, sideFilter])
 
   if (!rows || !meta) return <LoadingState label="Loading choices" />
@@ -250,7 +251,7 @@ export function EnumEditorPage() {
         if (found.sideSpecific) {
           const allSides = (await get('/sides')) || EMPTY_LIST
           if (!live) return
-          const countrySides = allSides.filter((side) => side.kind === 'side')
+          const countrySides = sortAlpha(allSides.filter((side) => side.kind === 'side'), (side) => side.name)
           setSides(countrySides)
           if (isNew) {
             if (bound && boundId) setSideId(boundId)

@@ -19,6 +19,7 @@ import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
 import { titleCase } from '../../shared/lib/titleCase'
 import { del, get, patch, post, put } from '../../shared/api/http'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
@@ -115,9 +116,9 @@ function UsersList() {
         </Box>
       ) : (
         <Stack spacing={0.75}>
-          {rows.map((user) => {
+          {sortAlpha(rows, (user) => user.name).map((user) => {
             const home = sideName(user.homeSideId)
-            const names = (user.roleIds || []).map(roleName).filter(Boolean)
+            const names = sortAlpha((user.roleIds || []).map(roleName).filter(Boolean))
             return (
               <EntityCard
                 key={user.id}
@@ -382,8 +383,8 @@ function RolesList() {
         </Box>
       ) : (
         <Stack spacing={0.75}>
-          {roles.map((role) => {
-            const names = (role.functionalityIds || []).map(functionalityName).filter(Boolean)
+          {sortAlpha(roles, (role) => role.name).map((role) => {
+            const names = sortAlpha((role.functionalityIds || []).map(functionalityName).filter(Boolean))
             return (
               <EntityCard
                 key={role.id}

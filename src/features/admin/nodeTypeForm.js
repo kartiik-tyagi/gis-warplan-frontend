@@ -79,7 +79,7 @@ export function sidesOf(typeOrProps) {
   return sides.map((id) => Number(id)).filter((id) => Number.isFinite(id))
 }
 
-/** Allowed service ids (from enum_services); empty = all. */
+/** Allowed Force service ids; empty = all. */
 export function servicesOf(typeOrProps) {
   const source = typeOrProps?.properties || typeOrProps || {}
   const services = source.services
@@ -296,7 +296,7 @@ export function validateNodeType(input) {
       return
     }
     if (input.sidesReady && !(input.knownSideIds || []).some((known) => String(known) === String(id))) {
-      errors[path] = 'No side uses this id.'
+      errors[path] = 'This side is no longer available. Replace it or choose All Sides.'
       return
     }
     if (seenSides.has(String(id))) {
@@ -316,6 +316,10 @@ export function validateNodeType(input) {
       errors[path] = 'Each service must be a numeric id.'
       return
     }
+    if (input.servicesReady && !(input.knownServiceIds || []).some((known) => String(known) === String(id))) {
+      errors[path] = 'This Force service is no longer available. Replace it or choose All Services.'
+      return
+    }
     if (seenServices.has(String(id))) {
       errors[path] = 'This service is listed more than once.'
       return
@@ -324,9 +328,19 @@ export function validateNodeType(input) {
   })
 
   const levelId = input.levelId
-  if (levelId != null && String(levelId) !== '') {
+  if (levelId == null || String(levelId) === '') {
+    errors['properties.level'] = input.levelsEmpty
+      ? 'Create a Unit Level Type first.'
+      : input.levelsReady && !(input.levelChoices || []).length
+        ? 'No levels for this side and Force service.'
+        : 'Choose a Level.'
+  } else {
     const level = Number(levelId)
     if (!Number.isFinite(level) || level <= 0) errors['properties.level'] = 'Choose a valid level.'
+    else if (input.levelsReady && (input.levelChoices || []).length
+      && !(input.levelChoices || []).some((row) => String(row.id) === String(levelId))) {
+      errors['properties.level'] = 'Choose a Level that matches this side and Force service.'
+    }
   }
 
   // Attributes are catalogue-owned (CSV/DB); the admin form no longer edits them.

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Box,
+  FormControlLabel,
   FormHelperText,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from '@mui/material'
@@ -17,7 +19,9 @@ import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
 import { del, get, httpBlob, post, postForm, put } from '../../shared/api/http'
+import { listEnumChoices } from '../../shared/api/enumChoices'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
@@ -35,7 +39,6 @@ import {
   allMultiDisplayValue,
   firstError,
   formFromProperties,
-  holdersOf,
   propertiesFromForm,
   resolveAllMultiChange,
   typeMatchesFilters,
@@ -49,8 +52,43 @@ function isProtectedCode(code) {
   return PROTECTED_CODES.has(String(code || '').toUpperCase())
 }
 
+function listQuery(searchParams) {
+  const sideIds = String(searchParams.get('sideIds') || '').split(',').map((id) => id.trim()).filter(Boolean)
+  const serviceIds = String(searchParams.get('serviceIds') || '').split(',').map((id) => id.trim()).filter(Boolean)
+  return { query: searchParams.get('q') || '', sideIds, serviceIds }
+}
+
+function writeListQuery(setSearchParams, { query, sideIds, serviceIds }) {
+  const next = new URLSearchParams()
+  if (query) next.set('q', query)
+  if (sideIds.length) next.set('sideIds', sideIds.join(','))
+  if (serviceIds.length) next.set('serviceIds', serviceIds.join(','))
+  setSearchParams(next, { replace: true })
+}
+
+function createPath(searchParams) {
+  const query = searchParams.toString()
+  return query ? `/standard/node-types/new?${query}` : '/standard/node-types/new'
+}
+
+function listPath(searchParams) {
+  const query = searchParams.toString()
+  return query ? `/standard/node-types?${query}` : '/standard/node-types'
+}
+
+function withStaleChoices(choices, storedIds) {
+  const next = [...(choices || [])]
+  ;(storedIds || []).forEach((id) => {
+    if (!next.some((row) => String(row.id) === String(id))) {
+      next.push({ id, label: `#${id} (inactive)`, name: `#${id} (inactive)` })
+    }
+  })
+  return next
+}
+
 function NodeTypesList() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const push = useToastStore((state) => state.push)
   const fileRef = useRef(null)
   const [rows, setRows] = useState(null)
@@ -62,16 +100,14 @@ function NodeTypesList() {
   const [importError, setImportError] = useState('')
   const [replaceCsv, setReplaceCsv] = useState(false)
   const [pendingReplace, setPendingReplace] = useState(false)
-  const [filterSideIds, setFilterSideIds] = useState([])
-  const [filterServices, setFilterServices] = useState([])
-  const [query, setQuery] = useState('')
+  const { query, sideIds: filterSideIds, serviceIds: filterServices } = listQuery(searchParams)
 
   const load = useCallback(async () => {
     try {
       const [types, sideRows, serviceRows] = await Promise.all([
         get('/node-types'),
         get('/sides').catch(() => EMPTY_LIST),
-        get('/enums/services/choices').catch(() => EMPTY_LIST),
+        listEnumChoices('force-service').catch(() => EMPTY_LIST),
       ])
       setRows(types || EMPTY_LIST)
       setSides((Array.isArray(sideRows) ? sideRows : EMPTY_LIST).filter((side) => side.kind === 'side'))
@@ -87,7 +123,7 @@ function NodeTypesList() {
   }, [load])
 
   const visible = useMemo(
-    () => (rows || []).filter((row) => typeMatchesFilters(row, { sideIds: filterSideIds, services: filterServices, query })),
+    () => sortAlpha((rows || []).filter((row) => typeMatchesFilters(row, { sideIds: filterSideIds, services: filterServices, query })), (row) => row.name),
     [rows, filterSideIds, filterServices, query],
   )
 
@@ -107,12 +143,6 @@ function NodeTypesList() {
   }
 
   const askDelete = (row) => {
-    const holders = holdersOf(rows, row)
-    if (holders.length) {
-      const names = holders.map((holder) => holder.name).join(', ')
-      push(`${names} still lists “${row.name}” as an allowed parent. Edit ${holders.length === 1 ? 'that node type' : 'those node types'} first.`, 'error')
-      return
-    }
     setDeleting(row)
   }
 
@@ -200,7 +230,7 @@ function NodeTypesList() {
           size="small"
           label="Search"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => writeListQuery(setSearchParams, { query: event.target.value, sideIds: filterSideIds, serviceIds: filterServices })}
           sx={{ minWidth: { sm: 200 }, flex: 1 }}
         />
         <Box sx={{ minWidth: { sm: 220 }, flex: 1 }}>
@@ -210,7 +240,7 @@ function NodeTypesList() {
             label="Sides"
             options={[ALL_SIDES_OPTION, ...sides]}
             value={allMultiDisplayValue(filterSideIds, ALL_SIDES)}
-            onChange={(ids) => setFilterSideIds(resolveAllMultiChange(filterSideIds, ids, ALL_SIDES))}
+            onChange={(ids) => writeListQuery(setSearchParams, { query, sideIds: resolveAllMultiChange(filterSideIds, ids, ALL_SIDES), serviceIds: filterServices })}
             getOptionLabel={(side) => side.name}
             getOptionValue={(side) => String(side.id)}
           />
@@ -222,7 +252,7 @@ function NodeTypesList() {
             label="Services"
             options={[ALL_SERVICES_OPTION, ...services]}
             value={allMultiDisplayValue(filterServices, ALL_SERVICES)}
-            onChange={(codes) => setFilterServices(resolveAllMultiChange(filterServices, codes, ALL_SERVICES))}
+            onChange={(codes) => writeListQuery(setSearchParams, { query, sideIds: filterSideIds, serviceIds: resolveAllMultiChange(filterServices, codes, ALL_SERVICES) })}
             getOptionLabel={(row) => row.label}
             getOptionValue={(row) => String(row.id ?? row.code)}
           />
@@ -249,7 +279,7 @@ function NodeTypesList() {
           <Typography variant="h6" sx={{ mb: 2 }}>
             No Node Types Yet
           </Typography>
-          <CreateAction label="Create Node Type" onClick={() => navigate('/standard/node-types/new')} />
+          <CreateAction label="Create Node Type" onClick={() => navigate(createPath(searchParams))} />
         </Box>
       ) : !visible.length ? (
         <Typography color="text.secondary">No node types match these filters.</Typography>
@@ -262,7 +292,7 @@ function NodeTypesList() {
               leading={row.iconPath ? <IconPreview path={row.iconPath} size={20} /> : null}
               actions={
                 <>
-                  <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => navigate(`/standard/node-types/${row.id}`)} />
+                  <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => navigate(`/standard/node-types/${row.id}${searchParams.toString() ? `?${searchParams}` : ''}`)} />
                   {isProtectedCode(row.code) ? null : (
                     <IconAction label="Remove" icon={<DeleteOutlinedIcon fontSize="small" />} color="error" disabled={busyDelete} onClick={() => askDelete(row)} />
                   )}
@@ -311,6 +341,7 @@ function NodeTypeEditor() {
   const { id } = useParams()
   const isNew = !id || id === 'new'
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const push = useToastStore((state) => state.push)
   const formRef = useRef(null)
   const [ready, setReady] = useState(false)
@@ -334,9 +365,11 @@ function NodeTypeEditor() {
   const [serviceCodes, setServiceCodes] = useState([])
   const [levelId, setLevelId] = useState('')
   const [levels, setLevels] = useState(EMPTY_LIST)
+  const [levelsReady, setLevelsReady] = useState(false)
+  const [levelsEmpty, setLevelsEmpty] = useState(false)
+  const [root, setRoot] = useState(false)
+  const [servicesReady, setServicesReady] = useState(false)
   const [existingFields, setExistingFields] = useState([])
-  // Root Type and Orbatted To are not shown or saved in this form: node types created here are non-root with no parent scope.
-  const root = false
   const parentCodes = EMPTY_LIST
 
   const applyRow = useCallback((row) => {
@@ -348,6 +381,7 @@ function NodeTypeEditor() {
     setSideIds(form.sideIds)
     setServiceCodes(form.serviceCodes)
     setLevelId(form.levelId || '')
+    setRoot(Boolean(form.root))
     setExistingFields(Array.isArray(row?.properties?.fields) ? row.properties.fields : [])
   }, [])
 
@@ -381,18 +415,27 @@ function NodeTypeEditor() {
           setSides(EMPTY_LIST)
           setSidesReady(true)
         })
-      const servicesPromise = get('/enums/services/choices')
+      const servicesPromise = listEnumChoices('force-service')
         .then((rows) => {
-          if (live) setServices(Array.isArray(rows) ? rows : EMPTY_LIST)
+          if (!live) return
+          setServices(Array.isArray(rows) ? rows : EMPTY_LIST)
+          setServicesReady(true)
         })
         .catch(() => {
-          if (live) setServices(EMPTY_LIST)
+          if (!live) return
+          setServices(EMPTY_LIST)
+          setServicesReady(true)
         })
       try {
         if (isNew) {
           await Promise.all([cataloguePromise, sidesPromise, servicesPromise])
           if (live) {
+            const preSides = listQuery(searchParams).sideIds
+            const preServices = listQuery(searchParams).serviceIds
             setExistingFields([])
+            setRoot(false)
+            setSideIds(preSides)
+            setServiceCodes(preServices)
             setReady(true)
           }
           return
@@ -405,13 +448,13 @@ function NodeTypeEditor() {
       } catch (error) {
         if (!live) return
         push(error?.message || 'The node type could not be opened.', 'error')
-        navigate('/standard/node-types', { replace: true })
+        navigate(listPath(searchParams), { replace: true })
       }
     })()
     return () => {
       live = false
     }
-  }, [id, isNew, navigate, push, applyRow])
+  }, [id, isNew, navigate, push, applyRow, searchParams])
 
   // Level choices follow the selected side/service scope (empty scope = all), matching the backend filter.
   useEffect(() => {
@@ -424,13 +467,15 @@ function NodeTypeEditor() {
       if (codeValue) params.append('services', String(codeValue))
     })
     const query = params.toString()
-    get(`/unit-level-types/choices${query ? `?${query}` : ''}`)
-      .then((rows) => {
-        if (live) setLevels(Array.isArray(rows) ? rows : EMPTY_LIST)
-      })
-      .catch(() => {
-        if (live) setLevels(EMPTY_LIST)
-      })
+    Promise.all([
+      get('/unit-level-types').catch(() => EMPTY_LIST),
+      get(`/unit-level-types/choices${query ? `?${query}` : ''}`).catch(() => EMPTY_LIST),
+    ]).then(([all, rows]) => {
+      if (!live) return
+      setLevelsEmpty(!Array.isArray(all) || !all.length)
+      setLevels(Array.isArray(rows) ? rows : EMPTY_LIST)
+      setLevelsReady(true)
+    })
     return () => {
       live = false
     }
@@ -453,8 +498,13 @@ function NodeTypeEditor() {
       isNew,
       sidesReady,
       knownSideIds: sides.map((side) => side.id),
+      servicesReady,
+      knownServiceIds: services.map((row) => row.id),
+      levelsReady,
+      levelsEmpty,
+      levelChoices: levels,
     }),
-    [code, name, description, iconPath, root, parentCodes, sideIds, serviceCodes, levelId, catalogue, isNew, id, catalogueState, sidesReady, sides],
+    [code, name, description, iconPath, root, parentCodes, sideIds, serviceCodes, levelId, catalogue, isNew, id, catalogueState, sidesReady, sides, servicesReady, services, levelsReady, levelsEmpty, levels],
   )
   const liveErrors = useMemo(() => (submitted ? validateNodeType(draft) : {}), [submitted, draft])
   const errors = submitted ? { ...serverErrors, ...liveErrors } : serverErrors
@@ -512,12 +562,12 @@ function NodeTypeEditor() {
         const created = await post('/node-types', body)
         logger.info('node_type.admin_saved', { nodeTypeId: created.id, code: created.code })
         push('Node type created.', 'success')
-        navigate('/standard/node-types', { replace: true })
+        navigate(listPath(searchParams), { replace: true })
       } else {
         await put(`/node-types/${id}`, body)
         logger.info('node_type.admin_saved', { nodeTypeId: id, code: body.code })
         push('Node type saved.', 'success')
-        navigate('/standard/node-types', { replace: true })
+        navigate(listPath(searchParams), { replace: true })
       }
     } catch (error) {
       const fieldErrors = error?.fieldErrors || {}
@@ -532,12 +582,6 @@ function NodeTypeEditor() {
   }
 
   const askDelete = () => {
-    const holders = holdersOf(catalogue, { id: Number(id), code: code.trim().toUpperCase() })
-    if (holders.length) {
-      const names = holders.map((holder) => holder.name).join(', ')
-      push(`${names} still lists this type as an allowed parent. Edit ${holders.length === 1 ? 'that node type' : 'those node types'} first.`, 'error')
-      return
-    }
     setDeleting(true)
   }
 
@@ -546,7 +590,7 @@ function NodeTypeEditor() {
     try {
       await del(`/node-types/${id}`)
       push('Node type removed.', 'success')
-      navigate('/standard/node-types')
+      navigate(listPath(searchParams))
     } catch (error) {
       push(error?.message || 'The node type could not be removed.', 'error')
       setDeleting(false)
@@ -571,7 +615,7 @@ function NodeTypeEditor() {
           ) : null}
         </Alert>
       ) : null}
-      <StickyBack title={formModeTitle('Node Type', isNew)} onClick={() => navigate('/standard/node-types')} disabled={busy || busyDelete} />
+      <StickyBack title={formModeTitle('Node Type', isNew)} onClick={() => navigate(listPath(searchParams))} disabled={busy || busyDelete} />
 
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} useFlexGap sx={{ alignItems: { sm: 'flex-start' } }}>
         <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
@@ -579,7 +623,7 @@ function NodeTypeEditor() {
             multiple
             size="small"
             label="Sides"
-            options={[ALL_SIDES_OPTION, ...sides]}
+            options={[ALL_SIDES_OPTION, ...withStaleChoices(sides, sideIds).map((side) => ({ ...side, name: side.name || side.label }))]}
             value={allMultiDisplayValue(sideIds, ALL_SIDES)}
             onChange={(ids) => {
               noteEdit()
@@ -597,7 +641,7 @@ function NodeTypeEditor() {
             multiple
             size="small"
             label="Services"
-            options={[ALL_SERVICES_OPTION, ...services]}
+            options={[ALL_SERVICES_OPTION, ...withStaleChoices(services, serviceCodes)]}
             value={allMultiDisplayValue(serviceCodes, ALL_SERVICES)}
             onChange={(codes) => {
               noteEdit()
@@ -606,7 +650,7 @@ function NodeTypeEditor() {
             getOptionLabel={(row) => row.label}
             getOptionValue={(row) => String(row.id ?? row.code)}
             error={Boolean(servicesError)}
-            helperText={servicesError || ' '}
+            helperText={servicesError || (services.length ? ' ' : 'No Force services yet. All Services still works.')}
           />
         </Box>
       </Stack>
@@ -631,8 +675,7 @@ function NodeTypeEditor() {
           <SearchSelect
             size="small"
             label="Level"
-            clearLabel="None"
-            options={levels}
+            options={withStaleChoices(levels, levelId ? [levelId] : [])}
             value={levelId}
             onChange={(value) => {
               noteEdit()
@@ -642,10 +685,14 @@ function NodeTypeEditor() {
             getOptionValue={(row) => String(row.id)}
             error={Boolean(levelError)}
             helperText={levelError || ' '}
-            noOptionsText="No levels for this scope"
+            noOptionsText={levelsEmpty ? 'Create a Unit Level Type first.' : 'No levels for this side and Force service.'}
           />
         </Box>
       </Stack>
+      <FormControlLabel
+        control={<Switch checked={root} onChange={(event) => { noteEdit(); setRoot(event.target.checked) }} />}
+        label="Root Type"
+      />
       {isNew ? null : (
         <TextField
           label="Code"
@@ -708,9 +755,10 @@ function NodeTypeEditor() {
 
 export function NodeTypesListPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   return (
     <ExerciseLayout
-      actions={<CreateAction label="Create Node Type" onClick={() => navigate('/standard/node-types/new')} />}
+      actions={<CreateAction label="Create Node Type" onClick={() => navigate(createPath(searchParams))} />}
     >
       <NodeTypesList />
     </ExerciseLayout>

@@ -5,16 +5,17 @@ import { useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { IconPreview } from '../../shared/ui/IconPicker'
 import { useDockPlacement } from '../../shared/ui/ToolDock'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { placeableTypes } from './nodeRules'
 import { ORBAT_TYPE_DRAG } from './useOrbatPicture'
 
 /** Icon rail of placeable node types, opposite the dock. The name is the tooltip. */
-export function OrbatTypePalette({ types, nodes, iconTheme, homeSideId = null }) {
+export function OrbatTypePalette({ types, nodes, iconTheme, homeSideId = null, levels = [] }) {
   const theme = useTheme()
   const narrow = useMediaQuery(theme.breakpoints.down('md'))
   const edge = useDockPlacement((state) => state.edge)
   const [host, setHost] = useState(null)
-  const listed = placeableTypes(types, nodes, homeSideId)
+  const listed = sortAlpha(placeableTypes(types, nodes, homeSideId, levels), (type) => type.name)
   const alongTop = narrow || edge === 'bottom'
   const placement = alongTop ? 'bottom' : edge === 'start' ? 'left' : 'right'
 

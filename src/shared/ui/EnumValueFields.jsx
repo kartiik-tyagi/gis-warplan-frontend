@@ -5,6 +5,7 @@ import {
   Stack,
   TextField,
 } from '@mui/material'
+import { sortAlpha } from '../lib/alphaSort'
 import { EMPTY_LIST } from '../lib/empty'
 import { SearchSelect } from './SearchSelect'
 import { attrLabel } from './enumForm'
@@ -79,7 +80,7 @@ export function EnumValueFields({
           error={Boolean(errors.sideId)}
           helperText={errors.sideId || ' '}
         >
-          {sides.map((side) => (
+          {sortAlpha(sides, (side) => side.name).map((side) => (
             <MenuItem key={side.id} value={String(side.id)}>
               {side.name}
             </MenuItem>

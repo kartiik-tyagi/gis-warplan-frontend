@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material'
 import { createEnumChoice, getEnumListMeta } from '../api/enumChoices'
 import { get } from '../api/http'
+import { sortAlpha } from '../lib/alphaSort'
 import { EMPTY_LIST } from '../lib/empty'
 import { useToastStore } from '../../features/feedback/useToastStore'
 import { EnumSelect } from './EnumSelect'
@@ -64,7 +65,7 @@ export function EnumChoiceField({
         if (found.sideSpecific) {
           const allSides = (await get('/sides')) || EMPTY_LIST
           if (!live) return
-          countrySides = allSides.filter((side) => side.kind === 'side')
+          countrySides = sortAlpha(allSides.filter((side) => side.kind === 'side'), (side) => side.name)
           setSides(countrySides)
           if (!sideId && countrySides.length === 1) {
             setDraftSideId(String(countrySides[0].id))

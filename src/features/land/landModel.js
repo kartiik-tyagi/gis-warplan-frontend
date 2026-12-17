@@ -92,7 +92,7 @@ export function resourceForUnitType(land, unitTypeId) {
  * @param {object} land
  * @param {{ weapons?: Array<{ id: string, service?: string }> } | null} [arsenal]
  */
-export function validateLandBook(land, arsenal = null) {
+export function validateLandBook(land, arsenal = null, landServiceId = null) {
   const next = {
     unitResources: Array.isArray(land?.unitResources) ? land.unitResources : [],
     operations: Array.isArray(land?.operations) ? land.operations : [],
@@ -100,7 +100,7 @@ export function validateLandBook(land, arsenal = null) {
 
   const landWeaponIds = new Set(
     (arsenal?.weapons || [])
-      .filter((row) => String(row.service || '').toUpperCase() === 'LAND')
+      .filter((row) => landServiceId == null || String(row.service) === String(landServiceId))
       .map((row) => String(row.id)),
   )
 

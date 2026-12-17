@@ -32,7 +32,7 @@ function TreeRow({ node, depth, ctx }) {
   const type = ctx.nodeTypes.get(node.nodeTypeId)
   const marked = ctx.userByNode.get(node.id)
   const user = marked && typeof marked === 'object' ? marked.name : marked
-  const dropOk = ctx.dragId && canReparent(ctx.nodes, ctx.dragId, node.id)
+  const dropOk = ctx.dragId && ctx.dropAllowed(ctx.dragId, node.id)
   const over = ctx.overId === node.id && dropOk
 
   return (
@@ -131,7 +131,7 @@ function TreeRow({ node, depth, ctx }) {
  * Hierarchical ORBAT tree (no extra dependency): expand/collapse, select, drag to reparent,
  * keyboard (arrows, F2 edit, Delete, Insert/+ add child, Shift+F10 menu).
  */
-export function OrbatTree({ nodes, nodeTypes, sidesById, selectedId, onSelect, expanded, setExpanded, editable, onContextMenu, onMove, onAction, userByNode, iconTheme }) {
+export function OrbatTree({ nodes, nodeTypes, sidesById, selectedId, onSelect, expanded, setExpanded, editable, onContextMenu, onMove, onAction, userByNode, iconTheme, dropAllowed = (id, parentId) => canReparent(nodes, id, parentId) }) {
   const { children, roots, byId } = useMemo(() => indexNodes(nodes), [nodes])
   const [dragId, setDragId] = useState(null)
   const [overId, setOverId] = useState(null)
@@ -236,6 +236,7 @@ export function OrbatTree({ nodes, nodeTypes, sidesById, selectedId, onSelect, e
     onSelect,
     onContextMenu,
     onMove: move,
+    dropAllowed,
   }
 
   return (

@@ -14,6 +14,7 @@ import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
 import { del, get, post, put } from '../../shared/api/http'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
@@ -105,8 +106,8 @@ function TeamsList() {
 
   if (!sides) return <LoadingState label="Loading sides" />
 
-  const countries = sides.filter((side) => side.kind !== 'alliance')
-  const alliances = sides.filter((side) => side.kind === 'alliance')
+  const countries = sortAlpha(sides.filter((side) => side.kind !== 'alliance'), (side) => side.name)
+  const alliances = sortAlpha(sides.filter((side) => side.kind === 'alliance'), (side) => side.name)
 
   return (
     <Stack spacing={1.25}>

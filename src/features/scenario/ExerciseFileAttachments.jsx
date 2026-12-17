@@ -6,6 +6,7 @@ import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined'
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { del, get, httpBlob, postForm } from '../../shared/api/http'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { IconAction } from '../../shared/ui/IconAction'
 
 export const EXERCISE_FILE_ACCEPT = '.txt,.doc,.docx,.pdf,.jpg,.jpeg,.png,.gif,.webp'
@@ -265,7 +266,7 @@ export function ExerciseFileAttachments({
   }
 
   const write = canWrite && !disabled
-  const shown = pendingMode
+  const shown = sortAlpha(pendingMode
     ? pending.map((file, index) => ({
       key: `pending-${index}`,
       name: file.name,
@@ -277,7 +278,7 @@ export function ExerciseFileAttachments({
       name: file.displayName,
       stored: file,
       previewable: canPreviewKind(file.displayName),
-    }))
+    })), (item) => item.name)
 
   return (
     <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper', p: 2 }}>

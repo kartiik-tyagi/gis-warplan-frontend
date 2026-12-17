@@ -18,6 +18,7 @@ import { ApiError } from '../../shared/api/errors'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { del, get, post, put } from '../../shared/api/http'
 import { loadMoonPhases } from '../../shared/api/moonPhases'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { formatDateTime, fromDateTimeLocal, toDateTimeLocal } from '../../shared/lib/formatDateTime'
 import { logger } from '../../shared/lib/logger'
@@ -204,7 +205,7 @@ function ExerciseCrud({ noun, listPath, itemPath, deactivatePath, empty, toBody,
           variant={selectedId === 'new' ? 'contained' : 'icon'}
         />
         <List dense disablePadding sx={{ border: 1, borderColor: 'divider', borderRadius: 1, maxHeight: 360, overflow: 'auto' }}>
-          {items.map((item) => (
+          {sortAlpha(items, (item) => item.name).map((item) => (
             <ListItemButton key={item.id} selected={item.id === selectedId} onClick={() => reset(item)} disabled={busy}>
               <ListItemText
                 primary={primary(item)}
@@ -452,6 +453,7 @@ export function GameAdminPanel() {
               size="small"
               label="Moon Phase"
               clearLabel="None"
+              sort={false}
               options={phases}
               value={form.moonphases}
               onChange={(id) => change('moonphases', id)}

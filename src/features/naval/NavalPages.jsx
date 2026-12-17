@@ -21,6 +21,7 @@ import { WeaponPackageEditor } from '../../shared/ui/WeaponPackageEditor'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
 import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { get } from '../../shared/api/http'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
@@ -29,7 +30,7 @@ import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/function
 import { useSessionStore } from '../session/useSessionStore'
 import { ServiceArsenalList } from '../arsenal/ArsenalPages'
 import { loadArsenalBook } from '../arsenal/arsenalApi'
-import { weaponsForService } from '../arsenal/arsenalModel'
+import { forceServiceIdForBook, weaponsForService } from '../arsenal/arsenalModel'
 import { loadNavalBook, saveNavalBook } from './navalApi'
 import {
   assertUniqueNavalWeapons,
@@ -311,7 +312,7 @@ function NavalSideBook({ sideId, tab, canEdit, onOpen }) {
   return (
     <Stack spacing={0.75}>
       {!rows.length ? <Typography variant="body2" color="text.secondary">No entries yet.</Typography> : null}
-      {rows.map((row) => (
+      {sortAlpha(rows, (row) => row.name).map((row) => (
         <EntityCard
           key={row.id}
           title={row.name}
@@ -393,17 +394,18 @@ function CatalogueEditor({ kind }) {
     let live = true
     ;(async () => {
       try {
-        const [loaded, enumChoices, arsenalLoaded] = await Promise.all([
+        const [loaded, enumChoices, arsenalLoaded, forceServices] = await Promise.all([
           loadNavalBook(sideId),
           listEnumChoices(def.enumKey, sideId),
           armed ? loadArsenalBook(sideId) : Promise.resolve({ arsenal: { weapons: [] } }),
+          armed ? listEnumChoices('force-service').catch(() => EMPTY_LIST) : Promise.resolve(EMPTY_LIST),
         ])
         if (!live) return
         setOrbat(loaded.orbat)
         setNaval(loaded.naval)
         setChoices(enumChoices)
         setArsenal(arsenalLoaded.arsenal)
-        setNavalWeapons(armed ? weaponsForService(arsenalLoaded.arsenal, 'NAVAL') : EMPTY_LIST)
+        setNavalWeapons(armed ? weaponsForService(arsenalLoaded.arsenal, forceServiceIdForBook(forceServices, 'NAVAL')) : EMPTY_LIST)
         const existing = (loaded.naval[def.key] || []).find((row) => String(row.id) === String(id))
         const blank = { id: uid(def.prefix), name: '', short_name: '', potential: 0, weapons: [] }
         blank[def.enumField] = enumChoices[0]?.id || ''

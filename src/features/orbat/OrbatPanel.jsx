@@ -45,7 +45,7 @@ import * as api from './orbatApi'
 import { ForceDialog, MarkAsUserDialog, PlayingSideDialog } from './OrbatDialogs'
 import { asTheme } from '../admin/themeChoices'
 import { NodeFormDialog } from './NodeFormDialog'
-import { childAllowed } from './nodeRules'
+import { childAllowed, placementReason, subtreePlacementError } from './nodeRules'
 import { OrbatMapChrome } from './OrbatMapChrome'
 import { OrbatTypePalette } from './OrbatTypePalette'
 import { refreshSituation } from '../situation/useSituation'
@@ -56,7 +56,7 @@ import { applySideIconColor } from '../../shared/icons/iconTheme'
 import { createAppTheme } from '../../shared/theme/createAppTheme'
 import { SIDE_ICON_COLOR_FALLBACK } from '../../shared/ui/SideIconColorField'
 import { OrbatTree } from './OrbatTree'
-import { addChild, descendantIds, indexNodes, nodesOf, removeSubtree, reparent, sameNodes, updateNode } from './orbatDoc'
+import { addChild, canReparent, descendantIds, indexNodes, nodesOf, removeSubtree, reparent, sameNodes, updateNode } from './orbatDoc'
 import { AirAllotmentPanel } from '../air/AirAllotmentPanel'
 import {
   AIRBASE_CODE,
@@ -165,6 +165,7 @@ export default function OrbatPanel() {
   const [tab, setTab] = useState(showStandard ? 'standard' : 'playing')
   const [sides, setSides] = useState(null)
   const [nodeTypes, setNodeTypes] = useState(() => new Map())
+  const [unitLevels, setUnitLevels] = useState([])
   const [roles, setRoles] = useState(EMPTY_LIST)
   const [themes, setThemes] = useState(EMPTY_LIST)
   const [scenarios, setScenarios] = useState(session?.scenarios || EMPTY_LIST)
@@ -272,6 +273,7 @@ export default function OrbatPanel() {
       })
       .catch((error) => live && setLoadError(error?.message || 'The sides could not be loaded.'))
     soft(api.listNodeTypes(), (rows) => setNodeTypes(new Map(rows.map((type) => [type.id, type]))))
+    soft(get('/unit-level-types'), (rows) => setUnitLevels(Array.isArray(rows) ? rows : []))
     if (canMark) soft(api.listRoles(), (rows) => setRoles(rolesForAssignmentPicker(rows)))
     soft(get('/themes'), (rows) => setThemes(rows.map(asTheme)))
     if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_SCENARIO)) {
@@ -578,6 +580,13 @@ export default function OrbatPanel() {
       setNodes((current) => applyLandSync(updateNode(current, dialog.id, values)))
     } else {
       const under = parentId || dialog.id
+      const parentNode = index.byId.get(under)
+      const type = nodeTypes.get(values.nodeTypeId) || nodeTypes.get(Number(values.nodeTypeId))
+      const reason = placementReason(type, parentNode, nodes, values.homeSideId ?? homeSideNumeric, unitLevels, [...nodeTypes.values()])
+      if (reason) {
+        push(reason, 'warning')
+        return
+      }
       const result = addChild(nodes, under, values)
       setNodes(applyLandSync(result.nodes))
       setSelectedId(result.node.id)
@@ -691,6 +700,13 @@ export default function OrbatPanel() {
   const homeSideNumeric = tab === 'standard' ? Number(sideId) : record?.sideId
 
   const addNode = async ({ name, nodeTypeId }) => {
+    const parentNode = index.byId.get(dialog.id)
+    const type = nodeTypes.get(nodeTypeId) || nodeTypes.get(Number(nodeTypeId))
+    const reason = placementReason(type, parentNode, nodes, homeSideNumeric, unitLevels, [...nodeTypes.values()])
+    if (reason) {
+      push(reason, 'warning')
+      return
+    }
     const result = addChild(nodes, dialog.id, { name, nodeTypeId, homeSideId: homeSideNumeric })
     setNodes(applyLandSync(result.nodes))
     setSelectedId(result.node.id)
@@ -711,11 +727,26 @@ export default function OrbatPanel() {
     setDialog(null)
   }
 
+  const placementTypes = useMemo(() => [...nodeTypes.values()], [nodeTypes])
+  const dropAllowed = (id, parentId) => {
+    if (!canReparent(nodes, id, parentId)) return false
+    const node = index.byId.get(id)
+    const parent = index.byId.get(parentId)
+    if (!childAllowed(nodeTypes, node, parent, node?.homeSideId ?? homeSideNumeric, nodes, unitLevels)) return false
+    return !subtreePlacementError(nodes, id, parentId, placementTypes, unitLevels, node?.homeSideId ?? homeSideNumeric)
+  }
+
   const moveNode = (id, parentId) => {
     const node = index.byId.get(id)
     const parent = index.byId.get(parentId)
-    if (!childAllowed(nodeTypes, node, parent, node?.homeSideId ?? homeSideNumeric)) {
-      push('That type cannot sit under the chosen parent.', 'warning')
+    if (!childAllowed(nodeTypes, node, parent, node?.homeSideId ?? homeSideNumeric, nodes, unitLevels)) {
+      const type = nodeTypes.get(node?.nodeTypeId) || nodeTypes.get(Number(node?.nodeTypeId))
+      push(placementReason(type, parent, nodes, node?.homeSideId ?? homeSideNumeric, unitLevels, placementTypes) || 'That type cannot sit under the chosen parent.', 'warning')
+      return
+    }
+    const blocked = subtreePlacementError(nodes, id, parentId, placementTypes, unitLevels, node?.homeSideId ?? homeSideNumeric)
+    if (blocked) {
+      push(blocked, 'warning')
       return
     }
     setNodes((current) => applyLandSync(reparent(current, id, parentId)))
@@ -726,6 +757,20 @@ export default function OrbatPanel() {
     setSaving(true)
     setSaveError('')
     const savingNodes = applyLandSync(nodeList || nodes)
+    const illegal = savingNodes.find((node) => {
+      const parent = node.parentId ? savingNodes.find((item) => String(item.id) === String(node.parentId)) : null
+      const type = nodeTypes.get(node.nodeTypeId) || nodeTypes.get(Number(node.nodeTypeId))
+      return Boolean(placementReason(type, parent, savingNodes, node.homeSideId ?? homeSideNumeric, unitLevels, placementTypes))
+    })
+    if (illegal) {
+      const parent = illegal.parentId ? savingNodes.find((item) => String(item.id) === String(illegal.parentId)) : null
+      const type = nodeTypes.get(illegal.nodeTypeId) || nodeTypes.get(Number(illegal.nodeTypeId))
+      const reason = placementReason(type, parent, savingNodes, illegal.homeSideId ?? homeSideNumeric, unitLevels, placementTypes)
+      const message = `${illegal.name}: ${reason}`
+      setSaveError(message)
+      push(message, 'error')
+      return null
+    }
     try {
       let nextMetadata = metadata
       if (tab === 'standard') {
@@ -1221,6 +1266,7 @@ export default function OrbatPanel() {
                           else guard(open)
                         }}
                         onMove={treeEditable ? moveNode : () => {}}
+                        dropAllowed={treeEditable ? dropAllowed : undefined}
                         onAction={onTreeAction}
                         userByNode={userByNode}
                         iconTheme={treeTheme}
@@ -1242,6 +1288,7 @@ export default function OrbatPanel() {
           nodes={nodes}
           iconTheme={pictureTheme}
           homeSideId={tab === 'standard' ? homeSideNumeric : null}
+          levels={unitLevels}
         />
       ) : null}
       <Menu
@@ -1282,6 +1329,7 @@ export default function OrbatPanel() {
         arsenalBook={arsenalBook}
         navalBook={navalBook}
         landUnitTypeOptions={landUnitTypeOptions}
+        levels={unitLevels}
         canAddEnum={hasFunctionality(functionalities, FunctionalityCodes.MANAGE_ENUMS)}
         sideId={sideId}
         homeSideId={

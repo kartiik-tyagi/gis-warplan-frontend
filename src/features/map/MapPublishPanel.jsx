@@ -35,6 +35,7 @@ import { IconAction } from '../../shared/ui/IconAction'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { del, get, post, postForm, put } from '../../shared/api/http'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
@@ -747,7 +748,7 @@ export function MapImportPage() {
 
   useEffect(() => { if (serverId) refresh() }, [serverId])
 
-  const allRows = tab === 0 ? (discover?.layers || []) : (discover?.layerGroups || [])
+  const allRows = sortAlpha(tab === 0 ? (discover?.layers || []) : (discover?.layerGroups || []), (row) => row.name)
   const query = search.trim().toLowerCase()
   const filteredRows = useMemo(() => {
     if (!query) return allRows

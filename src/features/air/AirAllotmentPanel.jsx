@@ -19,6 +19,7 @@ import {
   remainingPool,
   setAllotment,
 } from './airModel'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 
 function QtyField({ label, helper, value, max, disabled, onCommit }) {
   const [text, setText] = useState(String(value ?? 0))
@@ -58,12 +59,13 @@ export function AirAllotmentPanel({ node, air, editable, onChange, onBack }) {
         .filter((row) => String(row.airbaseNodeId) === String(node.id))
         .map((row) => String(row.typeId)),
     ])
-    return [...ids].map((typeId) => {
+    const built = [...ids].map((typeId) => {
       const type = (air.aircraft || []).find((row) => String(row.id) === typeId)
       const held = holdingQty(air.holdings.aircraft, typeId)
       const here = allottedQty(air.aircraftAllotments, typeId, node.id)
       return { typeId, type, held, here }
     }).filter((row) => row.held > 0 || row.here > 0)
+    return sortAlpha(built, (row) => row.type?.short_name || row.type?.name || '')
   }, [air, node.id])
 
   const weaponRows = useMemo(() => {
@@ -73,12 +75,13 @@ export function AirAllotmentPanel({ node, air, editable, onChange, onBack }) {
         .filter((row) => String(row.airbaseNodeId) === String(node.id))
         .map((row) => String(row.typeId)),
     ])
-    return [...ids].map((typeId) => {
+    const built = [...ids].map((typeId) => {
       const type = (air.weapons || []).find((row) => String(row.id) === typeId)
       const held = holdingQty(air.holdings.weapons, typeId)
       const here = allottedQty(air.weaponAllotments, typeId, node.id)
       return { typeId, type, held, here }
     }).filter((row) => row.held > 0 || row.here > 0)
+    return sortAlpha(built, (row) => row.type?.name || '')
   }, [air, node.id])
 
   const setAircraft = (typeId, quantity) => {

@@ -18,6 +18,7 @@ import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
 import { titleCase } from '../../shared/lib/titleCase'
 import { del, get, post, put } from '../../shared/api/http'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
@@ -86,7 +87,7 @@ function ThemesList() {
         </Box>
       ) : (
         <Stack spacing={0.75}>
-          {rows.map((row) => (
+          {sortAlpha(rows, (row) => row.name).map((row) => (
             <EntityCard
               key={row.id}
               title={row.name}

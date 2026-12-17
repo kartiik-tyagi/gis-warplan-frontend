@@ -1,3 +1,4 @@
+import { sortAlpha } from '../lib/alphaSort'
 import { get, post } from './http'
 
 /**
@@ -37,7 +38,7 @@ export async function listEnumDefs() {
   if (!listsPending) {
     listsPending = get('/enums')
       .then((rows) => {
-        listsCache = Array.isArray(rows) ? rows : []
+        listsCache = sortAlpha(Array.isArray(rows) ? rows : [], (row) => row.label)
         return listsCache
       })
       .finally(() => {
@@ -73,9 +74,7 @@ export function enumUsesSide(listKey) {
 
 /** A to Z by label, ignoring case. */
 export function sortEnumChoices(rows) {
-  return [...(rows || [])].sort((a, b) =>
-    String(a.label || '').localeCompare(String(b.label || ''), undefined, { sensitivity: 'base' }),
-  )
+  return sortAlpha(rows, (row) => row.label)
 }
 
 function sideQuery(listKey, sideId) {

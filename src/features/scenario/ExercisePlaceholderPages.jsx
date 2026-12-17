@@ -20,6 +20,7 @@ import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/function
 import { isSideBound, primarySideId } from '../../shared/auth/sessionScope'
 import { del, get, post, put } from '../../shared/api/http'
 import { formatDateTime } from '../../shared/lib/formatDateTime'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { CollapsibleField } from '../../shared/ui/CollapsibleField'
 import { CreateAction } from '../../shared/ui/CreateAction'
@@ -1084,7 +1085,7 @@ export function TheatreInstructionsPage() {
                           {formatDateTime(item.issueDateTime)}
                         </Typography>
                       ) : null}
-                      {(item.addressees || []).map((row) => (
+                      {sortAlpha(item.addressees || [], (row) => row.label || row.playingNodeId).map((row) => (
                         <Chip key={row.playingNodeId || row.label} size="small" label={row.label || row.playingNodeId} />
                       ))}
                     </Stack>

@@ -23,6 +23,7 @@ import {
 } from '../../shared/api/assets'
 import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
 import { isSvgPath } from '../../shared/icons/svgDocument'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { logger } from '../../shared/lib/logger'
 import { IconAction } from '../../shared/ui/IconAction'
 import { LoadingState } from '../../shared/ui/LoadingState'
@@ -287,7 +288,7 @@ export function IconsAdminPanel() {
             </Stack>
           ) : null}
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 1 }}>
-            {rows.map((row) => (
+            {sortAlpha(rows, (row) => row.label || row.name).map((row) => (
               <Button key={row.id} variant={chosen?.id === row.id ? 'contained' : 'outlined'} onClick={() => setChosen(row)} sx={{ flexDirection: 'column', minHeight: 96, textTransform: 'none' }}>
                 {section === 'icon' || section === 'image' ? <IconPreview path={row.path} size={36} alt={row.label || row.name} /> : null}
                 <Typography variant="caption" noWrap sx={{ maxWidth: '100%' }}>{row.label || row.name}</Typography>

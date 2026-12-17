@@ -5,6 +5,7 @@ import { SearchSelect } from './SearchSelect'
 import { IconAction } from './IconAction'
 import { numOrEmpty } from './stdForm'
 import { weaponById } from '../../features/arsenal/arsenalModel'
+import { sortAlpha } from '../lib/alphaSort'
 
 function softNonNeg(value) {
   const number = Number(value)
@@ -63,7 +64,7 @@ export function WeaponPackageEditor({
       onWarn?.('All weapons are already on this template. Change Qty on an existing row.')
       return
     }
-    onChange?.([...(weapons || []), { weaponId: unused[0].id, quantity: 1 }])
+    onChange?.([...(weapons || []), { weaponId: sortAlpha(unused, (weapon) => weapon.name)[0].id, quantity: 1 }])
   }
 
   return (
@@ -81,7 +82,7 @@ export function WeaponPackageEditor({
       {!arsenalWeapons.length ? (
         <Typography variant="body2" color="text.secondary">{emptyHint}</Typography>
       ) : null}
-      {(weapons || []).map((row, index) => (
+      {sortAlpha((weapons || []).map((row, index) => ({ row, index })), ({ row }) => weaponById(arsenal, row.weaponId)?.name || '').map(({ row, index }) => (
         <Stack key={`${row.weaponId || 'empty'}-${index}`} direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: 'center' }}>
           <Box sx={{ flex: 1, width: '100%' }}>
             <SearchSelect

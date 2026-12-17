@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Box, Stack } from '@mui/material'
 import { PagedTabBar } from './PagedTabBar'
 import { SearchSelect } from './SearchSelect'
@@ -6,6 +6,7 @@ import { EnumSelect } from './EnumSelect'
 import { isShortEnum } from './stdForm'
 import { ExerciseLayout } from '../../features/scenario/ExerciseLayout'
 import { useSessionStore } from '../../features/session/useSessionStore'
+import { sortAlpha } from '../lib/alphaSort'
 import { isSideBound, primarySideId } from '../auth/sessionScope'
 
 /**
@@ -26,21 +27,22 @@ export function StandardDataHub({
   const session = useSessionStore((state) => state.session)
   const bound = isSideBound(session)
   const boundId = primarySideId(session)
-  const hideSidePicker = bound || sides.length <= 1
-  const SideControl = isShortEnum(sides) ? EnumSelect : SearchSelect
+  const orderedSides = useMemo(() => sortAlpha(sides, (side) => side.name), [sides])
+  const hideSidePicker = bound || orderedSides.length <= 1
+  const SideControl = isShortEnum(orderedSides) ? EnumSelect : SearchSelect
 
   useEffect(() => {
-    if (!sides.length || !onSideChange) return
+    if (!orderedSides.length || !onSideChange) return
     if (bound && boundId) {
-      if (String(sideId) !== boundId && sides.some((side) => String(side.id) === boundId)) {
+      if (String(sideId) !== boundId && orderedSides.some((side) => String(side.id) === boundId)) {
         onSideChange(boundId)
-      } else if (!sideId && sides.length === 1) {
-        onSideChange(String(sides[0].id))
+      } else if (!sideId && orderedSides.length === 1) {
+        onSideChange(String(orderedSides[0].id))
       }
       return
     }
-    if (!sideId && sides.length === 1) onSideChange(String(sides[0].id))
-  }, [bound, boundId, sideId, sides, onSideChange])
+    if (!sideId && orderedSides.length === 1) onSideChange(String(orderedSides[0].id))
+  }, [bound, boundId, sideId, orderedSides, onSideChange])
 
   return (
     <ExerciseLayout actions={canEdit && sideId ? createAction : null}>
@@ -50,7 +52,7 @@ export function StandardDataHub({
             <SideControl
               size="small"
               label="Side"
-              options={sides}
+              options={orderedSides}
               value={sideId}
               onChange={onSideChange}
               getOptionLabel={(side) => side.name}

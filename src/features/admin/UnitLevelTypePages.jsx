@@ -9,6 +9,8 @@ import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { del, get, post, put } from '../../shared/api/http'
+import { listEnumChoices } from '../../shared/api/enumChoices'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
@@ -57,7 +59,7 @@ export function UnitLevelTypeListPage() {
         const [list, sideRows, serviceRows] = await Promise.all([
           get('/unit-level-types'),
           get('/sides').catch(() => EMPTY_LIST),
-          get('/enums/services/choices').catch(() => EMPTY_LIST),
+          listEnumChoices('force-service').catch(() => EMPTY_LIST),
         ])
         if (!live) return
         setRows(list || EMPTY_LIST)
@@ -73,13 +75,13 @@ export function UnitLevelTypeListPage() {
   }, [push])
 
   const metaOf = (row) => {
-    const range = row.maxLevel != null ? `Level ${row.minLevel}–${row.maxLevel}` : `Level ${row.minLevel}+`
-    const svc = (row.services || []).length ? row.services.map((id) => serviceName(services, id)).join(', ') : 'All services'
-    const side = (row.sides || []).length ? row.sides.map((id) => sideName(sides, id)).join(', ') : 'All sides'
+    const range = row.maxLevel != null ? `Depth ${row.maxLevel}–${row.minLevel}` : `Depth 1–${row.minLevel}`
+    const svc = (row.services || []).length ? sortAlpha(row.services.map((id) => serviceName(services, id)).filter(Boolean)).join(', ') : 'All services'
+    const side = (row.sides || []).length ? sortAlpha(row.sides.map((id) => sideName(sides, id)).filter(Boolean)).join(', ') : 'All sides'
     return `${range} · ${svc} · ${side}`
   }
 
-  const visible = useMemo(() => (rows || EMPTY_LIST).filter((row) => matches(row.name, query)), [rows, query])
+  const visible = useMemo(() => sortAlpha((rows || EMPTY_LIST).filter((row) => matches(row.name, query)), (row) => row.name), [rows, query])
 
   if (!rows) return <LoadingState label="Loading unit level types" />
 
@@ -136,7 +138,7 @@ export function UnitLevelTypeEditorPage() {
       try {
         const [sideRows, serviceRows] = await Promise.all([
           get('/sides').catch(() => EMPTY_LIST),
-          get('/enums/services/choices').catch(() => EMPTY_LIST),
+          listEnumChoices('force-service').catch(() => EMPTY_LIST),
         ])
         if (!live) return
         setSides((Array.isArray(sideRows) ? sideRows : EMPTY_LIST).filter((side) => side.kind === 'side'))
@@ -167,11 +169,13 @@ export function UnitLevelTypeEditorPage() {
     if (!name.trim()) next.name = 'Enter a name.'
     const min = Number(minLevel)
     if (minLevel === '' || !Number.isInteger(min)) next.minLevel = 'Enter a whole-number minimum level.'
+    else if (min < 0) next.minLevel = 'Minimum level cannot be negative.'
     let max = null
     if (maxLevel !== '') {
       max = Number(maxLevel)
       if (!Number.isInteger(max)) next.maxLevel = 'Maximum level must be a whole number.'
-      else if (Number.isInteger(min) && max < min) next.maxLevel = 'Maximum level must be at least the minimum level.'
+      else if (max < 0) next.maxLevel = 'Maximum level cannot be negative.'
+      else if (Number.isInteger(min) && max > min) next.maxLevel = 'Maximum level must be at most the minimum level.'
     }
     setErrors(next)
     if (Object.keys(next).length) {
@@ -258,12 +262,12 @@ export function UnitLevelTypeEditorPage() {
           getOptionLabel={(service) => service.label}
           getOptionValue={(service) => String(service.id ?? service.code)}
           helperText="Empty = all services"
-          noOptionsText="No services"
+          noOptionsText="No Force services"
         />
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} useFlexGap>
           <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
             <TextField
-              label="Min level"
+              label="Min (deepest depth)"
               required
               type="number"
               size="small"
@@ -277,7 +281,7 @@ export function UnitLevelTypeEditorPage() {
           </Box>
           <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
             <TextField
-              label="Max level (optional)"
+              label="Max (shallowest depth, optional)"
               type="number"
               size="small"
               fullWidth

@@ -1,6 +1,7 @@
 import { Box, Stack, TextField, Typography } from '@mui/material'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { IconAction } from './IconAction'
+import { sortAlpha } from '../lib/alphaSort'
 import { numOrEmpty } from './stdForm'
 
 /**
@@ -26,7 +27,7 @@ export function QtyMatrix({
         <Typography variant="body2" color="text.secondary">{emptyLabel}</Typography>
       ) : (
         <Stack spacing={0.5}>
-          {rows.map((row) => (
+          {sortAlpha(rows, (row) => row.label).map((row) => (
             <Box
               key={row.id}
               sx={{

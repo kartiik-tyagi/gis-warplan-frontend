@@ -22,8 +22,9 @@ import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { SideIconColorField, SIDE_ICON_COLOR_FALLBACK } from '../../shared/ui/SideIconColorField'
 import { LocationFields } from '../../shared/map/LocationFields'
 import { roundCoordinate, useLocationPick } from '../../shared/map/useLocationPick'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { titleCase } from '../../shared/lib/titleCase'
-import { allowedChildren, fieldsOf, parentsForType } from './nodeRules'
+import { allowedChildren, fieldsOf, parentsForType, placementReason } from './nodeRules'
 import { submarinePotentialOf, surfacePotentialOf } from '../naval/navalModel'
 
 const ROLLUP_KEYS = new Set(['rollup_a_vehicles', 'rollup_b_vehicles', 'rollup_other_vehicles'])
@@ -160,6 +161,7 @@ export function NodeFormDialog({
   sideId = null,
   homeSideId = null,
   nodes = [],
+  levels = [],
   chooseParent = false,
   suggestedParentId = null,
   side = null,
@@ -168,13 +170,12 @@ export function NodeFormDialog({
   onClose,
   onSubmit,
 }) {
-  const parentType = types.find((type) => String(type.id) === String(parent?.nodeTypeId)) || null
   const scopeSideId = homeSideId ?? parent?.homeSideId ?? sideId
   const choices = useMemo(() => {
     if (initial) return types.filter((type) => String(type.id) === String(initial.nodeTypeId))
     if (chooseParent && presetTypeId) return types.filter((type) => String(type.id) === String(presetTypeId))
-    return allowedChildren(types, parentType, scopeSideId)
-  }, [types, parentType, initial, chooseParent, presetTypeId, scopeSideId])
+    return allowedChildren(types, parent, nodes, scopeSideId, levels)
+  }, [types, parent, nodes, initial, chooseParent, presetTypeId, scopeSideId, levels])
   const [typeId, setTypeId] = useState('')
   const [parentChoice, setParentChoice] = useState('')
   const [iconPath, setIconPath] = useState('')
@@ -202,7 +203,7 @@ export function NodeFormDialog({
     setSideThemeId(side?.themeId == null ? '' : String(side.themeId))
     const next = emptyValues(start, initial || preset)
     if (chooseParent && start) {
-      const options = parentsForType(start, nodes, types, scopeSideId)
+      const options = parentsForType(start, nodes, types, scopeSideId, levels)
       const suggested = options.some((node) => node.id === suggestedParentId)
         ? suggestedParentId
         : (options.length === 1 ? options[0].id : '')
@@ -213,13 +214,13 @@ export function NodeFormDialog({
     setValues(next)
     setError('')
     setTab(0)
-  }, [open, initial, preset, presetTypeId, parent, choices, types, chooseParent, nodes, suggestedParentId, side, scopeSideId])
+  }, [open, initial, preset, presetTypeId, parent, choices, types, chooseParent, nodes, suggestedParentId, side, scopeSideId, levels])
 
   const setField = (key, value) => setValues((current) => ({ ...current, [key]: value }))
   const picking = useLocationPick((state) => state.armed)
   const parentOptions = useMemo(
-    () => (chooseParent ? parentsForType(type, nodes, types, scopeSideId) : []),
-    [chooseParent, type, nodes, types, scopeSideId],
+    () => (chooseParent ? sortAlpha(parentsForType(type, nodes, types, scopeSideId, levels), (node) => node.name) : []),
+    [chooseParent, type, nodes, types, scopeSideId, levels],
   )
   const sideThemeOptions = useMemo(() => {
     if (!side) return []
@@ -239,9 +240,20 @@ export function NodeFormDialog({
       return
     }
     if (!type) {
-      setError('Choose a node type.')
+      setError(choices.length ? 'Choose a node type.' : 'Nothing with a matching Level, side, and Force service can sit here.')
       setTab(0)
       return
+    }
+    if (!initial) {
+      const parentNode = chooseParent
+        ? nodes.find((node) => String(node.id) === String(parentChoice))
+        : parent
+      const reason = placementReason(type, parentNode, nodes, scopeSideId, levels, types)
+      if (reason) {
+        setError(reason)
+        setTab(0)
+        return
+      }
     }
     if (!String(values.name || '').trim()) {
       setError('Enter a name.')
@@ -375,11 +387,7 @@ export function NodeFormDialog({
                 <TextField
                   error
                   size="small"
-                  value={
-                    parentType
-                      ? `Nothing can sit under ${parentType.name} yet.`
-                      : 'This node has no type.'
-                  }
+                  value="Nothing with a matching Level, side, and Force service can sit here."
                   slotProps={{ input: { readOnly: true } }}
                 />
               )}

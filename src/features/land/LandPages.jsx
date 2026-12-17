@@ -20,6 +20,7 @@ import { WeaponPackageEditor } from '../../shared/ui/WeaponPackageEditor'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
 import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { get } from '../../shared/api/http'
+import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
@@ -29,7 +30,7 @@ import { useSessionStore } from '../session/useSessionStore'
 import { loadLandBook, saveLandBook } from './landApi'
 import { loadArsenalBook } from '../arsenal/arsenalApi'
 import { ServiceArsenalList } from '../arsenal/ArsenalPages'
-import { weaponsForService } from '../arsenal/arsenalModel'
+import { forceServiceIdForBook, weaponsForService } from '../arsenal/arsenalModel'
 import {
   assertUniqueResourceWeapons,
   emptyLandBook,
@@ -177,7 +178,7 @@ function LandSideBook({ sideId, tab, canEdit, onOpenResource, onOpenOperation, o
     return (
     <Stack spacing={0.75}>
       {!land.unitResources.length ? <Typography variant="body2" color="text.secondary">No unit resource templates yet.</Typography> : null}
-      {land.unitResources.map((row) => (
+      {sortAlpha(land.unitResources, (row) => labelOfChoice(unitTypes, row.unitTypeId) || 'Unit type').map((row) => (
         <EntityCard
           key={row.id}
           title={labelOfChoice(unitTypes, row.unitTypeId) || 'Unit type'}
@@ -193,7 +194,7 @@ function LandSideBook({ sideId, tab, canEdit, onOpenResource, onOpenOperation, o
   return (
     <Stack spacing={0.75}>
       {!land.operations.length ? <Typography variant="body2" color="text.secondary">No land operations yet.</Typography> : null}
-      {land.operations.map((row) => (
+      {sortAlpha(land.operations, (row) => row.name).map((row) => (
         <EntityCard
           key={row.id}
           title={row.name}
@@ -227,17 +228,18 @@ function ResourceEditor() {
     let live = true
     ;(async () => {
       try {
-        const [loaded, types, arsenalLoaded] = await Promise.all([
+        const [loaded, types, arsenalLoaded, forceServices] = await Promise.all([
           loadLandBook(sideId),
           listEnumChoices('land-unit-type', sideId),
           loadArsenalBook(sideId),
+          listEnumChoices('force-service').catch(() => EMPTY_LIST),
         ])
         if (!live) return
         setOrbat(loaded.orbat)
         setLand(loaded.land)
         setUnitTypes(types)
         setArsenal(arsenalLoaded.arsenal)
-        setLandWeapons(weaponsForService(arsenalLoaded.arsenal, 'LAND'))
+        setLandWeapons(weaponsForService(arsenalLoaded.arsenal, forceServiceIdForBook(forceServices, 'LAND')))
         const existing = loaded.land.unitResources.find((row) => String(row.id) === String(id))
         setDraft(existing || {
           id: uid('res'),
