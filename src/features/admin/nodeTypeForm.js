@@ -3,7 +3,7 @@ export const LIMITS = {
   options: 40,
   parents: 40,
   sides: 80,
-  services: 3,
+  services: 40,
   label: 80,
   key: 40,
   option: 40,
@@ -12,12 +12,6 @@ export const LIMITS = {
   description: 500,
   iconPath: 300,
 }
-
-export const FORCE_SERVICES = Object.freeze([
-  { code: 'AIR', label: 'Air' },
-  { code: 'LAND', label: 'Land' },
-  { code: 'NAVAL', label: 'Naval' },
-])
 
 /** Sentinel values for “all” in side/service multi-selects. Stored as empty for the API. */
 export const ALL_SIDES = '__all_sides__'
@@ -50,9 +44,8 @@ export function allMultiDisplayValue(storedIds, allToken) {
 const KEY = /^[a-z][a-z0-9_]*$/
 const CODE = /^[A-Za-z][A-Za-z0-9_]*$/
 const PARENT = /^[A-Z][A-Z0-9_]*$/
-const SERVICE = /^(AIR|LAND|NAVAL)$/
 const RESERVED = new Set(['id', 'parentid', 'nodetypeid', 'homesideid', 'name', 'iconpath', 'sourcenodeid'])
-const MAPPED = /^(code|name|description|iconPath|properties|properties\.(root|parents|fields|sides|services)|properties\.(parents|sides|services)\[\d+\]|properties\.fields\[\d+\](\.(key|label|type|required|options)(\[\d+\])?)?)$/
+const MAPPED = /^(code|name|description|iconPath|properties|properties\.(root|parents|fields|sides|services|level)|properties\.(parents|sides|services)\[\d+\]|properties\.fields\[\d+\](\.(key|label|type|required|options)(\[\d+\])?)?)$/
 
 export function attributeKey(label) {
   const slug = String(label || '')
@@ -86,14 +79,15 @@ export function sidesOf(typeOrProps) {
   return sides.map((id) => Number(id)).filter((id) => Number.isFinite(id))
 }
 
+/** Allowed service ids (from enum_services); empty = all. */
 export function servicesOf(typeOrProps) {
   const source = typeOrProps?.properties || typeOrProps || {}
   const services = source.services
   if (!Array.isArray(services) || !services.length) return []
   const next = []
   services.forEach((item) => {
-    const code = String(item || '').trim().toUpperCase()
-    if (SERVICE.test(code) && !next.includes(code)) next.push(code)
+    const id = Number(item)
+    if (Number.isFinite(id) && id > 0 && !next.includes(id)) next.push(id)
   })
   return next
 }
@@ -135,7 +129,7 @@ export function typeMatchesFilters(type, { sideIds = [], services = [], query = 
   if (sideIds.length && !sideIds.some((id) => sideAllowed(type, id))) return false
   if (services.length) {
     const owned = servicesOf(type)
-    if (owned.length && !services.some((service) => owned.includes(String(service).toUpperCase()))) return false
+    if (owned.length && !services.some((service) => owned.includes(Number(service)))) return false
   }
   const needle = String(query || '').trim().toLowerCase()
   if (!needle) return true
@@ -197,7 +191,8 @@ export function formFromProperties(properties) {
       ? source.parents.map((code) => String(code).trim().toUpperCase()).filter(Boolean)
       : [],
     sideIds: sidesOf(source).map(String),
-    serviceCodes: servicesOf(source),
+    serviceCodes: servicesOf(source).map(String),
+    levelId: source.level != null && String(source.level) !== '' ? String(source.level) : '',
     fields: fields.map((field, index) => ({
       localId: `loaded-${index}-${field?.key || 'field'}`,
       key: typeof field?.key === 'string' ? field.key : '',
@@ -212,7 +207,7 @@ export function formFromProperties(properties) {
 }
 
 /** Builds properties for save. Pass existingFields to preserve DB attributes when the UI no longer edits them. */
-export function propertiesFromForm({ root, parentCodes, sideIds, serviceCodes, fields, existingFields }) {
+export function propertiesFromForm({ root, parentCodes, sideIds, serviceCodes, levelId, fields, existingFields }) {
   const sourceFields = fields != null ? fields : existingFields
   const properties = {
     root: Boolean(root),
@@ -235,8 +230,10 @@ export function propertiesFromForm({ root, parentCodes, sideIds, serviceCodes, f
   if (parentCodes?.length) properties.parents = parentCodes
   const sides = (sideIds || []).map((id) => Number(id)).filter((id) => Number.isFinite(id))
   if (sides.length) properties.sides = sides
-  const services = (serviceCodes || []).map((code) => String(code).trim().toUpperCase()).filter((code) => SERVICE.test(code))
+  const services = (serviceCodes || []).map((code) => Number(code)).filter((id) => Number.isFinite(id) && id > 0)
   if (services.length) properties.services = services
+  const level = Number(levelId)
+  if (levelId != null && String(levelId) !== '' && Number.isFinite(level) && level > 0) properties.level = level
   return properties
 }
 
@@ -314,17 +311,23 @@ export function validateNodeType(input) {
   const seenServices = new Set()
   serviceCodes.forEach((raw, index) => {
     const path = `properties.services[${index}]`
-    const codeValue = String(raw || '').trim().toUpperCase()
-    if (!SERVICE.test(codeValue)) {
-      errors[path] = 'Choose AIR, LAND, or NAVAL.'
+    const id = Number(raw)
+    if (!Number.isFinite(id) || id <= 0) {
+      errors[path] = 'Each service must be a numeric id.'
       return
     }
-    if (seenServices.has(codeValue)) {
+    if (seenServices.has(String(id))) {
       errors[path] = 'This service is listed more than once.'
       return
     }
-    seenServices.add(codeValue)
+    seenServices.add(String(id))
   })
+
+  const levelId = input.levelId
+  if (levelId != null && String(levelId) !== '') {
+    const level = Number(levelId)
+    if (!Number.isFinite(level) || level <= 0) errors['properties.level'] = 'Choose a valid level.'
+  }
 
   // Attributes are catalogue-owned (CSV/DB); the admin form no longer edits them.
   return errors

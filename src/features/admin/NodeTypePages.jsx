@@ -3,10 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom'
 import {
   Alert,
   Box,
-  FormControlLabel,
   FormHelperText,
   Stack,
-  Switch,
   TextField,
   Typography,
 } from '@mui/material'
@@ -33,13 +31,11 @@ import {
   ALL_SERVICES_OPTION,
   ALL_SIDES,
   ALL_SIDES_OPTION,
-  FORCE_SERVICES,
   LIMITS,
   allMultiDisplayValue,
   firstError,
   formFromProperties,
   holdersOf,
-  parentCandidates,
   propertiesFromForm,
   resolveAllMultiChange,
   typeMatchesFilters,
@@ -59,6 +55,7 @@ function NodeTypesList() {
   const fileRef = useRef(null)
   const [rows, setRows] = useState(null)
   const [sides, setSides] = useState(EMPTY_LIST)
+  const [services, setServices] = useState(EMPTY_LIST)
   const [deleting, setDeleting] = useState(null)
   const [busyDelete, setBusyDelete] = useState(false)
   const [busyCsv, setBusyCsv] = useState(false)
@@ -71,12 +68,14 @@ function NodeTypesList() {
 
   const load = useCallback(async () => {
     try {
-      const [types, sideRows] = await Promise.all([
+      const [types, sideRows, serviceRows] = await Promise.all([
         get('/node-types'),
         get('/sides').catch(() => EMPTY_LIST),
+        get('/enums/services/choices').catch(() => EMPTY_LIST),
       ])
       setRows(types || EMPTY_LIST)
       setSides((Array.isArray(sideRows) ? sideRows : EMPTY_LIST).filter((side) => side.kind === 'side'))
+      setServices(Array.isArray(serviceRows) ? serviceRows : EMPTY_LIST)
     } catch (error) {
       setRows(EMPTY_LIST)
       push(error?.message || 'Node types could not be loaded.', 'error')
@@ -221,11 +220,11 @@ function NodeTypesList() {
             multiple
             size="small"
             label="Services"
-            options={[ALL_SERVICES_OPTION, ...FORCE_SERVICES]}
+            options={[ALL_SERVICES_OPTION, ...services]}
             value={allMultiDisplayValue(filterServices, ALL_SERVICES)}
             onChange={(codes) => setFilterServices(resolveAllMultiChange(filterServices, codes, ALL_SERVICES))}
             getOptionLabel={(row) => row.label}
-            getOptionValue={(row) => row.code}
+            getOptionValue={(row) => String(row.id ?? row.code)}
           />
         </Box>
       </Stack>
@@ -326,15 +325,19 @@ function NodeTypeEditor() {
   const [catalogueState, setCatalogueState] = useState('loading')
   const [sides, setSides] = useState(EMPTY_LIST)
   const [sidesReady, setSidesReady] = useState(false)
+  const [services, setServices] = useState(EMPTY_LIST)
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [iconPath, setIconPath] = useState('')
-  const [root, setRoot] = useState(false)
-  const [parentCodes, setParentCodes] = useState([])
   const [sideIds, setSideIds] = useState([])
   const [serviceCodes, setServiceCodes] = useState([])
+  const [levelId, setLevelId] = useState('')
+  const [levels, setLevels] = useState(EMPTY_LIST)
   const [existingFields, setExistingFields] = useState([])
+  // Root Type and Orbatted To are not shown or saved in this form: node types created here are non-root with no parent scope.
+  const root = false
+  const parentCodes = EMPTY_LIST
 
   const applyRow = useCallback((row) => {
     const form = formFromProperties(row?.properties)
@@ -342,10 +345,9 @@ function NodeTypeEditor() {
     setName(row?.name || '')
     setDescription(row?.description || '')
     setIconPath(row?.iconPath || '')
-    setRoot(form.root)
-    setParentCodes(form.parentCodes)
     setSideIds(form.sideIds)
     setServiceCodes(form.serviceCodes)
+    setLevelId(form.levelId || '')
     setExistingFields(Array.isArray(row?.properties?.fields) ? row.properties.fields : [])
   }, [])
 
@@ -379,9 +381,16 @@ function NodeTypeEditor() {
           setSides(EMPTY_LIST)
           setSidesReady(true)
         })
+      const servicesPromise = get('/enums/services/choices')
+        .then((rows) => {
+          if (live) setServices(Array.isArray(rows) ? rows : EMPTY_LIST)
+        })
+        .catch(() => {
+          if (live) setServices(EMPTY_LIST)
+        })
       try {
         if (isNew) {
-          await Promise.all([cataloguePromise, sidesPromise])
+          await Promise.all([cataloguePromise, sidesPromise, servicesPromise])
           if (live) {
             setExistingFields([])
             setReady(true)
@@ -389,7 +398,7 @@ function NodeTypeEditor() {
           return
         }
         const row = await get(`/node-types/${id}`)
-        await Promise.all([cataloguePromise, sidesPromise])
+        await Promise.all([cataloguePromise, sidesPromise, servicesPromise])
         if (!live) return
         applyRow(row)
         setReady(true)
@@ -404,6 +413,29 @@ function NodeTypeEditor() {
     }
   }, [id, isNew, navigate, push, applyRow])
 
+  // Level choices follow the selected side/service scope (empty scope = all), matching the backend filter.
+  useEffect(() => {
+    let live = true
+    const params = new URLSearchParams()
+    sideIds.forEach((sideId) => {
+      if (sideId != null && String(sideId) !== '') params.append('sideIds', String(sideId))
+    })
+    serviceCodes.forEach((codeValue) => {
+      if (codeValue) params.append('services', String(codeValue))
+    })
+    const query = params.toString()
+    get(`/unit-level-types/choices${query ? `?${query}` : ''}`)
+      .then((rows) => {
+        if (live) setLevels(Array.isArray(rows) ? rows : EMPTY_LIST)
+      })
+      .catch(() => {
+        if (live) setLevels(EMPTY_LIST)
+      })
+    return () => {
+      live = false
+    }
+  }, [sideIds, serviceCodes])
+
   const draft = useMemo(
     () => ({
       code,
@@ -414,6 +446,7 @@ function NodeTypeEditor() {
       parentCodes,
       sideIds,
       serviceCodes,
+      levelId,
       catalogue,
       currentId: isNew ? null : id,
       catalogueReady: catalogueState === 'ready',
@@ -421,7 +454,7 @@ function NodeTypeEditor() {
       sidesReady,
       knownSideIds: sides.map((side) => side.id),
     }),
-    [code, name, description, iconPath, root, parentCodes, sideIds, serviceCodes, catalogue, isNew, id, catalogueState, sidesReady, sides],
+    [code, name, description, iconPath, root, parentCodes, sideIds, serviceCodes, levelId, catalogue, isNew, id, catalogueState, sidesReady, sides],
   )
   const liveErrors = useMemo(() => (submitted ? validateNodeType(draft) : {}), [submitted, draft])
   const errors = submitted ? { ...serverErrors, ...liveErrors } : serverErrors
@@ -443,19 +476,9 @@ function NodeTypeEditor() {
 
   const noteEdit = () => setServerErrors({})
 
-  const parentOptions = useMemo(() => {
-    const candidates = parentCandidates(catalogue, { sideIds, serviceCodes }, isNew ? null : id)
-      .map((type) => ({ code: String(type.code || '').toUpperCase(), name: type.name || type.code, missing: false }))
-      .sort((left, right) => left.name.localeCompare(right.name))
-    const known = new Set(candidates.map((option) => option.code))
-    parentCodes.forEach((parent) => {
-      if (!known.has(parent)) candidates.push({ code: parent, name: parent, missing: catalogueState === 'ready' })
-    })
-    return candidates
-  }, [catalogue, parentCodes, id, isNew, catalogueState, sideIds, serviceCodes])
-  const parentError = firstError(errors, 'properties.parents')
   const sidesError = firstError(errors, 'properties.sides')
   const servicesError = firstError(errors, 'properties.services')
+  const levelError = firstError(errors, 'properties.level')
 
   const reveal = () => setErrorTick((tick) => tick + 1)
 
@@ -481,6 +504,7 @@ function NodeTypeEditor() {
           parentCodes,
           sideIds,
           serviceCodes,
+          levelId,
           existingFields,
         }),
       }
@@ -549,20 +573,79 @@ function NodeTypeEditor() {
       ) : null}
       <StickyBack title={formModeTitle('Node Type', isNew)} onClick={() => navigate('/standard/node-types')} disabled={busy || busyDelete} />
 
-      <TextField
-        label="Name"
-        value={name}
-        onChange={(event) => {
-          noteEdit()
-          setName(event.target.value)
-        }}
-        fullWidth
-        required
-        size="small"
-        error={Boolean(errors.name)}
-        helperText={errors.name || ' '}
-        slotProps={{ htmlInput: { maxLength: LIMITS.name } }}
-      />
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} useFlexGap sx={{ alignItems: { sm: 'flex-start' } }}>
+        <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
+          <SearchSelect
+            multiple
+            size="small"
+            label="Sides"
+            options={[ALL_SIDES_OPTION, ...sides]}
+            value={allMultiDisplayValue(sideIds, ALL_SIDES)}
+            onChange={(ids) => {
+              noteEdit()
+              setSideIds(resolveAllMultiChange(sideIds, ids, ALL_SIDES))
+            }}
+            getOptionLabel={(side) => side.name}
+            getOptionValue={(side) => String(side.id)}
+            error={Boolean(sidesError)}
+            helperText={sidesError || ' '}
+            noOptionsText="No sides"
+          />
+        </Box>
+        <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
+          <SearchSelect
+            multiple
+            size="small"
+            label="Services"
+            options={[ALL_SERVICES_OPTION, ...services]}
+            value={allMultiDisplayValue(serviceCodes, ALL_SERVICES)}
+            onChange={(codes) => {
+              noteEdit()
+              setServiceCodes(resolveAllMultiChange(serviceCodes, codes, ALL_SERVICES))
+            }}
+            getOptionLabel={(row) => row.label}
+            getOptionValue={(row) => String(row.id ?? row.code)}
+            error={Boolean(servicesError)}
+            helperText={servicesError || ' '}
+          />
+        </Box>
+      </Stack>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} useFlexGap sx={{ alignItems: { sm: 'flex-start' } }}>
+        <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
+          <TextField
+            label="Name"
+            value={name}
+            onChange={(event) => {
+              noteEdit()
+              setName(event.target.value)
+            }}
+            fullWidth
+            required
+            size="small"
+            error={Boolean(errors.name)}
+            helperText={errors.name || ' '}
+            slotProps={{ htmlInput: { maxLength: LIMITS.name } }}
+          />
+        </Box>
+        <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
+          <SearchSelect
+            size="small"
+            label="Level"
+            clearLabel="None"
+            options={levels}
+            value={levelId}
+            onChange={(value) => {
+              noteEdit()
+              setLevelId(value == null || value === '' ? '' : String(value))
+            }}
+            getOptionLabel={(row) => row.name}
+            getOptionValue={(row) => String(row.id)}
+            error={Boolean(levelError)}
+            helperText={levelError || ' '}
+            noOptionsText="No levels for this scope"
+          />
+        </Box>
+      </Stack>
       {isNew ? null : (
         <TextField
           label="Code"
@@ -594,80 +677,11 @@ function NodeTypeEditor() {
         <IconField value={iconPath} onChange={(value) => { noteEdit(); setIconPath(value) }} />
         {errors.iconPath ? <FormHelperText error>{errors.iconPath}</FormHelperText> : null}
       </Box>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} useFlexGap sx={{ alignItems: { sm: 'flex-start' } }}>
-        <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
-          <SearchSelect
-            multiple
-            size="small"
-            label="Sides"
-            options={[ALL_SIDES_OPTION, ...sides]}
-            value={allMultiDisplayValue(sideIds, ALL_SIDES)}
-            onChange={(ids) => {
-              noteEdit()
-              setSideIds(resolveAllMultiChange(sideIds, ids, ALL_SIDES))
-            }}
-            getOptionLabel={(side) => side.name}
-            getOptionValue={(side) => String(side.id)}
-            error={Boolean(sidesError)}
-            helperText={sidesError || ' '}
-            noOptionsText="No sides"
-          />
-        </Box>
-        <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
-          <SearchSelect
-            multiple
-            size="small"
-            label="Services"
-            options={[ALL_SERVICES_OPTION, ...FORCE_SERVICES]}
-            value={allMultiDisplayValue(serviceCodes, ALL_SERVICES)}
-            onChange={(codes) => {
-              noteEdit()
-              setServiceCodes(resolveAllMultiChange(serviceCodes, codes, ALL_SERVICES))
-            }}
-            getOptionLabel={(row) => row.label}
-            getOptionValue={(row) => row.code}
-            error={Boolean(servicesError)}
-            helperText={servicesError || ' '}
-          />
-        </Box>
-      </Stack>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} useFlexGap sx={{ alignItems: { sm: 'flex-start' } }}>
-        <Box sx={{ flexShrink: 0, pt: { sm: 0.75 }, minWidth: { sm: 120 } }}>
-          <FormControlLabel
-            sx={{ ml: 0 }}
-            label="Root Type"
-            control={<Switch size="small" checked={root} onChange={(event) => { noteEdit(); setRoot(event.target.checked) }} />}
-          />
-          {errors['properties.root'] ? <FormHelperText error>{errors['properties.root']}</FormHelperText> : null}
-        </Box>
-        <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
-          <SearchSelect
-            multiple
-            size="small"
-            label="Orbatted To"
-            loading={catalogueState === 'loading'}
-            options={parentOptions}
-            value={parentCodes}
-            placeholder=""
-            error={Boolean(parentError)}
-            noOptionsText={catalogueState === 'error' ? 'Node types could not be loaded' : 'No matching node types'}
-            helperText={parentError || (catalogueState === 'error' ? 'Could not load.' : catalogueState === 'loading' ? 'Loading…' : ' ')}
-            getOptionLabel={(option) => (option.missing ? `${option.code} (not found)` : `${option.name} (${option.code})`)}
-            getOptionValue={(option) => option.code}
-            onChange={(codes) => {
-              noteEdit()
-              const next = []
-              codes.forEach((item) => {
-                const value = String(item || '').toUpperCase()
-                if (value && !next.includes(value)) next.push(value)
-              })
-              setParentCodes(next)
-            }}
-          />
-        </Box>
-      </Stack>
 
-      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+        {!isNew && !isProtectedCode(code) ? (
+          <IconAction label="Remove" icon={<DeleteOutlinedIcon fontSize="small" />} color="error" disabled={busy || busyDelete} onClick={askDelete} />
+        ) : null}
         <IconAction
           label={busy ? 'Saving…' : isNew ? 'Create Node Type' : 'Save Node Type'}
           icon={<SaveOutlinedIcon fontSize="small" />}
@@ -675,9 +689,6 @@ function NodeTypeEditor() {
           onClick={save}
           variant="contained"
         />
-        {!isNew && !isProtectedCode(code) ? (
-          <IconAction label="Remove" icon={<DeleteOutlinedIcon fontSize="small" />} color="error" disabled={busy || busyDelete} onClick={askDelete} />
-        ) : null}
       </Stack>
 
       <ConfirmDialog

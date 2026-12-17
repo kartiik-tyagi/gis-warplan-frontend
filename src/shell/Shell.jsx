@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { Box } from '@mui/material'
 import { RoleEditorPage, RolesListPage, UserEditorPage, UsersListPage } from '../features/admin/AdminPanels'
 import { EnumEditorPage, EnumListsPage, EnumValuesPage } from '../features/admin/EnumPages'
+import { UnitLevelTypeEditorPage, UnitLevelTypeListPage } from '../features/admin/UnitLevelTypePages'
 import { AirAircraftEditorPage, AirHubPage } from '../features/air/AirPages'
 import {
   AirArsenalWeaponEditorPage,
@@ -190,6 +191,9 @@ export default function Shell() {
         <Route path="/standard/node-types" element={<NodeTypesListPage />} />
         <Route path="/standard/node-types/:id" element={<NodeTypeEditorPage />} />
         <Route path="/standard/enums" element={<EnumListsPage />} />
+        <Route path="/standard/enums/unit-level-type" element={<UnitLevelTypeListPage />} />
+        <Route path="/standard/enums/unit-level-type/new" element={<UnitLevelTypeEditorPage />} />
+        <Route path="/standard/enums/unit-level-type/:id" element={<UnitLevelTypeEditorPage />} />
         <Route path="/standard/enums/:list/new" element={<EnumEditorPage />} />
         <Route path="/standard/enums/:list/:id" element={<EnumEditorPage />} />
         <Route path="/standard/enums/:list" element={<EnumValuesPage />} />

@@ -26,6 +26,11 @@ import { isSideBound, primarySideId } from '../../shared/auth/sessionScope'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { useSessionStore } from '../session/useSessionStore'
 import { useToastStore } from '../feedback/useToastStore'
+import { UNIT_LEVEL_TYPE_KEY, UNIT_LEVEL_TYPE_LABEL } from './UnitLevelTypePages'
+
+// Not a standard id/label enum (it carries multi side/service + min/max), so it is surfaced here as a
+// card that opens its own editor rather than the generic value form.
+const CUSTOM_LISTS = [{ key: UNIT_LEVEL_TYPE_KEY, label: UNIT_LEVEL_TYPE_LABEL }]
 
 function matches(value, query) {
   const needle = query.trim().toLowerCase()
@@ -60,7 +65,10 @@ export function EnumListsPage() {
     }
   }, [push])
 
-  const visible = useMemo(() => (rows || EMPTY_LIST).filter((row) => matches(row.label, query)), [rows, query])
+  const visible = useMemo(
+    () => [...CUSTOM_LISTS, ...(rows || EMPTY_LIST)].filter((row) => matches(row.label, query)),
+    [rows, query],
+  )
 
   if (!rows) return <LoadingState label="Loading lists" />
 

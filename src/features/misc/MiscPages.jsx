@@ -16,6 +16,7 @@ import { EntityCard } from '../../shared/ui/EntityCard'
 import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
 import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
+import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { StandardDataHub } from '../../shared/ui/StandardDataHub'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
@@ -287,17 +288,32 @@ function MiscEditor({ kind }) {
   const def = CATALOGUE[kind]
   const { id } = useParams()
   const [searchParams] = useSearchParams()
-  const sideId = searchParams.get('sideId') || ''
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
   const session = useSessionStore((state) => state.session)
   const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
   const creating = id === 'new'
+  // Side is editable while creating (it decides which side's catalogue the record joins and which
+  // side-specific Type/Explosive choices are offered); on edit it is fixed to the record's side.
+  const [sideId, setSideId] = useState(searchParams.get('sideId') || '')
+  const [sides, setSides] = useState(EMPTY_LIST)
   const [orbat, setOrbat] = useState(null)
   const [misc, setMisc] = useState(emptyMiscBook())
   const [choices, setChoices] = useState({})
   const [draft, setDraft] = useState(null)
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let live = true
+    get('/sides')
+      .then((rows) => {
+        if (live) setSides((Array.isArray(rows) ? rows : EMPTY_LIST).filter((side) => side.kind === 'side'))
+      })
+      .catch(() => {
+        if (live) setSides(EMPTY_LIST)
+      })
+    return () => { live = false }
+  }, [])
 
   useEffect(() => {
     let live = true
@@ -317,7 +333,14 @@ function MiscEditor({ kind }) {
         })
         setChoices(nextChoices)
         const existing = (loaded.misc[def.key] || []).find((row) => String(row.id) === String(id))
-        setDraft(existing ? { ...blankRow(def), ...existing } : blankRow(def))
+        setDraft((prev) => {
+          if (existing) return { ...blankRow(def), ...existing }
+          // Create: keep what has been typed, but drop side-specific enum picks (they belong to the old side).
+          const base = prev || blankRow(def)
+          const clearedEnums = {}
+          ;(def.enums || []).forEach((field) => { clearedEnums[field.field] = '' })
+          return { ...base, ...clearedEnums }
+        })
       } catch (error) {
         push(error?.message || 'Entry could not be loaded.', 'error')
         navigate(`/standard/misc?tab=${def.route}&sideId=${sideId}`)
@@ -392,6 +415,17 @@ function MiscEditor({ kind }) {
     <ExerciseLayout>
       <EditorColumn>
         <StickyBack title={formModeTitle(TABS.find((item) => item.id === def.route)?.label || 'Record', creating)} onClick={() => navigate(`/standard/misc?tab=${def.route}&sideId=${sideId}`)} disabled={busy} />
+        <SearchSelect
+          size="small"
+          label="Side"
+          options={sides}
+          value={sideId}
+          onChange={(id) => setSideId(id === '' ? '' : String(id))}
+          getOptionLabel={(side) => side.name}
+          getOptionValue={(side) => String(side.id)}
+          disabled={busy || !creating}
+          disableClearable
+        />
         <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
         {(def.enums || []).map((field) => (
           <EnumChoiceField
