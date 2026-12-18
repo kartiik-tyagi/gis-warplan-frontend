@@ -1,3 +1,4 @@
+import { formError, requiredError } from '../lib/formErrors'
 import { titleCase } from '../lib/titleCase'
 
 /**
@@ -53,35 +54,35 @@ export function validateEnumWrite({
 }) {
   const errors = {}
   const trimmed = String(label ?? '').trim()
-  if (!trimmed) errors.label = 'Enter a label.'
-  else if (trimmed.length > 120) errors.label = 'Use at most 120 characters.'
+  if (!trimmed) errors.label = requiredError('Label')
+  else if (trimmed.length > 120) errors.label = formError('Use at most 120 characters.')
 
-  if (sideSpecific && !sideId) errors.sideId = 'Choose a side.'
+  if (sideSpecific && !sideId) errors.sideId = requiredError('Side')
 
   const extra = {}
   attributes.forEach((attr) => {
     const raw = attrs[attr.key]
     if (attr.type === 'roleIds') {
       const ids = Array.isArray(raw) ? raw.map(Number).filter((n) => Number.isFinite(n)) : []
-      if (attr.required && !ids.length) errors[attr.key] = 'Choose at least one role.'
+      if (attr.required && !ids.length) errors[attr.key] = formError('Choose at least one role.')
       extra[attr.key] = ids
     } else if (attr.type === 'number') {
       const text = String(raw ?? '').trim()
       if (!text) {
-        if (attr.required) errors[attr.key] = 'Enter a number.'
+        if (attr.required) errors[attr.key] = requiredError(attrLabel(attr.key))
         extra[attr.key] = null
       } else {
         const value = Number(text)
-        if (!Number.isFinite(value)) errors[attr.key] = 'Enter a number.'
-        else if (attr.key === 'latitude' && (value < -90 || value > 90)) errors[attr.key] = 'Use a value from -90 to 90.'
-        else if (attr.key === 'longitude' && (value < -180 || value > 180)) errors[attr.key] = 'Use a value from -180 to 180.'
+        if (!Number.isFinite(value)) errors[attr.key] = formError('Enter a number.')
+        else if (attr.key === 'latitude' && (value < -90 || value > 90)) errors[attr.key] = formError('Use a value from -90 to 90.')
+        else if (attr.key === 'longitude' && (value < -180 || value > 180)) errors[attr.key] = formError('Use a value from -180 to 180.')
         else extra[attr.key] = value
       }
     } else if (attr.type === 'boolean') {
       extra[attr.key] = Boolean(raw)
     } else {
       const text = String(raw ?? '').trim()
-      if (attr.required && !text) errors[attr.key] = 'Enter a value.'
+      if (attr.required && !text) errors[attr.key] = requiredError(attrLabel(attr.key))
       extra[attr.key] = text || null
     }
   })

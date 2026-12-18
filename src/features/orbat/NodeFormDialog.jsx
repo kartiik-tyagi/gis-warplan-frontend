@@ -24,6 +24,8 @@ import { LocationFields } from '../../shared/map/LocationFields'
 import { roundCoordinate, useLocationPick } from '../../shared/map/useLocationPick'
 import { sortAlpha } from '../../shared/lib/alphaSort'
 import { titleCase } from '../../shared/lib/titleCase'
+import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
+import { FORM_FIX_MESSAGE, requiredError } from '../../shared/lib/formErrors'
 import { allowedChildren, fieldsOf, parentsForType, placementReason } from './nodeRules'
 import { submarinePotentialOf, surfacePotentialOf } from '../naval/navalModel'
 
@@ -137,7 +139,10 @@ function renderAttributeField({
       value={displayValue}
       slotProps={{
         ...(derived ? { input: { readOnly: true } } : {}),
-        ...(field.type === 'number' ? { htmlInput: { step: 'any' } } : {}),
+        htmlInput: {
+          ...(field.type === 'number' ? { step: 'any' } : {}),
+          required: false,
+        },
       }}
       onChange={derived ? undefined : (event) => setField(field.key, event.target.value)}
     />
@@ -234,46 +239,29 @@ export function NodeFormDialog({
   }
 
   const submit = async () => {
-    if (chooseParent && !parentChoice) {
-      setError('Choose a parent.')
-      setTab(0)
-      return
-    }
-    if (!type) {
-      setError(choices.length ? 'Choose a node type.' : 'Nothing with a matching Level, side, and Force service can sit here.')
-      setTab(0)
-      return
-    }
-    if (!initial) {
+    const missing = []
+    if (chooseParent && !parentChoice) missing.push(requiredError('Parent'))
+    if (!type) missing.push(choices.length ? requiredError('Node Type') : 'Nothing With A Matching Level, Side, And Force Service Can Sit Here.')
+    if (type && !initial) {
       const parentNode = chooseParent
         ? nodes.find((node) => String(node.id) === String(parentChoice))
         : parent
       const reason = placementReason(type, parentNode, nodes, scopeSideId, levels, types)
-      if (reason) {
-        setError(reason)
-        setTab(0)
-        return
-      }
+      if (reason) missing.push(titleCase(reason))
     }
-    if (!String(values.name || '').trim()) {
-      setError('Enter a name.')
-      setTab(0)
-      return
+    if (!String(values.name || '').trim()) missing.push(requiredError('Name'))
+    if (editSide && !sideThemeId) missing.push(requiredError('Theme'))
+    if (type) {
+      fieldsOf(type).forEach((field) => {
+        if (!field.required) return
+        if (ROLLUP_KEYS.has(field.key)) return
+        if (field.key === 'potential' && (type.code === 'NAVAL_SURFACE' || type.code === 'NAVAL_SUBMARINE')) return
+        const raw = values[field.key]
+        if (raw === '' || raw == null) missing.push(requiredError(fieldLabel(field)))
+      })
     }
-    if (editSide && !sideThemeId) {
-      setError('Choose a theme.')
-      setTab(0)
-      return
-    }
-    const requiredMissing = fieldsOf(type).find((field) => {
-      if (!field.required) return false
-      if (ROLLUP_KEYS.has(field.key)) return false
-      if (field.key === 'potential' && (type.code === 'NAVAL_SURFACE' || type.code === 'NAVAL_SUBMARINE')) return false
-      const raw = values[field.key]
-      return raw === '' || raw == null
-    })
-    if (requiredMissing) {
-      setError(`Enter ${fieldLabel(requiredMissing)}.`)
+    if (missing.length) {
+      setError(missing.join(' '))
       setTab(0)
       return
     }
@@ -338,6 +326,7 @@ export function NodeFormDialog({
           size="small"
           label={fieldLabel(locationField)}
           value={values.location_name ?? ''}
+          slotProps={{ htmlInput: { required: false } }}
           onChange={(event) => setField('location_name', event.target.value)}
         />
       ) : null}
@@ -368,6 +357,7 @@ export function NodeFormDialog({
       fullWidth
       maxWidth="xs"
       component="form"
+      noValidate
       onSubmit={(event) => { event.preventDefault(); submit() }}
       sx={picking ? { pointerEvents: 'none' } : undefined}
       slotProps={{ paper: { sx: picking ? { visibility: 'hidden' } : undefined } }}
@@ -429,7 +419,7 @@ export function NodeFormDialog({
                 getOptionValue={(item) => String(item.id)}
               />
               <IconField label="Symbol" value={iconPath} onChange={setIconPath} theme={iconTheme} />
-              <TextField required size="small" label="Name" value={values.name || ''} onChange={(event) => setField('name', event.target.value)} />
+              <TextField required size="small" label="Name" value={values.name || ''} onChange={(event) => setField('name', event.target.value)} slotProps={{ htmlInput: { required: false } }} />
               {editSide ? (
                 <>
                   <SideIconColorField size="small" colour={sideColour} onChange={setSideColour} />
@@ -458,12 +448,12 @@ export function NodeFormDialog({
               ) : null}
             </>
           )}
-          {error ? <TextField error value={error} size="small" slotProps={{ input: { readOnly: true } }} /> : null}
+          {error ? <FormErrorSummary message={error || FORM_FIX_MESSAGE} /> : null}
         </Stack>
       </DialogContent>
       <DialogActions>
         <IconAction label="Cancel" icon={<CloseIcon fontSize="small" />} onClick={onClose} disabled={busy} />
-        <IconAction type="submit" label={busy ? 'Saving' : 'Done'} icon={<CheckIcon fontSize="small" />} variant="contained" disabled={busy || !typeId || (editSide && !sideThemeId)} />
+        <IconAction type="submit" label={busy ? 'Saving' : 'Done'} icon={<CheckIcon fontSize="small" />} variant="contained" disabled={busy} />
       </DialogActions>
     </Dialog>
   )

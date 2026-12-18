@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  Alert,
   Box,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
@@ -20,15 +18,20 @@ import { logger } from '../../shared/lib/logger'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { IconField, IconPreview } from '../../shared/ui/IconPicker'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
+import { SideCountryField } from '../../shared/ui/SideCountryField'
 import { SideIconColorField, SIDE_ICON_COLOR_FALLBACK } from '../../shared/ui/SideIconColorField'
+import { freeCountries } from './sideCountries'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
+import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
+import { FormTextField } from '../../shared/ui/FormTextField'
+import { FORM_FIX_MESSAGE, hasFormErrors, requiredError } from '../../shared/lib/formErrors'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
 import { asTheme, selectableThemes } from './themeChoices'
 
-function ThemeField({ themes, value, onChange, holderKind, holderId }) {
+function ThemeField({ themes, value, onChange, holderKind, holderId, error, helperText }) {
   const options = selectableThemes(themes, holderKind, holderId)
   return (
     <SearchSelect
@@ -39,33 +42,10 @@ function ThemeField({ themes, value, onChange, holderKind, holderId }) {
       onChange={onChange}
       getOptionLabel={(theme) => theme.name}
       getOptionValue={(theme) => String(theme.id)}
+      error={error}
+      helperText={helperText}
     />
   )
-}
-
-function CountryField({ options, value, onChange }) {
-  return (
-    <SearchSelect
-      required
-      label="Country"
-      options={options}
-      value={value}
-      onChange={onChange}
-      getOptionLabel={(country) => country.label}
-      getOptionValue={(country) => country.code}
-      noOptionsText="No free countries"
-    />
-  )
-}
-
-/** Countries not yet allotted to another side; the current side keeps its own choice. */
-function freeCountries(allCountries, sides, currentSideId) {
-  const taken = new Set(
-    (sides || [])
-      .filter((side) => side.kind !== 'alliance' && side.country && String(side.id) !== String(currentSideId || ''))
-      .map((side) => side.country),
-  )
-  return (allCountries || []).filter((country) => !taken.has(country.code))
 }
 
 function TeamsList() {
@@ -215,6 +195,7 @@ function TeamEditor() {
   const [themeId, setThemeId] = useState('')
   const [country, setCountry] = useState('')
   const [description, setDescription] = useState('')
+  const [errors, setErrors] = useState({})
 
   useEffect(() => {
     let live = true
@@ -265,7 +246,15 @@ function TeamEditor() {
   )
 
   const save = async () => {
-    if (!name.trim() || !themeId || !country) return
+    const nextErrors = {}
+    if (!name.trim()) nextErrors.name = requiredError('Name')
+    if (!country) nextErrors.country = requiredError('Country')
+    if (!themeId) nextErrors.themeId = requiredError('Theme')
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) {
+      push(FORM_FIX_MESSAGE, 'error')
+      return
+    }
     setBusy(true)
     setMessage('')
     try {
@@ -317,10 +306,10 @@ function TeamEditor() {
 
   return (
     <Stack spacing={2.5} sx={{ maxWidth: 560 }}>
-      {message ? <Alert severity="error">{message}</Alert> : null}
+      <FormErrorSummary errors={errors} message={message} />
       <StickyBack title={formModeTitle('Side', isNew)} onClick={() => navigate('/standard/teams')} disabled={busy || busyDelete} />
-      <TextField label="Name" value={name} onChange={(event) => setName(event.target.value)} fullWidth required />
-      <CountryField options={countryOptions} value={country} onChange={setCountry} />
+      <FormTextField label="Name" value={name} onChange={(event) => setName(event.target.value)} fullWidth required fieldError={errors.name} />
+      <SideCountryField options={countryOptions} value={country} onChange={setCountry} error={Boolean(errors.country)} helperText={errors.country} />
       <SideIconColorField colour={colour} onChange={setColour} />
       <IconField value={icon} onChange={setIcon} />
       <ThemeField
@@ -329,12 +318,14 @@ function TeamEditor() {
         onChange={setThemeId}
         holderKind="SIDE"
         holderId={isNew ? undefined : id}
+        error={Boolean(errors.themeId)}
+        helperText={errors.themeId}
       />
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         <IconAction
           label={busy ? 'Saving…' : isNew ? 'Create Side' : 'Save Side'}
           icon={<SaveOutlinedIcon fontSize="small" />}
-          disabled={busy || busyDelete || !name.trim() || !themeId || !country}
+          disabled={busy || busyDelete}
           onClick={save}
           variant="contained"
         />

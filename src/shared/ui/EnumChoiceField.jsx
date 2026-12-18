@@ -31,6 +31,11 @@ export function EnumChoiceField({
   disabled = false,
   size = 'small',
   sideId = null,
+  error = false,
+  helperText,
+  noOptionsText,
+  getOptionLabel = (row) => row.label,
+  getOptionValue = (row) => row.id,
 }) {
   const push = useToastStore((state) => state.push)
   const [open, setOpen] = useState(false)
@@ -114,7 +119,7 @@ export function EnumChoiceField({
     })
     setErrors(next)
     if (Object.keys(next).length) {
-      setBanner('Fix the highlighted fields before adding.')
+      setBanner('Fix The Highlighted Fields Before Adding.')
       return
     }
     setBusy(true)
@@ -154,8 +159,11 @@ export function EnumChoiceField({
         disabled={disabled}
         multiple={multiple}
         clearLabel={clearLabel}
-        getOptionLabel={(row) => row.label}
-        getOptionValue={(row) => row.id}
+        getOptionLabel={getOptionLabel}
+        getOptionValue={getOptionValue}
+        error={error}
+        helperText={helperText}
+        noOptionsText={noOptionsText}
         onCreate={canAdd ? ask : undefined}
         action={canAdd ? { label: 'Create…', onSelect: ask } : undefined}
       />

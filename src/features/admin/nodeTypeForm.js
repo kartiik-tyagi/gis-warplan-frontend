@@ -1,3 +1,5 @@
+import { titleCase } from '../../shared/lib/titleCase'
+
 export const LIMITS = {
   fields: 30,
   options: 40,
@@ -18,7 +20,7 @@ export const ALL_SIDES = '__all_sides__'
 export const ALL_SERVICES = '__all_services__'
 
 export const ALL_SIDES_OPTION = Object.freeze({ id: ALL_SIDES, name: 'All Sides' })
-export const ALL_SERVICES_OPTION = Object.freeze({ code: ALL_SERVICES, label: 'All Services' })
+export const ALL_SERVICES_OPTION = Object.freeze({ id: ALL_SERVICES, code: ALL_SERVICES, label: 'All Services' })
 
 /**
  * Multi-select change for an “All …” option that is mutually exclusive with concrete picks.
@@ -344,7 +346,7 @@ export function validateNodeType(input) {
   }
 
   // Attributes are catalogue-owned (CSV/DB); the admin form no longer edits them.
-  return errors
+  return Object.fromEntries(Object.entries(errors).map(([key, message]) => [key, titleCase(message)]))
 }
 
 export function commitOptions(rawList) {

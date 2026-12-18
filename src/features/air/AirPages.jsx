@@ -21,7 +21,10 @@ import { IconAction } from '../../shared/ui/IconAction'
 import { QtyMatrix } from '../../shared/ui/QtyMatrix'
 import { StandardDataHub } from '../../shared/ui/StandardDataHub'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
+import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
+import { FormTextField } from '../../shared/ui/FormTextField'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
+import { clearFieldError, FORM_FIX_MESSAGE, hasFormErrors, requiredError } from '../../shared/lib/formErrors'
 import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { get } from '../../shared/api/http'
@@ -296,7 +299,7 @@ function HoldingsTab({ air, disabled, onSave }) {
         }}
       />
       <IconAction
-        label="Save holdings"
+        label="Save Holdings"
         icon={<SaveOutlinedIcon fontSize="small" />}
         variant="contained"
         disabled={disabled}
@@ -377,7 +380,10 @@ function WeaponConfigTab({ air, disabled, onSave }) {
 
   const addWeapon = () => {
     const qty = Number(addQty)
-    if (!aircraftId || !addWeaponId || !Number.isInteger(qty) || qty < 1) return
+    if (!aircraftId || !addWeaponId || !Number.isInteger(qty) || qty < 1) {
+      push('Aircraft, Weapon, And Quantity Are Required.', 'error')
+      return
+    }
     setQty(addWeaponId, qty)
     setAddQty('1')
   }
@@ -477,7 +483,7 @@ function WeaponConfigTab({ air, disabled, onSave }) {
       </Stack>
 
       <IconAction
-        label="Save weapon config"
+        label="Save Weapon Config"
         icon={<SaveOutlinedIcon fontSize="small" />}
         variant="contained"
         disabled={disabled}
@@ -502,6 +508,7 @@ function AircraftEditor() {
   const [subTypes, setSubTypes] = useState(EMPTY_LIST)
   const [roles, setRoles] = useState(EMPTY_LIST)
   const [draft, setDraft] = useState(null)
+  const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -555,11 +562,18 @@ function AircraftEditor() {
 
   if (!draft) return <LoadingState label="Loading aircraft" />
 
-  const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
+  const set = (key, value) => {
+    setDraft((current) => ({ ...current, [key]: value }))
+    setErrors((current) => clearFieldError(current, key))
+  }
 
   const save = async () => {
-    if (!draft.name.trim()) {
-      push('Name is required.', 'warning')
+    const nextErrors = {}
+    if (!draft.name.trim()) nextErrors.name = requiredError('Name')
+    if (!draft.category) nextErrors.category = requiredError('Category')
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) {
+      push(FORM_FIX_MESSAGE, 'error')
       return
     }
     setBusy(true)
@@ -622,9 +636,10 @@ function AircraftEditor() {
     <ExerciseLayout>
       <EditorColumn>
         <StickyBack title={formModeTitle('Aircraft', creating)} onClick={() => navigate(`/standard/air?tab=aircraft&sideId=${sideId}`)} disabled={busy} />
+        <FormErrorSummary errors={errors} />
         <FormGrid>
-          <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
-          <TextField size="small" label="Short name" value={draft.short_name || ''} onChange={(e) => set('short_name', e.target.value)} />
+          <FormTextField required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} fieldError={errors.name} />
+          <FormTextField label="Short Name" value={draft.short_name || ''} onChange={(e) => set('short_name', e.target.value)} />
         </FormGrid>
         <FormGrid>
           <EnumChoiceField
@@ -633,6 +648,8 @@ function AircraftEditor() {
             label="Category"
             options={categories}
             value={draft.category || ''}
+            error={Boolean(errors.category)}
+            helperText={errors.category}
             onChange={(categoryId) => set('category', categoryId)}
             canAdd={canAddEnum}
             sideId={sideId}
@@ -640,7 +657,7 @@ function AircraftEditor() {
           />
           <EnumChoiceField
             listKey="aircraft-sub-type"
-            label="Sub type"
+            label="Sub Type"
             clearLabel="None"
             options={subTypes}
             value={draft.sub_type || ''}
@@ -662,20 +679,20 @@ function AircraftEditor() {
           onAdded={remember(setRoles)}
         />
         <FormGrid>
-          <TextField size="small" type="number" label="Min flying speed" value={numOrEmpty(draft.min_flying_speed)} onChange={(e) => set('min_flying_speed', e.target.value)} />
-          <TextField size="small" type="number" label="Max flying speed" value={numOrEmpty(draft.max_flying_speed)} onChange={(e) => set('max_flying_speed', e.target.value)} />
-          <TextField size="small" type="number" label="Endurance hours" value={numOrEmpty(draft.endurance_hours)} onChange={(e) => set('endurance_hours', e.target.value)} />
-          <TextField size="small" type="number" label="Hard points" value={numOrEmpty(draft.hard_points)} onChange={(e) => set('hard_points', e.target.value)} />
-          <TextField size="small" type="number" label="Min altitude" value={numOrEmpty(draft.min_altitude)} onChange={(e) => set('min_altitude', e.target.value)} />
-          <TextField size="small" type="number" label="Max altitude" value={numOrEmpty(draft.max_altitude)} onChange={(e) => set('max_altitude', e.target.value)} />
-          <TextField size="small" type="number" label="Fuel capacity" value={numOrEmpty(draft.fuel_capacity)} onChange={(e) => set('fuel_capacity', e.target.value)} />
-          <TextField size="small" type="number" label="Radar range" value={numOrEmpty(draft.radar_range)} onChange={(e) => set('radar_range', e.target.value)} />
-          <TextField size="small" type="number" label="ROC (km)" value={numOrEmpty(draft.roc_km)} onChange={(e) => set('roc_km', e.target.value)} />
-          <TextField size="small" type="number" label="ROD" value={numOrEmpty(draft.rod)} onChange={(e) => set('rod', e.target.value)} />
+          <FormTextField type="number" label="Min Flying Speed" value={numOrEmpty(draft.min_flying_speed)} onChange={(e) => set('min_flying_speed', e.target.value)} />
+          <FormTextField type="number" label="Max Flying Speed" value={numOrEmpty(draft.max_flying_speed)} onChange={(e) => set('max_flying_speed', e.target.value)} />
+          <FormTextField type="number" label="Endurance Hours" value={numOrEmpty(draft.endurance_hours)} onChange={(e) => set('endurance_hours', e.target.value)} />
+          <FormTextField type="number" label="Hard Points" value={numOrEmpty(draft.hard_points)} onChange={(e) => set('hard_points', e.target.value)} />
+          <FormTextField type="number" label="Min Altitude" value={numOrEmpty(draft.min_altitude)} onChange={(e) => set('min_altitude', e.target.value)} />
+          <FormTextField type="number" label="Max Altitude" value={numOrEmpty(draft.max_altitude)} onChange={(e) => set('max_altitude', e.target.value)} />
+          <FormTextField type="number" label="Fuel Capacity" value={numOrEmpty(draft.fuel_capacity)} onChange={(e) => set('fuel_capacity', e.target.value)} />
+          <FormTextField type="number" label="Radar Range" value={numOrEmpty(draft.radar_range)} onChange={(e) => set('radar_range', e.target.value)} />
+          <FormTextField type="number" label="ROC (Km)" value={numOrEmpty(draft.roc_km)} onChange={(e) => set('roc_km', e.target.value)} />
+          <FormTextField type="number" label="ROD" value={numOrEmpty(draft.rod)} onChange={(e) => set('rod', e.target.value)} />
         </FormGrid>
         <FormControlLabel
           control={<Checkbox checked={Boolean(draft.has_high_flying_capacity)} onChange={(e) => set('has_high_flying_capacity', e.target.checked)} />}
-          label="Has high flying capacity"
+          label="Has High Flying Capacity"
         />
         <Stack direction="row" spacing={1}>
           <IconAction label={busy ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy} onClick={save} />

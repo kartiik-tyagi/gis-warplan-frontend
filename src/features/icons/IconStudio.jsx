@@ -1125,7 +1125,7 @@ export function IconStudio({ open, mode = 'create', directory = '', path = '', i
                 {(selected?.type === 'rect' || (!selected && tool === 'rect')) ? (
                   <TextField
                     size="small"
-                    label="Corner radius"
+                    label="Corner Radius"
                     type="number"
                     value={selected?.type === 'rect' ? (selected.rx || 0) : (paint.corner || 0)}
                     onChange={(event) => {
@@ -1200,7 +1200,7 @@ export function IconStudio({ open, mode = 'create', directory = '', path = '', i
         />
         <IconAction label="Cancel" icon={<CloseIcon fontSize="small" />} onClick={onClose} disabled={busy} />
         <IconAction
-          label={busy ? 'Saving' : 'Save new symbol'}
+          label={busy ? 'Saving' : 'Save New Symbol'}
           icon={<SaveOutlinedIcon fontSize="small" />}
           disabled={busy || loading || !shapes.length || !nameOk}
           onClick={save}

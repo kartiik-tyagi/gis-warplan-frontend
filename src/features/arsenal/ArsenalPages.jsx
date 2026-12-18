@@ -5,7 +5,6 @@ import {
   Checkbox,
   FormControlLabel,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
@@ -16,7 +15,10 @@ import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
 import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
+import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
+import { FormTextField } from '../../shared/ui/FormTextField'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
+import { clearFieldError, FORM_FIX_MESSAGE, formError, hasFormErrors, requiredError } from '../../shared/lib/formErrors'
 import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { LoadingState } from '../../shared/ui/LoadingState'
@@ -29,7 +31,6 @@ import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/function
 import { useSessionStore } from '../session/useSessionStore'
 import { loadLandBook } from '../land/landApi'
 import { loadAirBook } from '../air/airApi'
-import { SearchSelect } from '../../shared/ui/SearchSelect'
 import {
   bookForForceService,
   categoryListKey,
@@ -149,6 +150,7 @@ function CategoryEditor({ service, homePath }) {
   const locked = String(service).toUpperCase()
   const listKey = categoryListKey(locked)
   const [draft, setDraft] = useState(null)
+  const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const back = `${homePath}?tab=categories&sideId=${sideId}`
 
@@ -173,7 +175,10 @@ function CategoryEditor({ service, homePath }) {
 
   if (!draft) return <LoadingState label="Loading category" />
 
-  const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
+  const set = (key, value) => {
+    setDraft((current) => ({ ...current, [key]: value }))
+    setErrors((current) => clearFieldError(current, key))
+  }
 
   const persist = async (body, message) => {
     setBusy(true)
@@ -190,12 +195,12 @@ function CategoryEditor({ service, homePath }) {
   }
 
   const save = () => {
-    if (!draft.label.trim()) {
-      push('Name is required.', 'warning')
-      return
-    }
-    if (!draft.sideId) {
-      push('Choose a side.', 'warning')
+    const nextErrors = {}
+    if (!draft.label.trim()) nextErrors.label = requiredError('Name')
+    if (!draft.sideId) nextErrors.sideId = requiredError('Side')
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) {
+      push(FORM_FIX_MESSAGE, 'error')
       return
     }
     persist(
@@ -213,10 +218,11 @@ function CategoryEditor({ service, homePath }) {
     <ExerciseLayout>
       <EditorColumn>
         <StickyBack title={formModeTitle('Category', creating)} onClick={() => navigate(back)} disabled={busy} />
-        <TextField size="small" required label="Name" value={draft.label} onChange={(e) => set('label', e.target.value)} />
+        <FormErrorSummary errors={errors} />
+        <FormTextField required label="Name" value={draft.label} onChange={(e) => set('label', e.target.value)} fieldError={errors.label} />
         <FormControlLabel
           control={<Checkbox checked={draft.active} onChange={(event) => set('active', event.target.checked)} disabled={busy} />}
-          label="Available as a choice"
+          label="Available As A Choice"
         />
         <Stack direction="row" spacing={1}>
           <IconAction label={busy ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy} onClick={save} />
@@ -241,8 +247,8 @@ function WeaponEditor({ service, homePath }) {
     : String(service).toUpperCase() === 'NAVAL'
       ? FunctionalityCodes.MANAGE_NAVAL
       : FunctionalityCodes.MANAGE_AIR
-  const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
-    || hasFunctionality(session?.functionalities, serviceCode)
+  const canManageEnums = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
+  const canAddEnum = canManageEnums || hasFunctionality(session?.functionalities, serviceCode)
   const { id } = useParams()
   const [searchParams] = useSearchParams()
   const sideId = searchParams.get('sideId') || ''
@@ -254,6 +260,7 @@ function WeaponEditor({ service, homePath }) {
   const [arms, setArms] = useState(EMPTY_LIST)
   const [categories, setCategories] = useState(EMPTY_LIST)
   const [draft, setDraft] = useState(null)
+  const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [forceServices, setForceServices] = useState(EMPTY_LIST)
   const [missingService, setMissingService] = useState('')
@@ -316,38 +323,35 @@ function WeaponEditor({ service, homePath }) {
   if (missingService) return <Alert severity="warning">{missingService}</Alert>
   if (!draft) return <LoadingState label="Loading weapon" />
 
-  const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
-  const setProp = (key, value) => setDraft((current) => ({
-    ...current,
-    props: { ...(current.props || {}), [key]: value },
-  }))
+  const set = (key, value) => {
+    setDraft((current) => ({ ...current, [key]: value }))
+    setErrors((current) => clearFieldError(current, key))
+  }
+  const setProp = (key, value) => {
+    setDraft((current) => ({
+      ...current,
+      props: { ...(current.props || {}), [key]: value },
+    }))
+    setErrors((current) => clearFieldError(current, key))
+  }
 
   const save = async () => {
-    if (!draft.name.trim() || !draft.categoryId) {
-      push('Name and category are required.', 'warning')
-      return
-    }
-    if (!categories.length) {
-      push('Create a weapon category first.', 'warning')
-      return
-    }
-    if (!draft.service) {
-      push('Choose a Force service.', 'warning')
-      return
-    }
-    if (book === 'LAND' && !draft.armTypeId) {
-      push('Arm type is required for Land weapons.', 'warning')
-      return
-    }
+    const nextErrors = {}
+    if (!draft.name.trim()) nextErrors.name = requiredError('Name')
+    if (!draft.categoryId) nextErrors.categoryId = requiredError('Category')
+    if (!categories.length) nextErrors.categoryId = formError('Create a weapon category first.')
+    if (!draft.service) nextErrors.service = requiredError('Force Service')
+    if (book === 'LAND' && !draft.armTypeId) nextErrors.armTypeId = requiredError('Arm Type')
     if ((book === 'LAND' || book === 'NAVAL') && (draft.props?.potential === '' || draft.props?.potential == null || Number(draft.props.potential) < 0 || !Number.isFinite(Number(draft.props.potential)))) {
-      push(book === 'LAND' ? 'Weapon OLI/WEI must be zero or more.' : 'Weapon potential must be zero or more.', 'warning')
-      return
+      nextErrors.potential = formError(book === 'LAND' ? 'Weapon OLI/WEI must be zero or more.' : 'Weapon Potential must be zero or more.')
     }
     const dup = arsenal.weapons.find((row) => String(row.service) === String(draft.service)
       && String(row.name).trim().toLowerCase() === draft.name.trim().toLowerCase()
       && String(row.id) !== String(draft.id))
-    if (dup) {
-      push('A weapon with this name already exists.', 'warning')
+    if (dup) nextErrors.name = formError('A weapon with this name already exists.')
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) {
+      push(FORM_FIX_MESSAGE, 'error')
       return
     }
     setBusy(true)
@@ -413,16 +417,24 @@ function WeaponEditor({ service, homePath }) {
     <ExerciseLayout>
       <EditorColumn>
         <StickyBack title={formModeTitle('Weapon', creating)} onClick={() => navigate(`${homePath}?tab=weapons&sideId=${sideId}`)} disabled={busy} />
-        <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
-        <SearchSelect
+        <FormErrorSummary errors={errors} />
+        <FormTextField required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} fieldError={errors.name} />
+        <EnumChoiceField
+          listKey="force-service"
           size="small"
-          label="Force service"
+          label="Force Service"
           options={forceServices}
           value={draft.service == null ? '' : String(draft.service)}
+          error={Boolean(errors.service)}
+          helperText={errors.service}
           onChange={(value) => set('service', value)}
           getOptionLabel={(row) => row.label}
           getOptionValue={(row) => String(row.id)}
           noOptionsText="No Force services"
+          canAdd={canManageEnums}
+          onAdded={(created) => setForceServices((current) => (
+            current.some((row) => String(row.id) === String(created.id)) ? current : sortEnumChoices([...current, created])
+          ))}
         />
         <EnumChoiceField
           listKey={categoryKey}
@@ -430,6 +442,8 @@ function WeaponEditor({ service, homePath }) {
           required
           options={categories}
           value={draft.categoryId || ''}
+          error={Boolean(errors.categoryId)}
+          helperText={errors.categoryId}
           onChange={(cid) => set('categoryId', cid)}
           canAdd={canAddEnum}
           sideId={sideId}
@@ -442,10 +456,12 @@ function WeaponEditor({ service, homePath }) {
             {book === 'LAND' ? (
               <EnumChoiceField
                 listKey="land-arm-type"
-                label="Arm type"
+                label="Arm Type"
                 options={arms}
                 required
                 value={draft.armTypeId || ''}
+                error={Boolean(errors.armTypeId)}
+                helperText={errors.armTypeId}
                 onChange={(armId) => set('armTypeId', armId)}
                 canAdd={canAddEnum}
                 sideId={sideId}
@@ -454,23 +470,23 @@ function WeaponEditor({ service, homePath }) {
                 ))}
               />
             ) : null}
-            <TextField
-              size="small"
+            <FormTextField
               required
               type="number"
               label={book === 'LAND' ? 'OLI/WEI' : 'Potential'}
               value={numOrEmpty(draft.props?.potential)}
               onChange={(e) => setProp('potential', e.target.value)}
+              fieldError={errors.potential}
               inputProps={{ min: 0 }}
             />
           </>
         ) : (
           <FormGrid columns={3}>
-            <TextField size="small" type="number" label="Weight" value={numOrEmpty(draft.props?.weight)} onChange={(e) => setProp('weight', e.target.value)} />
-            <TextField size="small" type="number" label="SSKP" value={numOrEmpty(draft.props?.sskp)} onChange={(e) => setProp('sskp', e.target.value)} />
-            <TextField size="small" type="number" label="CEP" value={numOrEmpty(draft.props?.cep)} onChange={(e) => setProp('cep', e.target.value)} />
-            <TextField size="small" type="number" label="REP" value={numOrEmpty(draft.props?.rep)} onChange={(e) => setProp('rep', e.target.value)} />
-            <TextField size="small" type="number" label="DEP" value={numOrEmpty(draft.props?.dep)} onChange={(e) => setProp('dep', e.target.value)} />
+            <FormTextField type="number" label="Weight" value={numOrEmpty(draft.props?.weight)} onChange={(e) => setProp('weight', e.target.value)} />
+            <FormTextField type="number" label="SSKP" value={numOrEmpty(draft.props?.sskp)} onChange={(e) => setProp('sskp', e.target.value)} />
+            <FormTextField type="number" label="CEP" value={numOrEmpty(draft.props?.cep)} onChange={(e) => setProp('cep', e.target.value)} />
+            <FormTextField type="number" label="REP" value={numOrEmpty(draft.props?.rep)} onChange={(e) => setProp('rep', e.target.value)} />
+            <FormTextField type="number" label="DEP" value={numOrEmpty(draft.props?.dep)} onChange={(e) => setProp('dep', e.target.value)} />
           </FormGrid>
         )}
         <Stack direction="row" spacing={1}>

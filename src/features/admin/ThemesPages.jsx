@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  Alert,
   Box,
   Checkbox,
   Chip,
   FormControlLabel,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
@@ -24,6 +22,9 @@ import { logger } from '../../shared/lib/logger'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
+import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
+import { FormTextField } from '../../shared/ui/FormTextField'
+import { FORM_FIX_MESSAGE, hasFormErrors, requiredError } from '../../shared/lib/formErrors'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
@@ -137,6 +138,7 @@ function ThemeEditor() {
   const [busyDelete, setBusyDelete] = useState(false)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
+  const [errors, setErrors] = useState({})
   const [defaultTheme, setDefaultTheme] = useState(false)
   const [configJson, setConfigJson] = useState(null)
   const [holderKind, setHolderKind] = useState('FREE')
@@ -171,7 +173,13 @@ function ThemeEditor() {
   }, [id, isNew, navigate, push])
 
   const save = async () => {
-    if (!name.trim()) return
+    const nextErrors = {}
+    if (!name.trim()) nextErrors.name = requiredError('Theme Name')
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) {
+      push(FORM_FIX_MESSAGE, 'error')
+      return
+    }
     setBusy(true)
     setMessage('')
     try {
@@ -221,7 +229,7 @@ function ThemeEditor() {
 
   return (
     <Stack spacing={2.5} sx={{ maxWidth: 560 }}>
-      {message ? <Alert severity="error">{message}</Alert> : null}
+      <FormErrorSummary errors={errors} message={message} />
       <StickyBack title={formModeTitle('Theme', isNew)} onClick={() => navigate('/standard/themes')} disabled={busy || busyDelete} />
       {!isNew ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
@@ -229,8 +237,8 @@ function ThemeEditor() {
           {defaultTheme ? <Chip size="small" color="primary" label="Default" /> : null}
         </Stack>
       ) : null}
-      <TextField label="Theme Name" value={name} onChange={(event) => setName(event.target.value)} fullWidth required />
-      <TextField
+      <FormTextField label="Theme Name" value={name} onChange={(event) => setName(event.target.value)} fullWidth required fieldError={errors.name} />
+      <FormTextField
         label="Description"
         value={description}
         onChange={(event) => setDescription(event.target.value)}
@@ -246,7 +254,7 @@ function ThemeEditor() {
         <IconAction
           label={busy ? 'Saving…' : isNew ? 'Create Theme' : 'Save Theme'}
           icon={<SaveOutlinedIcon fontSize="small" />}
-          disabled={busy || busyDelete || !name.trim()}
+          disabled={busy || busyDelete}
           onClick={save}
           variant="contained"
         />

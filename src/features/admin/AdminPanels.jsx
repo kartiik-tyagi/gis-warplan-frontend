@@ -27,6 +27,9 @@ import { LoadingState } from '../../shared/ui/LoadingState'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { useToastStore } from '../feedback/useToastStore'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
+import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
+import { FormTextField } from '../../shared/ui/FormTextField'
+import { FORM_FIX_MESSAGE, formError, hasFormErrors, requiredError } from '../../shared/lib/formErrors'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { rolesForAssignmentPicker } from '../../shared/auth/rolePicker'
 import { asTheme, selectableThemes } from './themeChoices'
@@ -39,7 +42,7 @@ const cardSx = {
   bgcolor: 'background.paper',
 }
 
-function ThemeField({ themes, value, onChange, holderKind, holderId, label = 'Theme', allowEmpty = false, emptyLabel = 'Inherit the side theme' }) {
+function ThemeField({ themes, value, onChange, holderKind, holderId, label = 'Theme', allowEmpty = false, emptyLabel = 'Inherit the side theme', error = false, helperText }) {
   const options = selectableThemes(themes, holderKind, holderId)
   return (
     <SearchSelect
@@ -51,6 +54,8 @@ function ThemeField({ themes, value, onChange, holderKind, holderId, label = 'Th
       onChange={onChange}
       getOptionLabel={(theme) => theme.name}
       getOptionValue={(theme) => String(theme.id)}
+      error={error}
+      helperText={helperText}
     />
   )
 }
@@ -163,6 +168,7 @@ function UserEditor() {
   const [roleIds, setRoleIds] = useState([])
   const [sideId, setSideId] = useState('')
   const [themeId, setThemeId] = useState('')
+  const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -199,9 +205,14 @@ function UserEditor() {
   }, [id, isNew, push])
 
   const saveNew = async () => {
-    if (!name.trim() || password.length < 3 || !roleIds.length) return
-    if (!sideId && !themeId) {
-      push('Choose a side, or allot a theme when the user has no side.', 'warning')
+    const nextErrors = {}
+    if (!name.trim()) nextErrors.name = requiredError('Name')
+    if (password.length < 3) nextErrors.password = formError('Password must be at least 3 characters.')
+    if (!roleIds.length) nextErrors.roleIds = requiredError('Roles')
+    if (!sideId && !themeId) nextErrors.themeId = formError('Choose a side, or allot a theme when the user has no side.')
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) {
+      push(FORM_FIX_MESSAGE, 'error')
       return
     }
     setBusy(true)
@@ -247,7 +258,12 @@ function UserEditor() {
   }
 
   const setPasswordOnly = async () => {
-    if (!user || password.length < 3) return
+    if (!user) return
+    if (password.length < 3) {
+      setErrors({ password: formError('Password must be at least 3 characters.') })
+      push(FORM_FIX_MESSAGE, 'error')
+      return
+    }
     setBusy(true)
     try {
       await patch(`/users/${user.id}`, { password })
@@ -290,13 +306,14 @@ function UserEditor() {
   return (
     <Stack spacing={2.5} sx={{ maxWidth: 640 }}>
       <StickyBack title={formModeTitle('User', isNew)} onClick={() => navigate('/access/users')} disabled={busy} />
+      <FormErrorSummary errors={errors} />
       {isNew ? (
         <>
-          <TextField label="Name" value={name} onChange={(event) => setName(event.target.value)} fullWidth required />
-          <TextField label="Password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} fullWidth required />
-          <SearchSelect multiple required label="Roles" options={roles} value={roleIds} onChange={setRoleIds} getOptionLabel={(role) => role.name} getOptionValue={(role) => role.id} />
+          <FormTextField label="Name" value={name} onChange={(event) => setName(event.target.value)} fullWidth required fieldError={errors.name} />
+          <FormTextField label="Password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} fullWidth required fieldError={errors.password} />
+          <SearchSelect multiple required label="Roles" options={roles} value={roleIds} onChange={setRoleIds} getOptionLabel={(role) => role.name} getOptionValue={(role) => role.id} error={Boolean(errors.roleIds)} helperText={errors.roleIds} />
           <SearchSelect label="Side" clearLabel="No Side" options={sides} value={sideId} onChange={setSideId} getOptionLabel={(side) => side.name} getOptionValue={(side) => String(side.id)} />
-          <ThemeField themes={themes} value={themeId} onChange={setThemeId} holderKind="USER" allowEmpty={Boolean(sideId)} />
+          <ThemeField themes={themes} value={themeId} onChange={setThemeId} holderKind="USER" allowEmpty={Boolean(sideId)} error={Boolean(errors.themeId)} helperText={errors.themeId} />
         </>
       ) : apex ? null : (
         <>
@@ -313,11 +330,11 @@ function UserEditor() {
           )}
           <ThemeField themes={themes} value={themeId} onChange={setThemeId} holderKind="USER" holderId={user.id} allowEmpty={Boolean(home)} label="Override Theme" emptyLabel="Inherit the side theme" />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'flex-start' } }}>
-            <TextField type="password" label="New Password" value={password} onChange={(event) => setPassword(event.target.value)} fullWidth />
+            <FormTextField type="password" label="New Password" value={password} onChange={(event) => setPassword(event.target.value)} fullWidth fieldError={errors.password} />
             <IconAction
               label="Set Password"
               icon={<VpnKeyOutlinedIcon fontSize="small" />}
-              disabled={busy || password.length < 3}
+              disabled={busy}
               onClick={setPasswordOnly}
             />
           </Stack>
@@ -328,7 +345,7 @@ function UserEditor() {
           <IconAction
             label={busy ? 'Saving…' : isNew ? 'Create User' : 'Save User'}
             icon={<SaveOutlinedIcon fontSize="small" />}
-            disabled={busy || (isNew && (!name.trim() || password.length < 3 || !roleIds.length))}
+            disabled={busy}
             onClick={isNew ? saveNew : saveExisting}
             variant="contained"
           />
@@ -410,6 +427,7 @@ function RoleEditor() {
   const [catalog, setCatalog] = useState(EMPTY_LIST)
   const [name, setName] = useState('')
   const [functionalityIds, setFunctionalityIds] = useState([])
+  const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState(false)
 
@@ -444,9 +462,11 @@ function RoleEditor() {
 
   const create = async () => {
     if (!name.trim()) {
-      push('Enter a role name.', 'warning')
+      setErrors({ name: requiredError('Role Name') })
+      push(FORM_FIX_MESSAGE, 'error')
       return
     }
+    setErrors({})
     setBusy(true)
     try {
       const created = await post('/roles', { name: name.trim(), description: '', functionalityIds })
@@ -460,7 +480,13 @@ function RoleEditor() {
   }
 
   const save = async () => {
-    if (!role || !name.trim()) return
+    if (!role) return
+    if (!name.trim()) {
+      setErrors({ name: requiredError('Role Name') })
+      push(FORM_FIX_MESSAGE, 'error')
+      return
+    }
+    setErrors({})
     setBusy(true)
     try {
       await put(`/roles/${role.id}`, { name: name.trim(), description: role.description || '', functionalityIds })
@@ -501,7 +527,8 @@ function RoleEditor() {
   return (
     <Stack spacing={2.5} sx={{ maxWidth: 720 }}>
       <StickyBack title={formModeTitle('Role', isNew)} onClick={() => navigate('/access/roles')} disabled={busy} />
-      <TextField label="Role Name" value={name} onChange={(event) => setName(event.target.value)} fullWidth required />
+      <FormErrorSummary errors={errors} />
+      <FormTextField label="Role Name" value={name} onChange={(event) => setName(event.target.value)} fullWidth required fieldError={errors.name} />
       <SearchSelect
         multiple
         label="Features"
@@ -515,7 +542,7 @@ function RoleEditor() {
         <IconAction
           label={busy ? 'Saving…' : isNew ? 'Create Role' : 'Save Role'}
           icon={<SaveOutlinedIcon fontSize="small" />}
-          disabled={busy || !name.trim()}
+          disabled={busy}
           onClick={isNew ? create : save}
           variant="contained"
         />

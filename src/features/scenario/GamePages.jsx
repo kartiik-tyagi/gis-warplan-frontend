@@ -5,7 +5,6 @@ import {
   Box,
   Chip,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material'
 import BlockOutlinedIcon from '@mui/icons-material/BlockOutlined'
@@ -29,6 +28,9 @@ import { LoadingState } from '../../shared/ui/LoadingState'
 import { RichTextEditor } from '../../shared/ui/richtext/RichTextEditor'
 import { formatDateTime, fromDateTimeLocal, toDateTimeLocal } from '../../shared/lib/formatDateTime'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
+import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
+import { FormTextField } from '../../shared/ui/FormTextField'
+import { FORM_FIX_MESSAGE, hasFormErrors, requiredError } from '../../shared/lib/formErrors'
 import { RichTextView } from '../../shared/ui/richtext/RichTextView'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
@@ -295,7 +297,7 @@ function GamePreview() {
       <Stack spacing={1}>
         {row.dateTime ? (
           <Typography variant="body2" color="text.secondary">
-            Date and Time: {formatDateTime(row.dateTime)}
+            Date And Time: {formatDateTime(row.dateTime)}
           </Typography>
         ) : null}
         {row.sunrise || row.sunset ? (
@@ -433,8 +435,13 @@ function GameEditor() {
   )
 
   const save = async () => {
-    if (!scenarioId) {
-      setMessage('Choose a scenario for this game.')
+    const nextErrors = {}
+    if (!scenarioId) nextErrors.scenarioId = requiredError('Scenario')
+    if (!form.name.trim()) nextErrors.name = requiredError('Game Name')
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) {
+      setMessage('')
+      push(FORM_FIX_MESSAGE, 'error')
       return
     }
     setBusy(true)
@@ -482,7 +489,7 @@ function GameEditor() {
 
   return (
     <Stack spacing={2.5}>
-      {message ? <Alert severity="error">{message}</Alert> : null}
+      <FormErrorSummary errors={errors} message={message} />
       <StickyBack title={formModeTitle('Game', isNew)} onClick={() => navigate(scenarioId ? `/exercise/games?scenarioId=${scenarioId}` : '/exercise/games')} disabled={busy} />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
         <SearchSelect
@@ -493,15 +500,16 @@ function GameEditor() {
           disabled={!isNew || !scenarios.length}
           getOptionLabel={(item) => item.name}
           getOptionValue={(item) => String(item.id)}
+          error={Boolean(errors.scenarioId)}
+          helperText={errors.scenarioId}
           fullWidth={false}
           sx={{ flex: { xs: '1 1 100%', sm: '1 1 12rem' }, minWidth: { xs: '100%', sm: '12rem' }, maxWidth: '100%', width: 'auto' }}
         />
-        <TextField
+        <FormTextField
           label="Game Name"
           value={form.name}
           onChange={(event) => change('name', event.target.value)}
-          error={Boolean(errors.name)}
-          helperText={errors.name || undefined}
+          fieldError={errors.name}
           required
           fullWidth
           sx={{ flex: 1.4 }}
@@ -509,13 +517,12 @@ function GameEditor() {
         {active ? <Chip color="success" label="Active" sx={{ alignSelf: { sm: 'center' } }} /> : null}
       </Stack>
 
-      <TextField
+      <FormTextField
         type="datetime-local"
-        label="Date and Time"
+        label="Date And Time"
         value={form.dateTime ? toLocalInput(form.dateTime) : ''}
         onChange={(event) => change('dateTime', event.target.value)}
-        error={Boolean(errors.dateTime)}
-        helperText={errors.dateTime || undefined}
+        fieldError={errors.dateTime}
         fullWidth
         slotProps={{
           inputLabel: { shrink: true },
@@ -523,7 +530,7 @@ function GameEditor() {
         }}
       />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-        <TextField
+        <FormTextField
           type="time"
           label="Sunrise"
           value={toTimeInput(form.sunrise)}
@@ -534,7 +541,7 @@ function GameEditor() {
             htmlInput: { placeholder: '' },
           }}
         />
-        <TextField
+        <FormTextField
           type="time"
           label="Sunset"
           value={toTimeInput(form.sunset)}
@@ -603,7 +610,7 @@ function GameEditor() {
           label={busy ? 'Saving…' : isNew ? 'Create Game' : 'Save Game'}
           icon={<SaveOutlinedIcon fontSize="small" />}
           onClick={save}
-          disabled={busy || !form.name.trim()}
+          disabled={busy}
           variant="contained"
         />
       </Stack>

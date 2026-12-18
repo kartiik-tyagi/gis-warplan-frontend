@@ -60,8 +60,8 @@ const EMPTY_VIEW = {
   dataCrs: 'EPSG:4326', viewCrs: 'EPSG:3857', elevationLayerId: '', elevationAttribute: '', elevationPositiveUp: true,
 }
 
-const SERVER_TEXT = [['code', 'Code'], ['name', 'Name'], ['wmsUrl', 'WMS URL'], ['wmtsUrl', 'WMTS / GWC URL'], ['wfsUrl', 'WFS URL'], ['restUrl', 'REST URL'], ['workspaceDefault', 'Default workspace'], ['restUsername', 'REST username'], ['restPassword', 'REST password']]
-const LAYER_TEXT = [['code', 'Code'], ['label', 'Label'], ['wmsLayers', 'WMS layers'], ['format', 'Format'], ['cqlFilter', 'CQL filter'], ['viewParams', 'VIEWPARAMS'], ['sideIds', 'Side ids'], ['attribution', 'Attribution']]
+const SERVER_TEXT = [['code', 'Code'], ['name', 'Name'], ['wmsUrl', 'WMS URL'], ['wmtsUrl', 'WMTS / GWC URL'], ['wfsUrl', 'WFS URL'], ['restUrl', 'REST URL'], ['workspaceDefault', 'Default Workspace'], ['restUsername', 'REST Username'], ['restPassword', 'REST Password']]
+const LAYER_TEXT = [['code', 'Code'], ['label', 'Label'], ['wmsLayers', 'WMS Layers'], ['format', 'Format'], ['cqlFilter', 'CQL Filter'], ['viewParams', 'VIEWPARAMS'], ['sideIds', 'Side Ids'], ['attribution', 'Attribution']]
 const VIEW_NUMBER = [['centerLat', 'Latitude'], ['centerLon', 'Longitude'], ['zoom', 'Zoom'], ['minZoom', 'Min Zoom'], ['maxZoom', 'Max Zoom']]
 const VIEW_ZOOM = [['zoom', 'Zoom'], ['minZoom', 'Min Zoom'], ['maxZoom', 'Max Zoom']]
 
@@ -71,15 +71,18 @@ function layerFormErrors(form) {
   const minZoom = toNumber(form.minZoom)
   const maxZoom = toNumber(form.maxZoom)
   const opacity = toNumber(form.defaultOpacity)
-  if (opacity != null && (opacity < 0 || opacity > 1)) errors.defaultOpacity = 'Enter a value from 0 to 1.'
-  if (minZoom != null && maxZoom != null && minZoom >= maxZoom) errors.maxZoom = `Must be higher than Min zoom (${minZoom}).`
+  if (!String(form.code || '').trim()) errors.code = 'Code Is Required.'
+  if (!String(form.wmsLayers || '').trim()) errors.wmsLayers = 'WMS Layers Is Required.'
+  if (!form.gisServerId) errors.gisServerId = 'GIS Server Is Required.'
+  if (opacity != null && (opacity < 0 || opacity > 1)) errors.defaultOpacity = 'Enter A Value From 0 To 1.'
+  if (minZoom != null && maxZoom != null && minZoom >= maxZoom) errors.maxZoom = `Must Be Higher Than Min Zoom (${minZoom}).`
   if (!form.footprintEnabled) return errors
   if (!Array.isArray(form.footprintPoints) || !form.footprintPoints.length) {
-    errors.footprintPoints = 'Read places from GeoServer, or turn the footprint off.'
+    errors.footprintPoints = 'Read Places From GeoServer, Or Turn The Footprint Off.'
   }
   const from = toNumber(form.footprintMinZoom)
-  if (minZoom == null) errors.minZoom = 'Set Min zoom. The footprint shows below it.'
-  else if (from != null && from >= minZoom) errors.footprintMinZoom = `Must be lower than Min zoom (${minZoom}).`
+  if (minZoom == null) errors.minZoom = 'Set Min Zoom. The Footprint Shows Below It.'
+  else if (from != null && from >= minZoom) errors.footprintMinZoom = `Must Be Lower Than Min Zoom (${minZoom}).`
   return errors
 }
 const orEmpty = (record, fallback) => {
@@ -258,10 +261,10 @@ function ServerFields({ form, errors, change }) {
       </Stack>
       <SectionLabel>GeoServer REST</SectionLabel>
       <Stack spacing={1.5}>
-        <Field name="restUsername" label="REST username" form={form} errors={errors} onChange={change} />
+        <Field name="restUsername" label="REST Username" form={form} errors={errors} onChange={change} />
         <Field
           name="restPassword"
-          label="REST password"
+          label="REST Password"
           form={form}
           errors={errors}
           onChange={change}
@@ -316,6 +319,14 @@ function ServerEditor() {
   }
 
   const save = async () => {
+    const nextErrors = {}
+    if (!form.code.trim()) nextErrors.code = 'Code Is Required.'
+    if (!form.name.trim()) nextErrors.name = 'Name Is Required.'
+    setErrors(nextErrors)
+    if (Object.keys(nextErrors).length) {
+      setMessage('Fix The Highlighted Fields Before Saving.')
+      return
+    }
     setBusy(true)
     setErrors({})
     setMessage('')
@@ -392,7 +403,7 @@ function ServerEditor() {
       <StickyBack title={formModeTitle('Server', isNew)} onClick={() => navigate('/map/servers')} disabled={busy} />
       <ServerFields form={form} errors={errors} change={change} />
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-        <IconAction label={busy ? 'Saving…' : isNew ? 'Create Server' : 'Save Server'} icon={<SaveOutlinedIcon fontSize="small" />} onClick={save} disabled={busy || !form.code.trim() || !form.name.trim()} variant="contained" />
+        <IconAction label={busy ? 'Saving…' : isNew ? 'Create Server' : 'Save Server'} icon={<SaveOutlinedIcon fontSize="small" />} onClick={save} disabled={busy} variant="contained" />
         {!isNew ? <IconAction label="Test REST" icon={<SaveOutlinedIcon fontSize="small" />} disabled={busy} onClick={testConnection} /> : null}
         {!isNew ? <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} color="error" disabled={busy} onClick={() => setConfirmDelete(true)} /> : null}
       </Stack>
@@ -755,7 +766,7 @@ function LayerList() {
                 <>
                   <StateTags item={section.group} />
                   <MoveActions
-                    label="group"
+                    label="Group"
                     disabled={busy}
                     canUp={canMove(groupRows, groupIndex, -1)}
                     canDown={canMove(groupRows, groupIndex, 1)}
@@ -806,7 +817,7 @@ function LayerList() {
                       actions={
                         <>
                           <MoveActions
-                            label="layer"
+                            label="Layer"
                             disabled={busy}
                             canUp={canMove(section.rows, index, -1)}
                             canDown={canMove(section.rows, index, 1)}
@@ -978,7 +989,7 @@ function LayerFields({ form, errors, change, servers, isNew }) {
       <FieldGrid>
         <Field
           name="sortOrder"
-          label="Draw order"
+          label="Draw Order"
           type="number"
           form={form}
           errors={errors}
@@ -987,8 +998,8 @@ function LayerFields({ form, errors, change, servers, isNew }) {
           slotProps={{ inputLabel: { shrink: true } }}
         />
         <Field name="defaultOpacity" label="Opacity" type="number" form={form} errors={errors} onChange={change} slotProps={{ htmlInput: { min: 0, max: 1, step: 0.05 } }} />
-        <Field name="minZoom" label="Min zoom" type="number" form={form} errors={errors} onChange={change} />
-        <Field name="maxZoom" label="Max zoom" type="number" form={form} errors={errors} onChange={change} />
+        <Field name="minZoom" label="Min Zoom" type="number" form={form} errors={errors} onChange={change} />
+        <Field name="maxZoom" label="Max Zoom" type="number" form={form} errors={errors} onChange={change} />
       </FieldGrid>
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         {DISPLAY_FLAGS.map(([name, label]) => (
@@ -999,7 +1010,7 @@ function LayerFields({ form, errors, change, servers, isNew }) {
       <Stack spacing={1.5}>
         <Box>
           <FormControlLabel
-            label={<Typography variant="body2">Show marks when zoomed out</Typography>}
+            label={<Typography variant="body2">Show Marks When Zoomed Out</Typography>}
             control={<Switch size="small" checked={Boolean(form.footprintEnabled)} onChange={(event) => toggleFootprint(event.target.checked)} />}
             sx={{ mr: 2, ml: 0 }}
           />
@@ -1096,7 +1107,7 @@ function LayerEditor() {
     const problems = layerFormErrors(form)
     if (Object.keys(problems).length) {
       setErrors(problems)
-      setMessage('Fix the highlighted fields.')
+      setMessage('Fix The Highlighted Fields Before Saving.')
       return
     }
     setBusy(true)
@@ -1166,7 +1177,7 @@ function LayerEditor() {
       <StickyBack title={formModeTitle('Layer', isNew)} onClick={() => navigate('/map/layers')} disabled={busy} />
       <LayerFields form={form} errors={errors} change={change} servers={servers} isNew={isNew} />
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-        <IconAction label={busy ? 'Saving…' : isNew ? 'Create Layer' : 'Save Layer'} icon={<SaveOutlinedIcon fontSize="small" />} onClick={save} disabled={busy || !form.code.trim() || !String(form.wmsLayers || '').trim() || !form.gisServerId} variant="contained" />
+        <IconAction label={busy ? 'Saving…' : isNew ? 'Create Layer' : 'Save Layer'} icon={<SaveOutlinedIcon fontSize="small" />} onClick={save} disabled={busy} variant="contained" />
         {!isNew ? <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} color="error" disabled={busy} onClick={() => setConfirmDelete(true)} /> : null}
       </Stack>
       <ConfirmDialog open={confirmDelete} title="Delete This Layer?" message="Delete this layer? This cannot be undone." confirmLabel="Delete" busy={busy} onClose={() => { if (!busy) setConfirmDelete(false) }} onConfirm={remove} />
@@ -1297,7 +1308,7 @@ function ViewDefaultsTab() {
             </Box>
             <Divider />
             <Box>
-              <SectionLabel>Coordinate system</SectionLabel>
+              <SectionLabel>Coordinate System</SectionLabel>
               <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
                 <Field name="dataCrs" label="Data CRS" form={form} errors={errors} onChange={change} sx={{ width: { xs: '100%', sm: 160 } }} />
                 <Field name="viewCrs" label="Map CRS" form={form} errors={errors} onChange={change} sx={{ width: { xs: '100%', sm: 160 } }} />
@@ -1305,7 +1316,7 @@ function ViewDefaultsTab() {
             </Box>
             <Divider />
             <Box>
-              <SectionLabel>Height and depth</SectionLabel>
+              <SectionLabel>Height And Depth</SectionLabel>
               <Stack spacing={1.25}>
                 <Stack direction="row" spacing={1.25} useFlexGap sx={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
                   <SearchSelect
@@ -1327,7 +1338,7 @@ function ViewDefaultsTab() {
             </Box>
             <Divider />
             <Box>
-              <SectionLabel>Default server</SectionLabel>
+              <SectionLabel>Default Server</SectionLabel>
               <SearchSelect
                 size="small"
                 label="Default GIS server"

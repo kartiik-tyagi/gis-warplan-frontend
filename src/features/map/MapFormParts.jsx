@@ -1,4 +1,5 @@
 import { Box, FormControlLabel, Switch, TextField, Typography } from '@mui/material'
+import { titleCase } from '../../shared/lib/titleCase'
 
 export const toNumber = (value) => (value === '' || value === null || value === undefined || Number.isNaN(Number(value)) ? null : Number(value))
 
@@ -7,11 +8,11 @@ export function Field({ name, label, form, errors, onChange, helperText, ...rest
     <TextField
       size="small"
       fullWidth
-      label={label}
+      label={typeof label === 'string' ? titleCase(label) : label}
       value={form[name] ?? ''}
       onChange={(event) => onChange(name, event.target.value)}
       error={Boolean(errors[name])}
-      helperText={errors[name] || helperText || undefined}
+      helperText={errors[name] ? titleCase(errors[name]) : (helperText ? titleCase(helperText) : undefined)}
       {...rest}
     />
   )
@@ -20,7 +21,7 @@ export function Field({ name, label, form, errors, onChange, helperText, ...rest
 export function Flag({ name, label, form, onChange }) {
   return (
     <FormControlLabel
-      label={<Typography variant="body2">{label}</Typography>}
+      label={<Typography variant="body2">{typeof label === 'string' ? titleCase(label) : label}</Typography>}
       control={<Switch size="small" checked={Boolean(form[name])} onChange={(event) => onChange(name, event.target.checked)} />}
       sx={{ mr: 2, ml: 0 }}
     />
@@ -60,4 +61,4 @@ export function SectionLabel({ children }) {
 }
 
 /** Same switches, same order, on the layer editor, the group editor and Import. */
-export const DISPLAY_FLAGS = [['defaultVisible', 'Visible by default'], ['active', 'Active'], ['transparent', 'Transparent'], ['baseLayer', 'Base layer']]
+export const DISPLAY_FLAGS = [['defaultVisible', 'Visible By Default'], ['active', 'Active'], ['transparent', 'Transparent'], ['baseLayer', 'Base Layer']]

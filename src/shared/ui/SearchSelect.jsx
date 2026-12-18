@@ -232,7 +232,7 @@ export function SearchSelect({
           hiddenLabel={hiddenLabel}
           required={multiple ? (required && selected.length === 0) : required}
           error={error}
-          helperText={helperText}
+          helperText={helperText ? titleCase(helperText) : helperText}
           placeholder={placeholder ?? ''}
           size={size}
           slotProps={{
@@ -240,6 +240,7 @@ export function SearchSelect({
             htmlInput: {
               ...params.slotProps?.htmlInput,
               'aria-label': ariaLabel || (typeof label === 'string' ? label : undefined),
+              required: false,
             },
           }}
         />

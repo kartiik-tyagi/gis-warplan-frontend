@@ -1,8 +1,8 @@
-import { TextField } from '@mui/material'
+import { FormTextField } from './FormTextField'
 
-export function PasswordField({ value, onChange }) {
+export function PasswordField({ value, onChange, fieldError }) {
   return (
-    <TextField
+    <FormTextField
       required
       fullWidth
       type="password"
@@ -10,6 +10,7 @@ export function PasswordField({ value, onChange }) {
       value={value}
       autoComplete="current-password"
       onChange={(event) => onChange(event.target.value)}
+      fieldError={fieldError}
     />
   )
 }

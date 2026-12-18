@@ -33,6 +33,8 @@ import { RichTextView, richTextPlain } from '../../shared/ui/richtext/RichTextVi
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
+import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
+import { FORM_FIX_MESSAGE, hasFormErrors, requiredError } from '../../shared/lib/formErrors'
 import { ExerciseLayout } from './ExerciseLayout'
 import { ExerciseFileAttachments, uploadExerciseFiles } from './ExerciseFileAttachments'
 
@@ -193,6 +195,7 @@ export function RmExecutiveDirectivesEditorPage() {
   const [loaded, setLoaded] = useState(isNew)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [errors, setErrors] = useState({})
 
   useEffect(() => {
     let live = true
@@ -233,12 +236,12 @@ export function RmExecutiveDirectivesEditorPage() {
   const onSave = async (event) => {
     event.preventDefault()
     if (!canWrite) return
-    if (!scenarioId && isNew) {
-      setError('Choose a scenario from the list first.')
-      return
-    }
-    if (!sideId) {
-      setError('Please select a side.')
+    const nextErrors = {}
+    if (!scenarioId && isNew) nextErrors.scenarioId = requiredError('Scenario')
+    if (!sideId) nextErrors.sideId = requiredError('Side')
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) {
+      setError(FORM_FIX_MESSAGE)
       return
     }
     setBusy(true)
@@ -286,8 +289,8 @@ export function RmExecutiveDirectivesEditorPage() {
 
   return (
     <ExerciseLayout>
-      <Stack component="form" onSubmit={onSave} spacing={2}>
-        {error ? <Alert severity="error">{error}</Alert> : null}
+      <Stack component="form" noValidate onSubmit={onSave} spacing={2}>
+        <FormErrorSummary errors={errors} message={error} />
 
         <StickyBack title={formModeTitle('RM Executive Directive', isNew)} onClick={() => navigate(listPath)} />
 
@@ -303,14 +306,16 @@ export function RmExecutiveDirectivesEditorPage() {
             }}
             getOptionLabel={(side) => side.name}
             getOptionValue={(side) => String(side.id)}
-            noOptionsText="No sides available"
+            noOptionsText="No Sides Available"
             disabled={!canWrite || busy}
+            error={Boolean(errors.sideId)}
+            helperText={errors.sideId}
           />
         )}
 
         <TextField
           type="datetime-local"
-          label="Date and Time"
+          label="Date And Time"
           value={dateTime}
           onChange={(event) => setDateTime(event.target.value)}
           fullWidth
@@ -488,7 +493,7 @@ export function NationalTerrainPage() {
           )}
           {canWrite && gameId ? (
             <CreateAction
-              label="Create National and Military Aim"
+              label="Create National And Military Aim"
               onClick={() => navigate(`/exercise/national-terrain/new?scenarioId=${scenarioId}&gameId=${gameId}`)}
             />
           ) : null}
@@ -568,6 +573,7 @@ export function NationalTerrainEditorPage() {
   const [loaded, setLoaded] = useState(isNew)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [errors, setErrors] = useState({})
 
   useEffect(() => {
     let live = true
@@ -608,12 +614,12 @@ export function NationalTerrainEditorPage() {
   const onSave = async (event) => {
     event.preventDefault()
     if (!canWrite) return
-    if (!gameId && isNew) {
-      setError('Choose a game from the list first.')
-      return
-    }
-    if (!sideId) {
-      setError('Please select a side.')
+    const nextErrors = {}
+    if (!gameId && isNew) nextErrors.gameId = requiredError('Game')
+    if (!sideId) nextErrors.sideId = requiredError('Side')
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) {
+      setError(FORM_FIX_MESSAGE)
       return
     }
     setBusy(true)
@@ -661,10 +667,10 @@ export function NationalTerrainEditorPage() {
 
   return (
     <ExerciseLayout>
-      <Stack component="form" onSubmit={onSave} spacing={2}>
-        {error ? <Alert severity="error">{error}</Alert> : null}
+      <Stack component="form" noValidate onSubmit={onSave} spacing={2}>
+        <FormErrorSummary errors={errors} message={error} />
 
-        <StickyBack title={formModeTitle('National and Military Aim', isNew)} onClick={() => navigate(listPath)} />
+        <StickyBack title={formModeTitle('National And Military Aim', isNew)} onClick={() => navigate(listPath)} />
 
         {bound || sides.length <= 1 ? null : (
           <SearchSelect
@@ -678,8 +684,10 @@ export function NationalTerrainEditorPage() {
             }}
             getOptionLabel={(side) => side.name}
             getOptionValue={(side) => String(side.id)}
-            noOptionsText="No sides available"
+            noOptionsText="No Sides Available"
             disabled={!canWrite || busy}
+            error={Boolean(errors.sideId)}
+            helperText={errors.sideId}
           />
         )}
 
@@ -845,6 +853,7 @@ export function CoscInstructionsEditorPage() {
   const [loaded, setLoaded] = useState(isNew)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [errors, setErrors] = useState({})
 
   useEffect(() => {
     if (isNew && !canWrite) {
@@ -893,12 +902,12 @@ export function CoscInstructionsEditorPage() {
   const onSave = async (event) => {
     event.preventDefault()
     if (!canWrite) return
-    if (!gameId && isNew) {
-      setError('An active game is required.')
-      return
-    }
-    if (isNew && !theatreId) {
-      setError('Select a theatre.')
+    const nextErrors = {}
+    if (!gameId && isNew) nextErrors.gameId = requiredError('Game')
+    if (isNew && !theatreId) nextErrors.theatreId = requiredError('Theatre')
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) {
+      setError(FORM_FIX_MESSAGE)
       return
     }
     setBusy(true)
@@ -946,8 +955,8 @@ export function CoscInstructionsEditorPage() {
 
   return (
     <ExerciseLayout>
-      <Stack component="form" onSubmit={onSave} spacing={2}>
-        {error ? <Alert severity="error">{error}</Alert> : null}
+      <Stack component="form" noValidate onSubmit={onSave} spacing={2}>
+        <FormErrorSummary errors={errors} message={error} />
         <StickyBack title={formModeTitle('COSC Instruction', isNew)} onClick={() => navigate(listPath)} />
         {isNew ? (
           <SearchSelect
@@ -958,15 +967,17 @@ export function CoscInstructionsEditorPage() {
             onChange={setTheatreId}
             getOptionLabel={(row) => row.label || row.playingNodeId}
             getOptionValue={(row) => row.playingNodeId}
-            noOptionsText="No theatres under your seat"
+            noOptionsText="No Theatres Under Your Seat"
             disabled={busy || !canWrite}
+            error={Boolean(errors.theatreId)}
+            helperText={errors.theatreId}
           />
         ) : (
           <TextField label="Theatre" value={theatreLabel} fullWidth disabled />
         )}
         <TextField
           type="datetime-local"
-          label="Issue date and time"
+          label="Issue Date And Time"
           value={issueDateTime}
           onChange={(event) => setIssueDateTime(event.target.value)}
           fullWidth
@@ -974,9 +985,9 @@ export function CoscInstructionsEditorPage() {
           slotProps={{ inputLabel: { shrink: true } }}
         />
         {[
-          ['Mission statement', missionStatement, setMissionStatement],
-          ['Coordination instructions', coordInstructions, setCoordInstructions],
-          ['Special instructions', specialInstructions, setSpecialInstructions],
+          ['Mission Statement', missionStatement, setMissionStatement],
+          ['Coordination Instructions', coordInstructions, setCoordInstructions],
+          ['Special Instructions', specialInstructions, setSpecialInstructions],
           ['Remarks', remarks, setRemarks],
         ].map(([title, value, onChange]) => (
           <CollapsibleField key={title} title={title} defaultOpen={!canWrite}>
@@ -1125,6 +1136,7 @@ export function TheatreInstructionsEditorPage() {
   const [loaded, setLoaded] = useState(isNew)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [errors, setErrors] = useState({})
 
   useEffect(() => {
     if (!gameId || !isNew) return undefined
@@ -1204,16 +1216,13 @@ export function TheatreInstructionsEditorPage() {
 
   const onSave = async (event) => {
     event.preventDefault()
-    if (!gameId && isNew) {
-      setError('An active game is required.')
-      return
-    }
-    if (isNew && !theatreId) {
-      setError('Select a theatre.')
-      return
-    }
-    if (!selectedAddressees.length) {
-      setError('Select at least one direct child.')
+    const nextErrors = {}
+    if (!gameId && isNew) nextErrors.gameId = requiredError('Game')
+    if (isNew && !theatreId) nextErrors.theatreId = requiredError('Theatre')
+    if (!selectedAddressees.length) nextErrors.addressees = requiredError('Addressed To')
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) {
+      setError(FORM_FIX_MESSAGE)
       return
     }
     setBusy(true)
@@ -1265,8 +1274,8 @@ export function TheatreInstructionsEditorPage() {
 
   return (
     <ExerciseLayout>
-      <Stack component="form" onSubmit={onSave} spacing={2}>
-        {error ? <Alert severity="error">{error}</Alert> : null}
+      <Stack component="form" noValidate onSubmit={onSave} spacing={2}>
+        <FormErrorSummary errors={errors} message={error} />
         <StickyBack title={formModeTitle('Theatre Instruction', isNew)} onClick={() => navigate(listPath)} />
         {isNew ? (
           <SearchSelect
@@ -1277,8 +1286,10 @@ export function TheatreInstructionsEditorPage() {
             onChange={onTheatreChange}
             getOptionLabel={(row) => row.label || row.playingNodeId}
             getOptionValue={(row) => row.playingNodeId}
-            noOptionsText="No theatres under your seat"
+            noOptionsText="No Theatres Under Your Seat"
             disabled={busy}
+            error={Boolean(errors.theatreId)}
+            helperText={errors.theatreId}
           />
         ) : (
           <TextField label="Theatre" value={theatreLabel} fullWidth disabled />
@@ -1295,14 +1306,15 @@ export function TheatreInstructionsEditorPage() {
             <TextField
               {...params}
               required
-              label="Addressed to"
-              helperText="Direct children of the theatre (GOC, AOC, FOC, Naval air, and others)."
+              label="Addressed To"
+              error={Boolean(errors.addressees)}
+              helperText={errors.addressees || 'Direct Children Of The Theatre (GOC, AOC, FOC, Naval Air, And Others).'}
             />
           )}
         />
         <TextField
           type="datetime-local"
-          label="Issue date and time"
+          label="Issue Date And Time"
           value={issueDateTime}
           onChange={(event) => setIssueDateTime(event.target.value)}
           fullWidth
@@ -1310,9 +1322,9 @@ export function TheatreInstructionsEditorPage() {
           slotProps={{ inputLabel: { shrink: true } }}
         />
         {[
-          ['Mission statement', missionStatement, setMissionStatement],
-          ['Coordination instructions', coordInstructions, setCoordInstructions],
-          ['Special instructions', specialInstructions, setSpecialInstructions],
+          ['Mission Statement', missionStatement, setMissionStatement],
+          ['Coordination Instructions', coordInstructions, setCoordInstructions],
+          ['Special Instructions', specialInstructions, setSpecialInstructions],
           ['Remarks', remarks, setRemarks],
         ].map(([title, value, onChange]) => (
           <CollapsibleField key={title} title={title} defaultOpen={false}>

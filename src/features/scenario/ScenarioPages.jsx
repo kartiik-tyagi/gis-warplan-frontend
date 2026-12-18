@@ -5,7 +5,6 @@ import {
   Box,
   Chip,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
@@ -31,6 +30,9 @@ import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { RichTextEditor } from '../../shared/ui/richtext/RichTextEditor'
 import { formatDateTime, fromDateTimeLocal, toDateTimeLocal } from '../../shared/lib/formatDateTime'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
+import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
+import { FormTextField } from '../../shared/ui/FormTextField'
+import { FORM_FIX_MESSAGE, hasFormErrors, requiredError } from '../../shared/lib/formErrors'
 import { RichTextView } from '../../shared/ui/richtext/RichTextView'
 import { useToastStore } from '../feedback/useToastStore'
 import { useSessionStore } from '../session/useSessionStore'
@@ -222,7 +224,7 @@ function ScenarioPreview() {
 
       {row.dateTime ? (
         <Typography variant="body2" color="text.secondary">
-          Scenario Date and Time: {formatDateTime(row.dateTime)}
+          Scenario Date And Time: {formatDateTime(row.dateTime)}
         </Typography>
       ) : null}
 
@@ -308,6 +310,14 @@ function ScenarioEditor() {
   const change = (name, value) => setForm((current) => ({ ...current, [name]: value }))
 
   const save = async () => {
+    const nextErrors = {}
+    if (!form.name.trim()) nextErrors.name = requiredError('Scenario Name')
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) {
+      setMessage('')
+      push(FORM_FIX_MESSAGE, 'error')
+      return
+    }
     setBusy(true)
     setErrors({})
     setMessage('')
@@ -372,15 +382,14 @@ function ScenarioEditor() {
 
   return (
     <Stack spacing={2.5}>
-      {message ? <Alert severity="error">{message}</Alert> : null}
+      <FormErrorSummary errors={errors} message={message} />
       <StickyBack title={formModeTitle('Scenario', isNew)} onClick={() => navigate('/exercise/scenarios')} disabled={busy} />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' } }}>
-        <TextField
+        <FormTextField
           label="Scenario Name"
           value={form.name}
           onChange={(event) => change('name', event.target.value)}
-          error={Boolean(errors.name)}
-          helperText={errors.name || undefined}
+          fieldError={errors.name}
           fullWidth
           required
           sx={{ flex: 1 }}
@@ -388,9 +397,9 @@ function ScenarioEditor() {
         {active ? <Chip color="success" label="Active Exercise" /> : null}
       </Stack>
 
-      <TextField
+      <FormTextField
         type="datetime-local"
-        label="Scenario Date and Time"
+        label="Scenario Date And Time"
         value={form.dateTime ? toLocalInput(form.dateTime) : ''}
         onChange={(event) => change('dateTime', event.target.value)}
         error={Boolean(errors.dateTime)}
@@ -479,7 +488,7 @@ function ScenarioEditor() {
           label={busy ? 'Saving…' : isNew ? 'Create Scenario' : 'Save Scenario'}
           icon={<SaveOutlinedIcon fontSize="small" />}
           onClick={save}
-          disabled={busy || !form.name.trim()}
+          disabled={busy}
           variant="contained"
         />
       </Stack>
@@ -586,7 +595,7 @@ function ScenarioDetails() {
           </Stack>
           {row.dateTime ? (
             <Typography variant="body2" color="text.secondary">
-              Scenario Date and Time: {formatDateTime(row.dateTime)}
+              Scenario Date And Time: {formatDateTime(row.dateTime)}
             </Typography>
           ) : null}
           {[

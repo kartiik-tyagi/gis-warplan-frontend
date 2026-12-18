@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Dialog, DialogActions, DialogContent, DialogTitle, TextField } from '@mui/material'
+import { Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { SearchSelect } from './SearchSelect'
 import { IconAction } from './IconAction'
+import { FormErrorSummary } from './FormErrorSummary'
+import { FormTextField } from './FormTextField'
+import { FORM_FIX_MESSAGE, hasFormErrors, requiredError } from '../lib/formErrors'
 import * as api from '../../shared/api/client'
 import { EMPTY_LIST } from '../lib/empty'
 import { useCommit, useDirectoryStore } from '../../features/directory/useDirectoryStore'
@@ -15,15 +18,21 @@ export function DraftDialog() {
   const commit = useCommit()
   const [name, setName] = useState('')
   const [sideId, setSideId] = useState('')
+  const [errors, setErrors] = useState({})
 
   useEffect(() => {
     if (pending) {
       setName('')
       setSideId('')
+      setErrors({})
     }
   }, [pending])
 
   const save = () => {
+    const nextErrors = {}
+    if (!name.trim()) nextErrors.name = requiredError('Name')
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) return
     const work =
       pending?.surface === 'planning'
         ? (userId) =>
@@ -50,9 +59,10 @@ export function DraftDialog() {
 
   return (
     <Dialog open={Boolean(pending)} onClose={() => setPending(null)} fullWidth maxWidth="xs">
-      <DialogTitle>{pending?.surface === 'planning' ? 'Keep this graphic' : 'Keep this feature'}</DialogTitle>
+      <DialogTitle>{pending?.surface === 'planning' ? 'Keep This Graphic' : 'Keep This Feature'}</DialogTitle>
       <DialogContent>
-        <TextField fullWidth margin="dense" label="Name" value={name} onChange={(event) => setName(event.target.value)} />
+        <FormErrorSummary errors={errors} message={hasFormErrors(errors) ? FORM_FIX_MESSAGE : ''} />
+        <FormTextField fullWidth margin="dense" label="Name" value={name} onChange={(event) => setName(event.target.value)} fieldError={errors.name} required />
         <SearchSelect
           label="Side"
           clearLabel="None"

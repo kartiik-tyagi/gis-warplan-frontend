@@ -3,7 +3,6 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
@@ -17,7 +16,10 @@ import { IconAction } from '../../shared/ui/IconAction'
 import { StandardDataHub } from '../../shared/ui/StandardDataHub'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { WeaponPackageEditor } from '../../shared/ui/WeaponPackageEditor'
+import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
+import { FormTextField } from '../../shared/ui/FormTextField'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
+import { clearFieldError, FORM_FIX_MESSAGE, formError, hasFormErrors, requiredError } from '../../shared/lib/formErrors'
 import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { get } from '../../shared/api/http'
 import { sortAlpha } from '../../shared/lib/alphaSort'
@@ -222,6 +224,7 @@ function ResourceEditor() {
   const [landWeapons, setLandWeapons] = useState(EMPTY_LIST)
   const [arsenal, setArsenal] = useState({ weapons: [] })
   const [draft, setDraft] = useState(null)
+  const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -266,31 +269,43 @@ function ResourceEditor() {
 
   if (!draft) return <LoadingState label="Loading unit resource" />
 
-  const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
+  const set = (key, value) => {
+    setDraft((current) => ({ ...current, [key]: value }))
+    setErrors((current) => clearFieldError(current, key))
+  }
 
   const save = async () => {
-    if (!draft.unitTypeId) {
-      push('Land unit type is required.', 'warning')
-      return
+    const nextErrors = {}
+    if (!draft.unitTypeId) nextErrors.unitTypeId = requiredError('Land Unit Type')
+    const nums = {
+      detectionRange: 'Detection Range',
+      engagementRange: 'Engagement Range',
+      speedDay: 'Speed Day',
+      speedNight: 'Speed Night',
+      frontage: 'Frontage',
+      depth: 'Depth',
+      aVehicles: 'A Vehicles',
+      bVehicles: 'B Vehicles',
+      otherVehicles: 'Other Vehicles',
+      resourcePotential: 'OLI/WEI',
     }
-    const nums = ['detectionRange', 'engagementRange', 'speedDay', 'speedNight', 'frontage', 'depth', 'aVehicles', 'bVehicles', 'otherVehicles', 'resourcePotential']
-    for (const key of nums) {
+    Object.entries(nums).forEach(([key, label]) => {
       const value = draft[key]
       if (value !== '' && value != null && (Number(value) < 0 || !Number.isFinite(Number(value)))) {
-        push(`${key} must be zero or more.`, 'warning')
-        return
+        nextErrors[key] = formError(`${label} must be zero or more.`)
       }
-    }
+    })
     const dup = land.unitResources.find((row) => String(row.unitTypeId) === String(draft.unitTypeId)
       && String(row.id) !== String(draft.id))
-    if (dup) {
-      push('A resource template already exists for this land unit type.', 'warning')
-      return
-    }
+    if (dup) nextErrors.unitTypeId = formError('A resource template already exists for this land unit type.')
     try {
       assertUniqueResourceWeapons((draft.weapons || []).filter((w) => w.weaponId))
     } catch (error) {
-      push(error.message, 'warning')
+      nextErrors.weapons = formError(error.message)
+    }
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) {
+      push(FORM_FIX_MESSAGE, 'error')
       return
     }
     setBusy(true)
@@ -341,12 +356,15 @@ function ResourceEditor() {
     <ExerciseLayout>
       <EditorColumn>
         <StickyBack title={formModeTitle('Unit Resource', creating)} onClick={() => navigate(`/standard/land?tab=resources&sideId=${sideId}`)} disabled={busy} />
+        <FormErrorSummary errors={errors} />
         <EnumChoiceField
           listKey="land-unit-type"
           required
-          label="Land unit type"
+          label="Land Unit Type"
           options={unitTypes}
           value={draft.unitTypeId || ''}
+          error={Boolean(errors.unitTypeId)}
+          helperText={errors.unitTypeId}
           onChange={(unitTypeId) => set('unitTypeId', unitTypeId)}
           canAdd={canAddEnum}
           sideId={sideId}
@@ -355,21 +373,21 @@ function ResourceEditor() {
           ))}
         />
         <FormGrid>
-          <TextField size="small" type="number" label="Detection range" value={numOrEmpty(draft.detectionRange)} onChange={(e) => set('detectionRange', e.target.value)} />
-          <TextField size="small" type="number" label="Engagement range" value={numOrEmpty(draft.engagementRange)} onChange={(e) => set('engagementRange', e.target.value)} />
-          <TextField size="small" type="number" label="Speed day" value={numOrEmpty(draft.speedDay)} onChange={(e) => set('speedDay', e.target.value)} />
-          <TextField size="small" type="number" label="Speed night" value={numOrEmpty(draft.speedNight)} onChange={(e) => set('speedNight', e.target.value)} />
-          <TextField size="small" type="number" label="Frontage" value={numOrEmpty(draft.frontage)} onChange={(e) => set('frontage', e.target.value)} />
-          <TextField size="small" type="number" label="Depth" value={numOrEmpty(draft.depth)} onChange={(e) => set('depth', e.target.value)} />
-          <TextField size="small" type="number" label="A vehicles" value={numOrEmpty(draft.aVehicles)} onChange={(e) => set('aVehicles', e.target.value)} />
-          <TextField size="small" type="number" label="B vehicles" value={numOrEmpty(draft.bVehicles)} onChange={(e) => set('bVehicles', e.target.value)} />
-          <TextField size="small" type="number" label="Other vehicles" value={numOrEmpty(draft.otherVehicles)} onChange={(e) => set('otherVehicles', e.target.value)} />
-          <TextField
-            size="small"
+          <FormTextField type="number" label="Detection Range" value={numOrEmpty(draft.detectionRange)} onChange={(e) => set('detectionRange', e.target.value)} fieldError={errors.detectionRange} />
+          <FormTextField type="number" label="Engagement Range" value={numOrEmpty(draft.engagementRange)} onChange={(e) => set('engagementRange', e.target.value)} fieldError={errors.engagementRange} />
+          <FormTextField type="number" label="Speed Day" value={numOrEmpty(draft.speedDay)} onChange={(e) => set('speedDay', e.target.value)} fieldError={errors.speedDay} />
+          <FormTextField type="number" label="Speed Night" value={numOrEmpty(draft.speedNight)} onChange={(e) => set('speedNight', e.target.value)} fieldError={errors.speedNight} />
+          <FormTextField type="number" label="Frontage" value={numOrEmpty(draft.frontage)} onChange={(e) => set('frontage', e.target.value)} fieldError={errors.frontage} />
+          <FormTextField type="number" label="Depth" value={numOrEmpty(draft.depth)} onChange={(e) => set('depth', e.target.value)} fieldError={errors.depth} />
+          <FormTextField type="number" label="A Vehicles" value={numOrEmpty(draft.aVehicles)} onChange={(e) => set('aVehicles', e.target.value)} fieldError={errors.aVehicles} />
+          <FormTextField type="number" label="B Vehicles" value={numOrEmpty(draft.bVehicles)} onChange={(e) => set('bVehicles', e.target.value)} fieldError={errors.bVehicles} />
+          <FormTextField type="number" label="Other Vehicles" value={numOrEmpty(draft.otherVehicles)} onChange={(e) => set('otherVehicles', e.target.value)} fieldError={errors.otherVehicles} />
+          <FormTextField
             type="number"
             label="OLI/WEI"
             value={numOrEmpty(draft.resourcePotential)}
             onChange={(e) => set('resourcePotential', e.target.value)}
+            fieldError={errors.resourcePotential}
             inputProps={{ min: 0 }}
           />
         </FormGrid>
@@ -406,6 +424,7 @@ function OperationEditor() {
   const [opTypes, setOpTypes] = useState(EMPTY_LIST)
   const [terrains, setTerrains] = useState(EMPTY_LIST)
   const [draft, setDraft] = useState(null)
+  const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -439,11 +458,18 @@ function OperationEditor() {
 
   if (!draft) return <LoadingState label="Loading operation" />
 
-  const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
+  const set = (key, value) => {
+    setDraft((current) => ({ ...current, [key]: value }))
+    setErrors((current) => clearFieldError(current, key))
+  }
 
   const save = async () => {
-    if (!draft.name.trim() || !draft.operationTypeId) {
-      push('Name and operation type are required.', 'warning')
+    const nextErrors = {}
+    if (!draft.name.trim()) nextErrors.name = requiredError('Name')
+    if (!draft.operationTypeId) nextErrors.operationTypeId = requiredError('Operation Type')
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) {
+      push(FORM_FIX_MESSAGE, 'error')
       return
     }
     setBusy(true)
@@ -484,13 +510,16 @@ function OperationEditor() {
     <ExerciseLayout>
       <EditorColumn>
         <StickyBack title={formModeTitle('Operation', creating)} onClick={() => navigate(`/standard/land?tab=operations&sideId=${sideId}`)} disabled={busy} />
-        <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
+        <FormErrorSummary errors={errors} />
+        <FormTextField required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} fieldError={errors.name} />
         <EnumChoiceField
           listKey="land-operation-type"
           required
-          label="Operation type"
+          label="Operation Type"
           options={opTypes}
           value={draft.operationTypeId || ''}
+          error={Boolean(errors.operationTypeId)}
+          helperText={errors.operationTypeId}
           onChange={(operationTypeId) => set('operationTypeId', operationTypeId)}
           canAdd={canAddEnum}
           sideId={sideId}
@@ -501,7 +530,7 @@ function OperationEditor() {
         <EnumChoiceField
           listKey="terrain-type"
           multiple
-          label="Terrain types"
+          label="Terrain Types"
           options={terrains}
           value={Array.isArray(draft.terrainTypeIds) ? draft.terrainTypeIds : []}
           onChange={(ids) => set('terrainTypeIds', Array.isArray(ids) ? ids : [])}

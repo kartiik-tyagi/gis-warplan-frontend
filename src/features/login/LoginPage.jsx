@@ -9,6 +9,8 @@ import { ErrorState } from '../../shared/ui/ErrorState'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { PasswordField } from '../../shared/ui/PasswordField'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
+import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
+import { FORM_FIX_MESSAGE, hasFormErrors, requiredError } from '../../shared/lib/formErrors'
 import { useSessionStore } from '../session/useSessionStore'
 
 export default function LoginPage() {
@@ -18,6 +20,7 @@ export default function LoginPage() {
   const clearNotice = useSessionStore((state) => state.clearNotice)
   const [userId, setUserId] = useState('')
   const [password, setPassword] = useState('')
+  const [errors, setErrors] = useState({})
   const context = useQuery({ queryKey: ['login-context'], queryFn: getLoginContext })
 
   useEffect(() => {
@@ -87,9 +90,15 @@ export default function LoginPage() {
       >
         <Box
           component="form"
+          noValidate
           onSubmit={(event) => {
             event.preventDefault()
             clearNotice()
+            const nextErrors = {}
+            if (!userId) nextErrors.userId = requiredError('User')
+            if (!password) nextErrors.password = requiredError('Password')
+            setErrors(nextErrors)
+            if (hasFormErrors(nextErrors)) return
             attempt.mutate({ userId, password })
           }}
           sx={{
@@ -113,6 +122,7 @@ export default function LoginPage() {
                 {data.purpose}
               </Typography>
             </Stack>
+            <FormErrorSummary errors={errors} message={hasFormErrors(errors) ? FORM_FIX_MESSAGE : ''} />
             <SearchSelect
               required
               label="User"
@@ -121,8 +131,10 @@ export default function LoginPage() {
               onChange={setUserId}
               getOptionLabel={(user) => user.title}
               getOptionValue={(user) => user.id}
+              error={Boolean(errors.userId)}
+              helperText={errors.userId}
             />
-            <PasswordField value={password} onChange={setPassword} />
+            <PasswordField value={password} onChange={setPassword} fieldError={errors.password} />
             {notice ? (
               <Alert severity="warning" onClose={clearNotice}>
                 {notice}
@@ -141,8 +153,8 @@ export default function LoginPage() {
                         : (attempt.error.message || appUnavailableMessage('Sign-in failed.'))}
               </Alert>
             ) : null}
-            <Button type="submit" variant="contained" disabled={attempt.isPending || !userId || !password} sx={{ minHeight: 44 }}>
-              {attempt.isPending ? 'Signing in' : 'Sign in'}
+            <Button type="submit" variant="contained" disabled={attempt.isPending} sx={{ minHeight: 44 }}>
+              {attempt.isPending ? 'Signing In' : 'Sign In'}
             </Button>
           </Stack>
         </Box>

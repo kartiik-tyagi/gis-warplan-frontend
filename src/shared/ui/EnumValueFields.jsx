@@ -150,7 +150,7 @@ export function EnumValueFields({
               disabled={disabled}
             />
           )}
-          label="Available as a choice"
+          label="Available As A Choice"
         />
       ) : null}
     </Stack>

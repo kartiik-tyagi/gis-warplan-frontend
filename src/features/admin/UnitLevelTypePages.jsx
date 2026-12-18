@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Alert, Box, Stack, TextField, Typography } from '@mui/material'
+import { Box, Stack, TextField, Typography } from '@mui/material'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
@@ -9,11 +9,16 @@ import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { del, get, post, put } from '../../shared/api/http'
-import { listEnumChoices } from '../../shared/api/enumChoices'
+import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
+import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
+import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
+import { useSessionStore } from '../session/useSessionStore'
 import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
+import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
+import { FORM_FIX_MESSAGE, formError, requiredError } from '../../shared/lib/formErrors'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { useToastStore } from '../feedback/useToastStore'
 import {
@@ -91,7 +96,7 @@ export function UnitLevelTypeListPage() {
     <ExerciseLayout actions={<CreateAction label="Create Level" onClick={openNew} />}>
       <Stack spacing={1.25}>
         <StickyBack title={UNIT_LEVEL_TYPE_LABEL} onClick={() => navigate('/standard/enums')} />
-        <TextField label="Find a level" value={query} onChange={(event) => setQuery(event.target.value)} fullWidth size="small" />
+        <TextField label="Find A Level" value={query} onChange={(event) => setQuery(event.target.value)} fullWidth size="small" />
         {!rows.length ? (
           <Box sx={{ py: 6, px: 3, textAlign: 'center', border: 1, borderColor: 'divider', borderStyle: 'dashed', borderRadius: 2 }}>
             <Typography variant="h6" sx={{ mb: 2 }}>No levels yet</Typography>
@@ -120,6 +125,8 @@ export function UnitLevelTypeEditorPage() {
   const isNew = !id || id === 'new'
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
+  const session = useSessionStore((state) => state.session)
+  const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [sides, setSides] = useState(EMPTY_LIST)
@@ -166,20 +173,20 @@ export function UnitLevelTypeEditorPage() {
 
   const save = async () => {
     const next = {}
-    if (!name.trim()) next.name = 'Enter a name.'
+    if (!name.trim()) next.name = requiredError('Name')
     const min = Number(minLevel)
-    if (minLevel === '' || !Number.isInteger(min)) next.minLevel = 'Enter a whole-number minimum level.'
-    else if (min < 0) next.minLevel = 'Minimum level cannot be negative.'
+    if (minLevel === '' || !Number.isInteger(min)) next.minLevel = formError('Enter a whole-number minimum level.')
+    else if (min < 0) next.minLevel = formError('Minimum level cannot be negative.')
     let max = null
     if (maxLevel !== '') {
       max = Number(maxLevel)
-      if (!Number.isInteger(max)) next.maxLevel = 'Maximum level must be a whole number.'
-      else if (max < 0) next.maxLevel = 'Maximum level cannot be negative.'
-      else if (Number.isInteger(min) && max > min) next.maxLevel = 'Maximum level must be at most the minimum level.'
+      if (!Number.isInteger(max)) next.maxLevel = formError('Maximum level must be a whole number.')
+      else if (max < 0) next.maxLevel = formError('Maximum level cannot be negative.')
+      else if (Number.isInteger(min) && max > min) next.maxLevel = formError('Maximum level must be at most the minimum level.')
     }
     setErrors(next)
     if (Object.keys(next).length) {
-      setBanner('Fix the highlighted fields before saving.')
+      setBanner(FORM_FIX_MESSAGE)
       return
     }
     setBusy(true)
@@ -229,7 +236,7 @@ export function UnitLevelTypeEditorPage() {
     <ExerciseLayout>
       <Stack spacing={2} sx={{ maxWidth: 560 }}>
         <StickyBack title={formModeTitle(UNIT_LEVEL_TYPE_LABEL, isNew)} onClick={back} disabled={busy} />
-        {banner ? <Alert severity="error">{banner}</Alert> : null}
+        <FormErrorSummary errors={errors} message={banner} />
         <TextField
           label="Name"
           required
@@ -249,10 +256,11 @@ export function UnitLevelTypeEditorPage() {
           onChange={(ids) => setSideIds(resolveAllMultiChange(sideIds, ids, ALL_SIDES))}
           getOptionLabel={(side) => side.name}
           getOptionValue={(side) => String(side.id)}
-          helperText="Empty = all sides"
+          helperText="Empty = All Sides"
           noOptionsText="No sides"
         />
-        <SearchSelect
+        <EnumChoiceField
+          listKey="force-service"
           multiple
           size="small"
           label="Services"
@@ -261,13 +269,17 @@ export function UnitLevelTypeEditorPage() {
           onChange={(ids) => setServiceIds(resolveAllMultiChange(serviceIds, ids, ALL_SERVICES))}
           getOptionLabel={(service) => service.label}
           getOptionValue={(service) => String(service.id ?? service.code)}
-          helperText="Empty = all services"
+          helperText="Empty = All Services"
           noOptionsText="No Force services"
+          canAdd={canAddEnum}
+          onAdded={(created) => setServices((current) => (
+            current.some((row) => String(row.id) === String(created.id)) ? current : sortEnumChoices([...current, created])
+          ))}
         />
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} useFlexGap>
           <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
             <TextField
-              label="Min (deepest depth)"
+              label="Min (Deepest Depth)"
               required
               type="number"
               size="small"
@@ -281,7 +293,7 @@ export function UnitLevelTypeEditorPage() {
           </Box>
           <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
             <TextField
-              label="Max (shallowest depth, optional)"
+              label="Max (Shallowest Depth, Optional)"
               type="number"
               size="small"
               fullWidth

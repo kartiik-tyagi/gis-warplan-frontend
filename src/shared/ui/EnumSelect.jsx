@@ -1,5 +1,6 @@
-import { FormControl, InputLabel, MenuItem, Select } from '@mui/material'
+import { FormControl, FormHelperText, InputLabel, MenuItem, Select } from '@mui/material'
 import { sortAlpha } from '../lib/alphaSort'
+import { titleCase } from '../lib/titleCase'
 
 function defaultLabel(option) {
   if (option == null) return ''
@@ -25,6 +26,8 @@ export function EnumSelect({
   getOptionValue = defaultValue,
   required = false,
   disabled = false,
+  error = false,
+  helperText,
   size = 'small',
   fullWidth = true,
   clearLabel,
@@ -32,17 +35,18 @@ export function EnumSelect({
   onCreate,
   createLabel = 'Add…',
 }) {
-  const fieldId = id || `enum-${String(label || 'field').toLowerCase().replace(/\s+/g, '-')}`
+  const titled = typeof label === 'string' ? titleCase(label) : label
+  const fieldId = id || `enum-${String(titled || 'field').toLowerCase().replace(/\s+/g, '-')}`
   const ordered = sortAlpha(options, (option) => getOptionLabel(option))
   const matched = ordered.find((option) => String(getOptionValue(option) ?? '') === String(value ?? ''))
   const current = matched !== undefined ? getOptionValue(matched) : ''
   return (
-    <FormControl size={size} fullWidth={fullWidth} required={required} disabled={disabled}>
-      <InputLabel id={`${fieldId}-label`}>{label}</InputLabel>
+    <FormControl size={size} fullWidth={fullWidth} required={required} disabled={disabled} error={error}>
+      <InputLabel id={`${fieldId}-label`}>{titled}</InputLabel>
       <Select
         labelId={`${fieldId}-label`}
         id={fieldId}
-        label={label}
+        label={titled}
         value={current}
         onChange={(event) => {
           if (event.target.value === '__add__') {
@@ -67,6 +71,7 @@ export function EnumSelect({
         })}
         {onCreate ? <MenuItem value="__add__">{createLabel}</MenuItem> : null}
       </Select>
+      {helperText ? <FormHelperText>{titleCase(helperText)}</FormHelperText> : null}
     </FormControl>
   )
 }

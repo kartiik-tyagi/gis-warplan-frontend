@@ -294,7 +294,7 @@ export function ScenarioAdminPanel() {
           <TextField
             size="small"
             type="datetime-local"
-            label="Scenario Date and Time"
+            label="Scenario Date And Time"
             value={form.dateTime ? toLocalInput(form.dateTime) : ''}
             onChange={(event) => change('dateTime', event.target.value)}
             error={Boolean(errors.dateTime)}
@@ -418,7 +418,7 @@ export function GameAdminPanel() {
             <TextField
               size="small"
               type="datetime-local"
-              label="Date and Time"
+              label="Date And Time"
               InputLabelProps={{ shrink: true }}
               value={form.dateTime ? toLocalInput(form.dateTime) : form.dateTime}
               onChange={(event) => change('dateTime', event.target.value)}

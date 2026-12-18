@@ -275,14 +275,14 @@ export function IconsAdminPanel() {
     <Stack spacing={2}>
       <Box sx={{ p: 2, border: 1, borderColor: 'divider', borderRadius: 2 }}>
         <Stack spacing={1.5}>
-          <TextField label="Base folder" value={pathDraft} onChange={(event) => setPathDraft(event.target.value)} disabled={!canManage || busy} fullWidth />
+          <TextField label="Base Folder" value={pathDraft} onChange={(event) => setPathDraft(event.target.value)} disabled={!canManage || busy} fullWidth />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-            <TextField label="Symbol limit (bytes)" value={limits.iconMaxBytes} onChange={(event) => setLimits((current) => ({ ...current, iconMaxBytes: event.target.value }))} disabled={!canManage || busy} fullWidth />
-            <TextField label="Image limit (bytes)" value={limits.imageMaxBytes} onChange={(event) => setLimits((current) => ({ ...current, imageMaxBytes: event.target.value }))} disabled={!canManage || busy} fullWidth />
-            <TextField label="File limit (bytes)" value={limits.documentMaxBytes} onChange={(event) => setLimits((current) => ({ ...current, documentMaxBytes: event.target.value }))} disabled={!canManage || busy} fullWidth />
+            <TextField label="Symbol Limit (Bytes)" value={limits.iconMaxBytes} onChange={(event) => setLimits((current) => ({ ...current, iconMaxBytes: event.target.value }))} disabled={!canManage || busy} fullWidth />
+            <TextField label="Image Limit (Bytes)" value={limits.imageMaxBytes} onChange={(event) => setLimits((current) => ({ ...current, imageMaxBytes: event.target.value }))} disabled={!canManage || busy} fullWidth />
+            <TextField label="File Limit (Bytes)" value={limits.documentMaxBytes} onChange={(event) => setLimits((current) => ({ ...current, documentMaxBytes: event.target.value }))} disabled={!canManage || busy} fullWidth />
           </Stack>
           {canManage ? (
-            <IconAction label="Save settings" icon={<SaveOutlinedIcon fontSize="small" />} onClick={saveSettings} disabled={busy} variant="contained" />
+            <IconAction label="Save Settings" icon={<SaveOutlinedIcon fontSize="small" />} onClick={saveSettings} disabled={busy} variant="contained" />
           ) : null}
         </Stack>
       </Box>

@@ -76,7 +76,7 @@ export function EnumListsPage() {
   return (
     <ExerciseLayout>
       <Stack spacing={1.25}>
-        <TextField label="Find a list" value={query} onChange={(event) => setQuery(event.target.value)} fullWidth size="small" />
+        <TextField label="Find A List" value={query} onChange={(event) => setQuery(event.target.value)} fullWidth size="small" />
         {!visible.length ? (
           <Typography variant="body2" color="text.secondary">
             No lists match.
@@ -178,7 +178,7 @@ export function EnumValuesPage() {
               ))}
             </TextField>
           ) : null}
-          <TextField label="Find a value" value={query} onChange={(event) => setQuery(event.target.value)} fullWidth size="small" />
+          <TextField label="Find A Value" value={query} onChange={(event) => setQuery(event.target.value)} fullWidth size="small" />
         </Stack>
         {!rows.length ? (
           <Box sx={{ py: 6, px: 3, textAlign: 'center', border: 1, borderColor: 'divider', borderStyle: 'dashed', borderRadius: 2 }}>
@@ -302,7 +302,7 @@ export function EnumEditorPage() {
     })
     setErrors(next)
     if (Object.keys(next).length) {
-      setBanner('Fix the highlighted fields before saving.')
+      setBanner('Fix The Highlighted Fields Before Saving.')
       return
     }
     setBusy(true)

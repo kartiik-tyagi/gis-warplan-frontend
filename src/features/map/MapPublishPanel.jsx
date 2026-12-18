@@ -376,7 +376,7 @@ export function MapPublishPage() {
                     <TextField size="small" label="Type" value={item.sourceType} disabled sx={{ width: 120, flexShrink: 0 }} />
                     <TextField
                       size="small"
-                      label="Layer name"
+                      label="Layer Name"
                       value={item.targetLayerName}
                       onChange={(event) => {
                         const next = [...items]
@@ -425,13 +425,13 @@ export function MapPublishPage() {
             {step === 3 ? (
               <Stack spacing={1.5}>
                 <TextField size="small" label="Workspace" value={workspace} onChange={(event) => setWorkspace(event.target.value)} />
-                <TextField select size="small" label="Overwrite policy" value={policy} onChange={(event) => setPolicy(event.target.value)}>
-                  <MenuItem value="SKIP">Skip existing</MenuItem>
+                <TextField select size="small" label="Overwrite Policy" value={policy} onChange={(event) => setPolicy(event.target.value)}>
+                  <MenuItem value="SKIP">Skip Existing</MenuItem>
                   <MenuItem value="RENAME">Rename</MenuItem>
                   <MenuItem value="OVERWRITE">Overwrite</MenuItem>
                 </TextField>
                 <TextField size="small" label="Default CRS" value={defaultCrs} onChange={(event) => setDefaultCrs(event.target.value)} />
-                <TextField select size="small" label="Bounding boxes" value={bboxPolicy} onChange={(event) => {
+                <TextField select size="small" label="Bounding Boxes" value={bboxPolicy} onChange={(event) => {
                   const next = event.target.value
                   if (next === 'MANUAL') {
                     setBbox((current) => (bboxFilled(current) ? current : (crsBoxes(defaultCrs) || current)))
@@ -439,9 +439,9 @@ export function MapPublishPage() {
                   setBboxPolicy(next)
                 }}>
                   <MenuItem value="SKIP">Skip</MenuItem>
-                  <MenuItem value="DATA">From data</MenuItem>
-                  <MenuItem value="CRS">From CRS bounds</MenuItem>
-                  <MenuItem value="MANUAL">Enter values</MenuItem>
+                  <MenuItem value="DATA">From Data</MenuItem>
+                  <MenuItem value="CRS">From CRS Bounds</MenuItem>
+                  <MenuItem value="MANUAL">Enter Values</MenuItem>
                 </TextField>
                 {bboxPolicy === 'MANUAL' || (bboxPolicy === 'CRS' && crsBoxes(defaultCrs)) ? (
                   <BBoxFields
@@ -1152,14 +1152,14 @@ export function MapLayerGroupEditorPage() {
 
   const save = async () => {
     const problems = {}
-    if (!form.gisServerId) problems.gisServerId = 'Choose a GIS server.'
-    if (!String(form.label || '').trim()) problems.label = 'Enter a name.'
-    if (!String(form.code || '').trim()) problems.code = 'Enter a code.'
+    if (!form.gisServerId) problems.gisServerId = 'GIS Server Is Required.'
+    if (!String(form.label || '').trim()) problems.label = 'Name Is Required.'
+    if (!String(form.code || '').trim()) problems.code = 'Code Is Required.'
     const order = toNumber(form.sortOrder)
-    if (form.sortOrder !== '' && form.sortOrder != null && order == null) problems.sortOrder = 'Enter a whole number.'
+    if (form.sortOrder !== '' && form.sortOrder != null && order == null) problems.sortOrder = 'Enter A Whole Number.'
     if (Object.keys(problems).length) {
       setErrors(problems)
-      setMessage('Fix the highlighted fields.')
+      setMessage('Fix The Highlighted Fields Before Saving.')
       return
     }
     setBusy(true)
@@ -1285,7 +1285,7 @@ export function MapLayerGroupEditorPage() {
               />
               <Field
                 name="sortOrder"
-                label="Draw order"
+                label="Draw Order"
                 type="number"
                 form={form}
                 errors={errors}
@@ -1296,7 +1296,7 @@ export function MapLayerGroupEditorPage() {
               />
               <Field
                 name="sideIds"
-                label="Side ids"
+                label="Side Ids"
                 form={form}
                 errors={errors}
                 onChange={change}
@@ -1338,7 +1338,7 @@ export function MapLayerGroupEditorPage() {
                 }}
                 noOptionsText={form.gisServerId ? 'Every layer on this server is already in the group.' : 'No GIS server'}
                 disabled={!form.gisServerId}
-                renderInput={(params) => <TextField {...params} label="Add layers" placeholder={adding.length ? '' : 'Search layers'} />}
+                renderInput={(params) => <TextField {...params} label="Add Layers" placeholder={adding.length ? '' : 'Search Layers'} />}
                 sx={{ flex: 1, minWidth: 0 }}
               />
               <Button variant="outlined" onClick={addMembers} disabled={!adding.length} sx={{ height: 40, flexShrink: 0 }}>
@@ -1371,7 +1371,7 @@ export function MapLayerGroupEditorPage() {
           </Stack>
         </Box>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-          <IconAction label={busy ? 'Saving…' : isNew ? 'Create Group' : 'Save Group'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy || !form.code.trim() || !form.label.trim() || !form.gisServerId} onClick={save} />
+          <IconAction label={busy ? 'Saving…' : isNew ? 'Create Group' : 'Save Group'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy} onClick={save} />
           {!isNew ? (
             <IconAction
               label="Delete"
@@ -1405,6 +1405,7 @@ export function MapStylesPage() {
   const [name, setName] = useState('')
   const [sldXml, setSldXml] = useState('')
   const [busy, setBusy] = useState(false)
+  const [errors, setErrors] = useState({})
 
   useEffect(() => {
     if (!serverId && servers.length) setServerId(String((servers.find((item) => item.defaultServer) || servers[0]).id))
@@ -1422,12 +1423,22 @@ export function MapStylesPage() {
   useEffect(() => { load() }, [load])
 
   const upload = async () => {
+    const nextErrors = {}
+    if (!serverId) nextErrors.serverId = 'GIS Server Is Required.'
+    if (!name.trim()) nextErrors.name = 'Style Name Is Required.'
+    if (!sldXml.trim()) nextErrors.sldXml = 'SLD XML Is Required.'
+    setErrors(nextErrors)
+    if (Object.keys(nextErrors).length) {
+      push('Fix The Highlighted Fields Before Saving.', 'error')
+      return
+    }
     setBusy(true)
     try {
       await post('/map/styles', { gisServerId: Number(serverId), name, sldXml })
       push('Style uploaded.', 'success')
       setName('')
       setSldXml('')
+      setErrors({})
       await load()
     } catch (error) {
       push(error?.message || 'Upload failed.', 'error')
@@ -1439,23 +1450,26 @@ export function MapStylesPage() {
   return (
     <ExerciseLayout>
       <Stack spacing={1.5}>
+        {Object.keys(errors).length ? <Alert severity="error">Fix The Highlighted Fields Before Saving.</Alert> : null}
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'center' } }}>
           <SearchSelect
             size="small"
-            label="GIS server"
+            label="GIS Server"
             value={serverId}
-            onChange={setServerId}
+            onChange={(next) => { setServerId(next); setErrors((current) => ({ ...current, serverId: undefined })) }}
             options={servers}
             getOptionLabel={(item) => item.name || item.code}
             getOptionValue={(item) => item.id}
             fullWidth={false}
+            error={Boolean(errors.serverId)}
+            helperText={errors.serverId}
             sx={{ width: { xs: '100%', sm: 220 }, flexShrink: 0 }}
           />
-          <TextField size="small" label="Style name" value={name} onChange={(event) => setName(event.target.value)} sx={{ width: { xs: '100%', sm: 200 } }} />
+          <TextField size="small" label="Style Name" value={name} onChange={(event) => { setName(event.target.value); setErrors((current) => ({ ...current, name: undefined })) }} error={Boolean(errors.name)} helperText={errors.name} sx={{ width: { xs: '100%', sm: 200 } }} />
         </Stack>
-        <TextField size="small" label="SLD XML" value={sldXml} onChange={(event) => setSldXml(event.target.value)} multiline minRows={8} sx={{ maxWidth: 640 }} />
-        <Button variant="contained" disabled={busy || !name.trim() || !sldXml.trim()} onClick={upload}>Upload SLD</Button>
-        <Typography variant="overline">Uploaded styles</Typography>
+        <TextField size="small" label="SLD XML" value={sldXml} onChange={(event) => { setSldXml(event.target.value); setErrors((current) => ({ ...current, sldXml: undefined })) }} error={Boolean(errors.sldXml)} helperText={errors.sldXml} multiline minRows={8} sx={{ maxWidth: 640 }} />
+        <Button variant="contained" disabled={busy} onClick={upload}>Upload SLD</Button>
+        <Typography variant="overline">Uploaded Styles</Typography>
         {styles.map((style) => (
           <Typography key={style.id} variant="body2">{style.name} ({style.workspace})</Typography>
         ))}

@@ -1,4 +1,5 @@
-import { Box, TextField } from '@mui/material'
+import { Box } from '@mui/material'
+import { FormTextField } from '../ui/FormTextField'
 import { LocationPickIcon, useSharedMapPick } from './PickOnMap'
 import { clampCoordinateText, roundCoordinate } from './useLocationPick'
 
@@ -54,30 +55,26 @@ export function LocationFields({
           },
         }}
       >
-        <TextField
-          size="small"
+        <FormTextField
           fullWidth
           type="number"
           required={required}
           disabled={disabled}
           label="Latitude"
           value={latitude ?? ''}
-          error={Boolean(latitudeError)}
-          helperText={latitudeError || undefined}
+          fieldError={latitudeError}
           onChange={change(onLatitude)}
           onBlur={() => finish(latitude, onLatitude)}
           slotProps={{ htmlInput: { step: '0.0001', min: -90, max: 90 } }}
         />
-        <TextField
-          size="small"
+        <FormTextField
           fullWidth
           type="number"
           required={required}
           disabled={disabled}
           label="Longitude"
           value={longitude ?? ''}
-          error={Boolean(longitudeError)}
-          helperText={longitudeError || undefined}
+          fieldError={longitudeError}
           onChange={change(onLongitude)}
           onBlur={() => finish(longitude, onLongitude)}
           slotProps={{ htmlInput: { step: '0.0001', min: -180, max: 180 } }}

@@ -5,7 +5,6 @@ import {
   Checkbox,
   FormControlLabel,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
@@ -14,7 +13,10 @@ import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
 import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
+import { EnumSelect } from '../../shared/ui/EnumSelect'
 import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
+import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
+import { FormTextField } from '../../shared/ui/FormTextField'
 import { IconAction } from '../../shared/ui/IconAction'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { StandardDataHub } from '../../shared/ui/StandardDataHub'
@@ -24,13 +26,25 @@ import { get } from '../../shared/api/http'
 import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
+import { clearFieldError, FORM_FIX_MESSAGE, hasFormErrors } from '../../shared/lib/formErrors'
+import {
+  DEFAULT_SPEED_UNIT,
+  SPEED_UNITS,
+  formatSpeed,
+  fromMps,
+  kmToMetres,
+  metresToKm,
+  roundSpeed,
+  speedUnitOrDefault,
+  toMps,
+} from '../../shared/lib/units'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { ExerciseLayout } from '../scenario/ExerciseLayout'
 import { useToastStore } from '../feedback/useToastStore'
 import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
 import { useSessionStore } from '../session/useSessionStore'
 import { loadMiscBook, saveMiscBook } from './miscApi'
-import { emptyMiscBook, removeById, uid, upsertById } from './miscModel'
+import { catalogueFormErrors, emptyMiscBook, removeById, uid, upsertById } from './miscModel'
 
 const TABS = [
   { id: 'lrv', label: 'LRV', code: FunctionalityCodes.MANAGE_LRV },
@@ -60,29 +74,31 @@ const CATALOGUE = {
     route: 'lrv',
     prefix: 'lrv',
     enums: [
-      { field: 'typeId', listKey: 'lrv-type', label: 'Type' },
-      { field: 'explosiveTypeId', listKey: 'lrv-explosive-type', label: 'Explosive type' },
+      { field: 'typeId', listKey: 'lrv-type', label: 'Flight Profile' },
+      { field: 'explosiveTypeId', listKey: 'lrv-explosive-type', label: 'Explosive Type' },
+      { field: 'launchPlatformId', listKey: 'launch-platform', label: 'Launch Platform' },
     ],
+    kmFields: [{ ui: 'rangeKm', stored: 'rangeM', label: 'Range (Km)' }],
     numbers: [
-      { field: 'rangeM', label: 'Range (m)', min: 0 },
-      { field: 'payload', label: 'Payload' },
-      { field: 'cepM', label: 'CEP (m)', min: 0 },
-      { field: 'speedMps', label: 'Speed (m/s)', min: 0 },
-      { field: 'sskp', label: 'SSKP (0–1)', min: 0, max: 1 },
+      { field: 'payload', label: 'Payload (Kg)', min: 0 },
+      { field: 'cepM', label: 'CEP (M)', min: 0 },
+      { field: 'sskp', label: 'SSKP (0-1)', min: 0, max: 1 },
     ],
+    speedKey: 'speedMps',
+    speedLabel: 'Speed',
   },
   radars: {
     key: 'radars',
     route: 'radars',
     prefix: 'radar',
     enums: [
-      { field: 'radarTypeId', listKey: 'radar-type', label: 'Radar type' },
-      { field: 'frequencyBandId', listKey: 'radar-frequency-band', label: 'Frequency band' },
+      { field: 'radarTypeId', listKey: 'radar-type', label: 'Radar Type' },
+      { field: 'frequencyBandId', listKey: 'radar-frequency-band', label: 'Frequency Band' },
     ],
     numbers: [
-      { field: 'elevationCoverageDeg', label: 'Elevation coverage (degrees)' },
-      { field: 'maxHeightM', label: 'Max height (m)', min: 0 },
-      { field: 'maxRangeM', label: 'Max range (m)', min: 0 },
+      { field: 'elevationCoverageDeg', label: 'Elevation Coverage (Degrees)' },
+      { field: 'maxHeightM', label: 'Max Height (M)', min: 0 },
+      { field: 'maxRangeM', label: 'Max Range (M)', min: 0 },
     ],
     flags: [
       { field: 'recuperable', label: 'Recuperable' },
@@ -94,13 +110,13 @@ const CATALOGUE = {
     route: 'sagw',
     prefix: 'sagw',
     numbers: [
-      { field: 'detectionRangeM', label: 'Detection range (m)', min: 0 },
-      { field: 'engageRangeM', label: 'Engage range (m)', min: 0 },
-      { field: 'killRangeM', label: 'Kill range (m)', min: 0 },
-      { field: 'pkAbove3000', label: 'Kill probability above 3000 m', min: 0, max: 1 },
-      { field: 'pk1000To3000', label: 'Kill probability 1000–3000 m', min: 0, max: 1 },
-      { field: 'pk300To1000', label: 'Kill probability 300–1000 m', min: 0, max: 1 },
-      { field: 'pkBelow300', label: 'Kill probability below 300 m', min: 0, max: 1 },
+      { field: 'detectionRangeM', label: 'Detection Range (M)', min: 0 },
+      { field: 'engageRangeM', label: 'Engagement Range (M)', min: 0 },
+      { field: 'killRangeM', label: 'Kill Range (M)', min: 0 },
+      { field: 'pkAbove3000', label: 'Kill Probability Above 3000 M', min: 0, max: 1 },
+      { field: 'pk1000To3000', label: 'Kill Probability 1000-3000 M', min: 0, max: 1 },
+      { field: 'pk300To1000', label: 'Kill Probability 300-1000 M', min: 0, max: 1 },
+      { field: 'pkBelow300', label: 'Kill Probability Below 300 M', min: 0, max: 1 },
     ],
   },
   uav: {
@@ -108,55 +124,117 @@ const CATALOGUE = {
     route: 'uav',
     prefix: 'uav',
     enums: [
-      { field: 'typeId', listKey: 'uav-type', label: 'Type' },
+      { field: 'typeId', listKey: 'uav-type', label: 'UAV Type' },
+    ],
+    kmFields: [
+      { ui: 'rangeKm', stored: 'rangeM', label: 'Range (Km)' },
+      { ui: 'sensorRangeKm', stored: 'sensorRangeM', label: 'Sensor Range (Km)' },
     ],
     numbers: [
-      { field: 'maxSpeedMps', label: 'Max speed (m/s)', min: 0 },
-      { field: 'rangeM', label: 'Range (m)', min: 0 },
-      { field: 'enduranceHours', label: 'Endurance (hours)', min: 0 },
-      { field: 'minAltitudeM', label: 'Min altitude (m)', min: 0 },
-      { field: 'maxAltitudeM', label: 'Max altitude (m)', min: 0 },
-      { field: 'sensorRangeM', label: 'Sensor range (m)', min: 0 },
+      { field: 'enduranceHours', label: 'Endurance (Hours)', min: 0 },
+      { field: 'minAltitudeM', label: 'Min Altitude (M)', min: 0 },
+      { field: 'maxAltitudeM', label: 'Max Altitude (M)', min: 0 },
     ],
+    speedKey: 'maxSpeedMps',
+    speedLabel: 'Max Speed',
   },
   ucav: {
     key: 'ucav',
     route: 'ucav',
     prefix: 'ucav',
     enums: [
-      { field: 'typeId', listKey: 'ucav-type', label: 'Type' },
+      { field: 'typeId', listKey: 'ucav-type', label: 'UCAV Type' },
+      { field: 'explosiveTypeId', listKey: 'lrv-explosive-type', label: 'Explosive Type' },
+    ],
+    kmFields: [
+      { ui: 'combatRangeKm', stored: 'combatRangeM', label: 'Combat Range (Km)' },
+      { ui: 'sensorRangeKm', stored: 'sensorRangeM', label: 'Sensor Range (Km)' },
     ],
     numbers: [
-      { field: 'maxSpeedMps', label: 'Max speed (m/s)', min: 0 },
-      { field: 'combatRangeM', label: 'Combat range (m)', min: 0 },
-      { field: 'enduranceHours', label: 'Endurance (hours)', min: 0 },
-      { field: 'minAltitudeM', label: 'Min altitude (m)', min: 0 },
-      { field: 'maxAltitudeM', label: 'Max altitude (m)', min: 0 },
-      { field: 'payload', label: 'Payload' },
-      { field: 'sensorRangeM', label: 'Sensor range (m)', min: 0 },
+      { field: 'enduranceHours', label: 'Endurance (Hours)', min: 0 },
+      { field: 'minAltitudeM', label: 'Min Altitude (M)', min: 0 },
+      { field: 'maxAltitudeM', label: 'Max Altitude (M)', min: 0 },
+      { field: 'payload', label: 'Payload (Kg)', min: 0 },
     ],
+    speedKey: 'maxSpeedMps',
+    speedLabel: 'Max Speed',
   },
 }
 
-function blankRow(def) {
-  const row = { id: uid(def.prefix), name: '' }
+function blankDraft(def) {
+  const row = {
+    id: uid(def.prefix),
+    name: '',
+    quantity: '',
+    speedUnit: DEFAULT_SPEED_UNIT,
+    speedValue: '',
+    speedMps: null,
+  }
   ;(def.enums || []).forEach((field) => { row[field.field] = '' })
-  ;(def.numbers || []).forEach((field) => { row[field.field] = null })
+  ;(def.kmFields || []).forEach((field) => { row[field.ui] = '' })
+  ;(def.numbers || []).forEach((field) => { row[field.field] = '' })
   ;(def.flags || []).forEach((field) => { row[field.field] = false })
   return row
 }
 
-/** Enum labels for the row, resolved from the loaded choices by id. */
+function draftFromStored(def, row) {
+  const draft = { ...blankDraft(def), ...row, quantity: row.quantity ?? '' }
+  ;(def.kmFields || []).forEach((field) => {
+    draft[field.ui] = metresToKm(row[field.stored])
+  })
+  if (def.speedKey) {
+    draft.speedUnit = speedUnitOrDefault(row.speedUnit)
+    draft.speedMps = row[def.speedKey] == null || row[def.speedKey] === '' ? null : Number(row[def.speedKey])
+    draft.speedValue = fromMps(draft.speedMps, draft.speedUnit)
+  }
+  return draft
+}
+
+function nextRowsForErrors(list, row) {
+  const next = [...(list || [])]
+  const index = next.findIndex((item) => String(item.id) === String(row.id))
+  if (index >= 0) next[index] = { ...next[index], ...row }
+  else next.push(row)
+  return next
+}
+
+function storedFromDraft(def, draft) {
+  const row = {
+    id: draft.id,
+    name: String(draft.name || '').trim(),
+    quantity: parseNum(draft.quantity),
+  }
+  ;(def.enums || []).forEach((field) => {
+    row[field.field] = draft[field.field] === '' || draft[field.field] == null ? '' : Number(draft[field.field])
+  })
+  ;(def.kmFields || []).forEach((field) => {
+    row[field.stored] = kmToMetres(draft[field.ui])
+  })
+  ;(def.numbers || []).forEach((field) => {
+    row[field.field] = parseNum(draft[field.field])
+  })
+  ;(def.flags || []).forEach((field) => {
+    row[field.field] = Boolean(draft[field.field])
+  })
+  if (def.speedKey) {
+    row.speedUnit = speedUnitOrDefault(draft.speedUnit)
+    const entered = roundSpeed(draft.speedValue)
+    row[def.speedKey] = draft.speedMps != null && Number.isFinite(Number(draft.speedMps))
+      ? Number(draft.speedMps)
+      : toMps(entered, row.speedUnit)
+  }
+  return row
+}
+
 function cardMeta(row, def, choices) {
-  const labels = (def.enums || [])
-    .filter((field) => field.meta !== false)
-    .map((field) => {
-      const id = row[field.field]
-      if (id == null || id === '') return ''
-      const found = (choices[field.listKey] || EMPTY_LIST).find((choice) => String(choice.id) === String(id))
-      return found?.label || ''
-    })
-    .filter(Boolean)
+  const labels = []
+  if (row.quantity != null && row.quantity !== '') labels.push(`Qty ${row.quantity}`)
+  ;(def.enums || []).forEach((field) => {
+    const id = row[field.field]
+    if (id == null || id === '') return
+    const found = (choices[field.listKey] || EMPTY_LIST).find((choice) => String(choice.id) === String(id))
+    if (found?.label) labels.push(found.label)
+  })
   return labels.join(' · ')
 }
 
@@ -299,14 +377,13 @@ function MiscEditor({ kind }) {
   const session = useSessionStore((state) => state.session)
   const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
   const creating = id === 'new'
-  // Side is editable while creating (it decides which side's catalogue the record joins and which
-  // side-specific Type/Explosive choices are offered); on edit it is fixed to the record's side.
   const [sideId, setSideId] = useState(searchParams.get('sideId') || '')
   const [sides, setSides] = useState(EMPTY_LIST)
   const [orbat, setOrbat] = useState(null)
   const [misc, setMisc] = useState(emptyMiscBook())
   const [choices, setChoices] = useState({})
   const [draft, setDraft] = useState(null)
+  const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -340,9 +417,8 @@ function MiscEditor({ kind }) {
         setChoices(nextChoices)
         const existing = (loaded.misc[def.key] || []).find((row) => String(row.id) === String(id))
         setDraft((prev) => {
-          if (existing) return { ...blankRow(def), ...existing }
-          // Create: keep what has been typed, but drop side-specific enum picks (they belong to the old side).
-          const base = prev || blankRow(def)
+          if (existing) return draftFromStored(def, existing)
+          const base = prev || blankDraft(def)
           const clearedEnums = {}
           ;(def.enums || []).forEach((field) => { clearedEnums[field.field] = '' })
           return { ...base, ...clearedEnums }
@@ -357,35 +433,61 @@ function MiscEditor({ kind }) {
 
   if (!draft) return <LoadingState label="Loading" />
 
-  const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
+  const set = (key, value) => {
+    setDraft((current) => ({ ...current, [key]: value }))
+    setErrors((current) => clearFieldError(current, key))
+  }
+
+  const setSpeed = (value) => {
+    setDraft((current) => ({
+      ...current,
+      speedValue: value,
+      speedMps: toMps(value, current.speedUnit),
+    }))
+    setErrors((current) => clearFieldError(current, 'speedValue'))
+  }
+
+  const commitSpeed = () => {
+    setDraft((current) => {
+      if (current.speedValue === '' || current.speedValue == null) {
+        return { ...current, speedValue: '', speedMps: null }
+      }
+      const rounded = roundSpeed(current.speedValue)
+      if (rounded == null) return current
+      return {
+        ...current,
+        speedValue: formatSpeed(rounded),
+        speedMps: toMps(rounded, current.speedUnit),
+      }
+    })
+  }
+
+  const changeSpeedUnit = (nextUnit) => {
+    setDraft((current) => {
+      const mps = current.speedMps != null && Number.isFinite(Number(current.speedMps))
+        ? Number(current.speedMps)
+        : toMps(current.speedValue, current.speedUnit)
+      return {
+        ...current,
+        speedUnit: nextUnit,
+        speedMps: mps,
+        speedValue: mps == null ? current.speedValue : fromMps(mps, nextUnit),
+      }
+    })
+    setErrors((current) => clearFieldError(clearFieldError(current, 'speedUnit'), 'speedValue'))
+  }
 
   const save = async () => {
-    if (!draft.name.trim()) {
-      push('Name is required.', 'warning')
-      return
-    }
-    const missingEnum = (def.enums || []).find((field) => !String(draft[field.field] || '').trim())
-    if (missingEnum) {
-      push(`${missingEnum.label} is required.`, 'warning')
-      return
-    }
-    const missingNumber = (def.numbers || []).find((field) => field.required && parseNum(draft[field.field]) == null)
-    if (missingNumber) {
-      push(`${missingNumber.label} is required.`, 'warning')
+    const nextErrors = catalogueFormErrors(kind, draft)
+    if (!sideId) nextErrors.sideId = 'Side Is Required.'
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) {
+      push(FORM_FIX_MESSAGE, 'error')
       return
     }
     setBusy(true)
     try {
-      const row = {
-        ...draft,
-        name: draft.name.trim(),
-      }
-      ;(def.numbers || []).forEach((field) => {
-        row[field.field] = parseNum(draft[field.field])
-      })
-      ;(def.flags || []).forEach((field) => {
-        row[field.field] = Boolean(draft[field.field])
-      })
+      const row = storedFromDraft(def, draft)
       const next = {
         ...misc,
         [def.key]: upsertById(misc[def.key], row),
@@ -394,7 +496,19 @@ function MiscEditor({ kind }) {
       push(creating ? 'Created.' : 'Saved.', 'success')
       navigate(catalogueListPath(def.route, sideId))
     } catch (error) {
-      push(error?.message || 'Could not save.', 'error')
+      const fieldErrors = error?.fieldErrors || {}
+      if (hasFormErrors(fieldErrors)) {
+        const rows = nextRowsForErrors(misc[def.key], storedFromDraft(def, draft))
+        const index = rows.findIndex((item) => String(item.id) === String(draft.id))
+        const prefix = `${def.key}.${index}.`
+        const mapped = {}
+        Object.entries(fieldErrors).forEach(([key, message]) => {
+          if (key.startsWith(prefix)) mapped[key.slice(prefix.length)] = message
+          else if (!key.includes('.')) mapped[key] = message
+        })
+        setErrors(mapped)
+      }
+      push(error?.message || FORM_FIX_MESSAGE, 'error')
     } finally {
       setBusy(false)
     }
@@ -421,18 +535,24 @@ function MiscEditor({ kind }) {
     <ExerciseLayout>
       <EditorColumn>
         <StickyBack title={formModeTitle(TABS.find((item) => item.id === def.route)?.label || 'Record', creating)} onClick={() => navigate(catalogueListPath(def.route, sideId))} disabled={busy} />
+        <FormErrorSummary errors={errors} />
         <SearchSelect
           size="small"
           label="Side"
           options={sides}
           value={sideId}
-          onChange={(id) => setSideId(id === '' ? '' : String(id))}
+          onChange={(next) => {
+            setSideId(next === '' ? '' : String(next))
+            setErrors((current) => clearFieldError(current, 'sideId'))
+          }}
           getOptionLabel={(side) => side.name}
           getOptionValue={(side) => String(side.id)}
           disabled={busy || !creating}
           disableClearable
+          error={Boolean(errors.sideId)}
+          helperText={errors.sideId}
         />
-        <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
+        <FormTextField required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} fieldError={errors.name} />
         {(def.enums || []).map((field) => (
           <EnumChoiceField
             key={field.field}
@@ -441,10 +561,12 @@ function MiscEditor({ kind }) {
             required
             options={choices[field.listKey] || EMPTY_LIST}
             value={draft[field.field] || ''}
-            onChange={(id) => set(field.field, id === '' ? '' : Number(id))}
+            onChange={(next) => set(field.field, next === '' ? '' : Number(next))}
             canAdd={canAddEnum}
             sideId={sideId}
             disabled={busy}
+            error={Boolean(errors[field.field])}
+            helperText={errors[field.field]}
             onAdded={(created) => {
               setChoices((current) => {
                 const list = current[field.listKey] || []
@@ -454,16 +576,48 @@ function MiscEditor({ kind }) {
             }}
           />
         ))}
-        <FormGrid>
-          {(def.numbers || []).map((field) => (
-            <TextField
-              key={field.field}
-              size="small"
+        {def.speedKey ? (
+          <FormGrid>
+            <FormTextField
               type="number"
-              required={Boolean(field.required)}
+              label={def.speedLabel}
+              value={numOrEmpty(draft.speedValue)}
+              onChange={(e) => setSpeed(e.target.value)}
+              onBlur={commitSpeed}
+              fieldError={errors.speedValue || errors[def.speedKey]}
+              inputProps={{ min: 0, step: '0.01' }}
+            />
+            <EnumSelect
+              label="Speed Unit"
+              options={SPEED_UNITS}
+              value={draft.speedUnit || DEFAULT_SPEED_UNIT}
+              onChange={changeSpeedUnit}
+              required
+              error={Boolean(errors.speedUnit)}
+              helperText={errors.speedUnit}
+            />
+          </FormGrid>
+        ) : null}
+        <FormGrid>
+          {(def.kmFields || []).map((field) => (
+            <FormTextField
+              key={field.ui}
+              type="number"
+              label={field.label}
+              value={numOrEmpty(draft[field.ui])}
+              onChange={(e) => set(field.ui, e.target.value)}
+              fieldError={errors[field.ui] || errors[field.stored]}
+              inputProps={{ min: 0, step: 'any' }}
+            />
+          ))}
+          {(def.numbers || []).map((field) => (
+            <FormTextField
+              key={field.field}
+              type="number"
               label={field.label}
               value={numOrEmpty(draft[field.field])}
               onChange={(e) => set(field.field, e.target.value)}
+              fieldError={errors[field.field]}
               inputProps={{
                 ...(field.min != null ? { min: field.min } : {}),
                 ...(field.max != null ? { max: field.max } : {}),
@@ -484,6 +638,15 @@ function MiscEditor({ kind }) {
             label={field.label}
           />
         ))}
+        <FormTextField
+          required
+          type="number"
+          label="Quantity"
+          value={numOrEmpty(draft.quantity)}
+          onChange={(e) => set('quantity', e.target.value)}
+          fieldError={errors.quantity}
+          inputProps={{ min: 0, step: 1 }}
+        />
         <Stack direction="row" spacing={1}>
           <IconAction label={busy ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy} onClick={save} />
           {!creating ? <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} disabled={busy} onClick={remove} /> : null}

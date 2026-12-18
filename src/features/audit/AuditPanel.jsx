@@ -128,6 +128,7 @@ export function AuditPanel() {
 
       <Stack
         component="form"
+        noValidate
         direction="row"
         spacing={1}
         useFlexGap

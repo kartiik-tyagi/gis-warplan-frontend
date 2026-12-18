@@ -3,7 +3,6 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
@@ -18,7 +17,10 @@ import { QtyMatrix } from '../../shared/ui/QtyMatrix'
 import { StandardDataHub } from '../../shared/ui/StandardDataHub'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { WeaponPackageEditor } from '../../shared/ui/WeaponPackageEditor'
+import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
+import { FormTextField } from '../../shared/ui/FormTextField'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
+import { clearFieldError, FORM_FIX_MESSAGE, formError, hasFormErrors, requiredError } from '../../shared/lib/formErrors'
 import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { get } from '../../shared/api/http'
 import { sortAlpha } from '../../shared/lib/alphaSort'
@@ -66,9 +68,9 @@ const CATALOGUE = {
     enumLabel: 'Role',
     armed: true,
     fields: [
-      { key: 'endurance_hours', label: 'Endurance hours' },
-      { key: 'range_nm', label: 'Range (nm)' },
-      { key: 'potential', label: 'Base potential' },
+      { key: 'endurance_hours', label: 'Endurance Hours' },
+      { key: 'range_nm', label: 'Range (Nm)' },
+      { key: 'potential', label: 'Base Potential' },
     ],
   },
   helicopters: {
@@ -81,9 +83,9 @@ const CATALOGUE = {
     enumLabel: 'Role',
     armed: true,
     fields: [
-      { key: 'endurance_hours', label: 'Endurance hours' },
-      { key: 'range_nm', label: 'Range (nm)' },
-      { key: 'potential', label: 'Base potential' },
+      { key: 'endurance_hours', label: 'Endurance Hours' },
+      { key: 'range_nm', label: 'Range (Nm)' },
+      { key: 'potential', label: 'Base Potential' },
     ],
   },
   surface: {
@@ -93,12 +95,12 @@ const CATALOGUE = {
     route: 'surface',
     enumKey: 'surface-vessel-type',
     enumField: 'vesselType',
-    enumLabel: 'Vessel type',
+    enumLabel: 'Vessel Type',
     armed: true,
     fields: [
-      { key: 'speed_knots', label: 'Speed (kt)' },
-      { key: 'displacement_t', label: 'Displacement (t)' },
-      { key: 'potential', label: 'Base potential' },
+      { key: 'speed_knots', label: 'Speed (Kt)' },
+      { key: 'displacement_t', label: 'Displacement (T)' },
+      { key: 'potential', label: 'Base Potential' },
     ],
   },
   submarines: {
@@ -108,11 +110,11 @@ const CATALOGUE = {
     route: 'submarines',
     enumKey: 'submarine-class-type',
     enumField: 'submarineType',
-    enumLabel: 'Submarine type',
+    enumLabel: 'Submarine Type',
     armed: true,
     fields: [
-      { key: 'speed_knots', label: 'Speed (kt)' },
-      { key: 'potential', label: 'Base potential' },
+      { key: 'speed_knots', label: 'Speed (Kt)' },
+      { key: 'potential', label: 'Base Potential' },
     ],
   },
   systems: {
@@ -122,9 +124,9 @@ const CATALOGUE = {
     route: 'systems',
     enumKey: 'subsurface-system-type',
     enumField: 'systemType',
-    enumLabel: 'System type',
+    enumLabel: 'System Type',
     fields: [
-      { key: 'detection_range_nm', label: 'Detection range (nm)' },
+      { key: 'detection_range_nm', label: 'Detection Range (Nm)' },
       { key: 'potential', label: 'Potential' },
     ],
   },
@@ -135,7 +137,7 @@ const CATALOGUE = {
     route: 'mines',
     enumKey: 'naval-mine-type',
     enumField: 'mineType',
-    enumLabel: 'Mine type',
+    enumLabel: 'Mine Type',
     fields: [
       { key: 'potential', label: 'Potential' },
     ],
@@ -361,7 +363,7 @@ function HoldingsTab({ naval, disabled, onSave }) {
         />
       ))}
       <IconAction
-        label="Save holdings"
+        label="Save Holdings"
         icon={<SaveOutlinedIcon fontSize="small" />}
         variant="contained"
         disabled={disabled}
@@ -388,6 +390,7 @@ function CatalogueEditor({ kind }) {
   const [navalWeapons, setNavalWeapons] = useState(EMPTY_LIST)
   const [arsenal, setArsenal] = useState({ weapons: [] })
   const [draft, setDraft] = useState(null)
+  const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -423,29 +426,28 @@ function CatalogueEditor({ kind }) {
 
   if (!draft) return <LoadingState label="Loading" />
 
-  const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
+  const set = (key, value) => {
+    setDraft((current) => ({ ...current, [key]: value }))
+    setErrors((current) => clearFieldError(current, key))
+  }
 
   const save = async () => {
-    if (!draft.name.trim()) {
-      push('Name is required.', 'warning')
-      return
-    }
-    if (!draft[def.enumField]) {
-      push(`${def.enumLabel} is required.`, 'warning')
-      return
-    }
+    const nextErrors = {}
+    if (!draft.name.trim()) nextErrors.name = requiredError('Name')
+    if (!draft[def.enumField]) nextErrors[def.enumField] = requiredError(def.enumLabel)
     const potential = parseNum(draft.potential)
-    if (potential == null || potential < 0) {
-      push('Potential must be zero or more.', 'warning')
-      return
-    }
+    if (potential == null || potential < 0) nextErrors.potential = formError('Potential must be zero or more.')
     if (armed) {
       try {
         assertUniqueNavalWeapons((draft.weapons || []).filter((w) => w.weaponId))
       } catch (error) {
-        push(error.message, 'warning')
-        return
+        nextErrors.weapons = formError(error.message)
       }
+    }
+    setErrors(nextErrors)
+    if (hasFormErrors(nextErrors)) {
+      push(FORM_FIX_MESSAGE, 'error')
+      return
     }
     setBusy(true)
     try {
@@ -506,9 +508,10 @@ function CatalogueEditor({ kind }) {
     <ExerciseLayout>
       <EditorColumn>
         <StickyBack title={formModeTitle(def.entity || 'Record', creating)} onClick={() => navigate(`/standard/naval?tab=${def.route}&sideId=${sideId}`)} disabled={busy} />
+        <FormErrorSummary errors={errors} />
         <FormGrid>
-          <TextField size="small" required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
-          <TextField size="small" label="Short name" value={draft.short_name || ''} onChange={(e) => set('short_name', e.target.value)} />
+          <FormTextField required label="Name" value={draft.name} onChange={(e) => set('name', e.target.value)} fieldError={errors.name} />
+          <FormTextField label="Short Name" value={draft.short_name || ''} onChange={(e) => set('short_name', e.target.value)} />
         </FormGrid>
         <EnumChoiceField
           listKey={def.enumKey}
@@ -516,6 +519,8 @@ function CatalogueEditor({ kind }) {
           label={def.enumLabel}
           options={choices}
           value={draft[def.enumField] || ''}
+          error={Boolean(errors[def.enumField])}
+          helperText={errors[def.enumField]}
           onChange={(typeId) => set(def.enumField, typeId)}
           canAdd={canAddEnum}
           sideId={sideId}
@@ -525,14 +530,14 @@ function CatalogueEditor({ kind }) {
         />
         <FormGrid>
           {def.fields.map((field) => (
-            <TextField
+            <FormTextField
               key={field.key}
-              size="small"
               type="number"
               required={field.key === 'potential'}
               label={field.label}
               value={numOrEmpty(draft[field.key])}
               onChange={(e) => set(field.key, e.target.value)}
+              fieldError={errors[field.key]}
               inputProps={field.key === 'potential' ? { min: 0 } : undefined}
             />
           ))}

@@ -19,12 +19,17 @@ import { CreateAction } from '../../shared/ui/CreateAction'
 import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
 import { del, get, httpBlob, post, postForm, put } from '../../shared/api/http'
-import { listEnumChoices } from '../../shared/api/enumChoices'
+import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
+import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
+import { UnitLevelChoiceField } from '../../shared/ui/UnitLevelChoiceField'
+import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
+import { useSessionStore } from '../session/useSessionStore'
 import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
+import { findMatchingSymbol } from '../../shared/icons/symbolMatch'
 import { IconField, IconPreview } from '../../shared/ui/IconPicker'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
@@ -90,6 +95,8 @@ function NodeTypesList() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const push = useToastStore((state) => state.push)
+  const session = useSessionStore((state) => state.session)
+  const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
   const fileRef = useRef(null)
   const [rows, setRows] = useState(null)
   const [sides, setSides] = useState(EMPTY_LIST)
@@ -216,7 +223,7 @@ function NodeTypesList() {
           }}
         />
         <IconAction
-          label="Replace catalogue"
+          label="Replace Catalogue"
           icon={<FileUploadOutlinedIcon fontSize="small" />}
           disabled={busyCsv}
           color="error"
@@ -246,7 +253,8 @@ function NodeTypesList() {
           />
         </Box>
         <Box sx={{ minWidth: { sm: 180 }, flex: 1 }}>
-          <SearchSelect
+          <EnumChoiceField
+            listKey="force-service"
             multiple
             size="small"
             label="Services"
@@ -255,6 +263,10 @@ function NodeTypesList() {
             onChange={(codes) => writeListQuery(setSearchParams, { query, sideIds: filterSideIds, serviceIds: resolveAllMultiChange(filterServices, codes, ALL_SERVICES) })}
             getOptionLabel={(row) => row.label}
             getOptionValue={(row) => String(row.id ?? row.code)}
+            canAdd={canAddEnum}
+            onAdded={(created) => setServices((current) => (
+              current.some((row) => String(row.id) === String(created.id)) ? current : sortEnumChoices([...current, created])
+            ))}
           />
         </Box>
       </Stack>
@@ -367,10 +379,15 @@ function NodeTypeEditor() {
   const [levels, setLevels] = useState(EMPTY_LIST)
   const [levelsReady, setLevelsReady] = useState(false)
   const [levelsEmpty, setLevelsEmpty] = useState(false)
+  const [levelsTick, setLevelsTick] = useState(0)
+  const session = useSessionStore((state) => state.session)
+  const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
   const [root, setRoot] = useState(false)
   const [servicesReady, setServicesReady] = useState(false)
   const [existingFields, setExistingFields] = useState([])
   const parentCodes = EMPTY_LIST
+  const iconManual = useRef(false)
+  const iconLookup = useRef(0)
 
   const applyRow = useCallback((row) => {
     const form = formFromProperties(row?.properties)
@@ -378,6 +395,7 @@ function NodeTypeEditor() {
     setName(row?.name || '')
     setDescription(row?.description || '')
     setIconPath(row?.iconPath || '')
+    iconManual.current = Boolean(row?.iconPath)
     setSideIds(form.sideIds)
     setServiceCodes(form.serviceCodes)
     setLevelId(form.levelId || '')
@@ -436,6 +454,7 @@ function NodeTypeEditor() {
             setRoot(false)
             setSideIds(preSides)
             setServiceCodes(preServices)
+            iconManual.current = false
             setReady(true)
           }
           return
@@ -479,7 +498,22 @@ function NodeTypeEditor() {
     return () => {
       live = false
     }
-  }, [sideIds, serviceCodes])
+  }, [sideIds, serviceCodes, levelsTick])
+
+  // Suggest a Symbols file while the icon is empty or was chosen by this lookup.
+  useEffect(() => {
+    if (!ready || !sidesReady || iconManual.current) return undefined
+    const ticket = ++iconLookup.current
+    const timer = setTimeout(() => {
+      findMatchingSymbol({ name, sideIds, sides }).then((path) => {
+        if (ticket !== iconLookup.current || iconManual.current) return
+        setIconPath(path || '')
+      })
+    }, 250)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [ready, sidesReady, name, sideIds, sides, iconPath])
 
   const draft = useMemo(
     () => ({
@@ -538,7 +572,7 @@ function NodeTypeEditor() {
     setServerErrors({})
     const nextErrors = validateNodeType(draft)
     if (Object.keys(nextErrors).length) {
-      push('Fix the highlighted fields before saving.', 'error')
+      push('Fix The Highlighted Fields Before Saving.', 'error')
       reveal()
       return
     }
@@ -637,7 +671,8 @@ function NodeTypeEditor() {
           />
         </Box>
         <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
-          <SearchSelect
+          <EnumChoiceField
+            listKey="force-service"
             multiple
             size="small"
             label="Services"
@@ -651,6 +686,10 @@ function NodeTypeEditor() {
             getOptionValue={(row) => String(row.id ?? row.code)}
             error={Boolean(servicesError)}
             helperText={servicesError || (services.length ? ' ' : 'No Force services yet. All Services still works.')}
+            canAdd={canAddEnum}
+            onAdded={(created) => setServices((current) => (
+              current.some((row) => String(row.id) === String(created.id)) ? current : sortEnumChoices([...current, created])
+            ))}
           />
         </Box>
       </Stack>
@@ -672,7 +711,7 @@ function NodeTypeEditor() {
           />
         </Box>
         <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
-          <SearchSelect
+          <UnitLevelChoiceField
             size="small"
             label="Level"
             options={withStaleChoices(levels, levelId ? [levelId] : [])}
@@ -681,11 +720,19 @@ function NodeTypeEditor() {
               noteEdit()
               setLevelId(value == null || value === '' ? '' : String(value))
             }}
-            getOptionLabel={(row) => row.name}
-            getOptionValue={(row) => String(row.id)}
             error={Boolean(levelError)}
             helperText={levelError || ' '}
             noOptionsText={levelsEmpty ? 'Create a Unit Level Type first.' : 'No levels for this side and Force service.'}
+            canAdd={canAddEnum}
+            defaultSideIds={sideIds}
+            defaultServiceIds={serviceCodes}
+            onAdded={(created) => {
+              setLevels((current) => (
+                current.some((row) => String(row.id) === String(created.id)) ? current : [...current, created]
+              ))
+              setLevelsEmpty(false)
+              setLevelsTick((tick) => tick + 1)
+            }}
           />
         </Box>
       </Stack>
@@ -721,7 +768,14 @@ function NodeTypeEditor() {
         slotProps={{ htmlInput: { maxLength: LIMITS.description } }}
       />
       <Box>
-        <IconField value={iconPath} onChange={(value) => { noteEdit(); setIconPath(value) }} />
+        <IconField
+          value={iconPath}
+          onChange={(value) => {
+            noteEdit()
+            iconManual.current = Boolean(value)
+            setIconPath(value)
+          }}
+        />
         {errors.iconPath ? <FormHelperText error>{errors.iconPath}</FormHelperText> : null}
       </Box>
 

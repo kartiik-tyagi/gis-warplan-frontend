@@ -889,7 +889,9 @@ export default function OrbatPanel() {
     const rows = await get('/themes')
     setThemes(rows.map(asTheme))
     try {
-      setStandard(await api.getStandardOrbat(created.id))
+      const orbat = await api.getStandardOrbat(created.id)
+      setStandard(orbat)
+      setStandardCatalog((current) => ({ ...current, [created.id]: orbat }))
     } catch {
       setStandard(undefined)
     }
@@ -1149,14 +1151,26 @@ export default function OrbatPanel() {
         <Alert severity="error" action={<IconAction label="Reload" icon={<RefreshOutlinedIcon fontSize="small" />} onClick={reload} />}>{saveError}</Alert>
       ) : null}
 
-      {record && (tab === 'standard' ? visibleSideIds.includes(sideId) : visibleOrbatIds.includes(String(orbatId))) ? (
+      {record && tab === 'standard' && visibleSideIds.includes(sideId) && (dirty || (airEditable && airDirty)) ? (
+        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          {dirty || airDirty ? <Chip size="small" label="Unsaved" color="warning" /> : null}
+          <Box sx={{ flex: 1 }} />
+          {editable || (airEditable && airDirty) ? (
+            <>
+              <IconAction label="Discard" icon={<UndoIcon fontSize="small" />} disabled={!dirty || saving} onClick={resetDraft} />
+              <IconAction label={saving ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={!dirty || saving} onClick={() => save(undefined)} />
+            </>
+          ) : null}
+        </Stack>
+      ) : null}
+      {record && tab === 'playing' && visibleOrbatIds.includes(String(orbatId)) ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <Typography variant="subtitle2" sx={{ minWidth: 0 }} noWrap>{record.name}</Typography>
           <Chip size="small" label={`v${record.version}`} variant="outlined" />
-          {tab === 'playing' ? <Chip size="small" label={status} color={status === 'finalized' ? 'success' : 'default'} /> : null}
+          <Chip size="small" label={status} color={status === 'finalized' ? 'success' : 'default'} />
           {dirty ? <Chip size="small" label="Unsaved" color="warning" /> : null}
           <Box sx={{ flex: 1 }} />
-          {editable || (airEditable && airDirty) ? (
+          {editable ? (
             <>
               <IconAction label="Discard" icon={<UndoIcon fontSize="small" />} disabled={!dirty || saving} onClick={resetDraft} />
               <IconAction label={saving ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={!dirty || saving} onClick={() => save(undefined)} />
@@ -1195,7 +1209,6 @@ export default function OrbatPanel() {
                 const treeNodes = entry.focused ? nodes : nodesOf(treeRecord?.orbatJson)
                 const treeTheme = themeForSide(themes, entry.side)
                 const treeEditable = editable && entry.focused
-                const title = entry.side?.name || treeRecord?.name || 'ORBAT'
                 return (
                   <Box
                     key={entry.key}
@@ -1205,37 +1218,31 @@ export default function OrbatPanel() {
                       bgcolor: entry.focused ? 'action.hover' : 'transparent',
                     }}
                   >
-                    <Stack
-                      direction="row"
-                      spacing={1}
-                      sx={{ alignItems: 'center', px: 1, pt: 0.75, pb: 0.25, cursor: entry.focused ? 'default' : 'pointer' }}
-                      onClick={() => {
-                        if (entry.focused) return
-                        guard(() => {
-                          if (tab === 'standard') setSideId(entry.sideId)
-                          else setOrbatId(entry.orbatId)
-                        })
-                      }}
-                    >
-                      <Typography variant="caption" sx={{ fontWeight: 700, flex: 1, minWidth: 0 }} noWrap>
-                        {title}
-                      </Typography>
-                      {tab === 'standard' && treeRecord === null && canStandard ? (
-                        <IconAction
-                          label="Create Standard ORBAT"
-                          icon={<AccountTreeIcon fontSize="small" />}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            createStandard(entry.sideId)
-                          }}
-                          disabled={saving}
-                        />
-                      ) : null}
-                    </Stack>
                     {treeRecord == null && tab === 'standard' ? (
-                      <Box sx={{ px: 1.5, pb: 1 }}>
-                        <Caption>{treeRecord === null ? 'This side has no standard ORBAT yet.' : 'Loading ORBAT.'}</Caption>
-                      </Box>
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        sx={{ alignItems: 'center', px: 1.5, py: 1, cursor: entry.focused ? 'default' : 'pointer' }}
+                        onClick={() => {
+                          if (entry.focused) return
+                          guard(() => setSideId(entry.sideId))
+                        }}
+                      >
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                          <Caption>{treeRecord === null ? 'This side has no standard ORBAT yet.' : 'Loading ORBAT.'}</Caption>
+                        </Box>
+                        {canStandard ? (
+                          <IconAction
+                            label="Create Standard ORBAT"
+                            icon={<AccountTreeIcon fontSize="small" />}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              createStandard(entry.sideId)
+                            }}
+                            disabled={saving}
+                          />
+                        ) : null}
+                      </Stack>
                     ) : treeNodes.length ? (
                       <OrbatTree
                         nodes={treeNodes}
