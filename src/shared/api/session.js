@@ -158,6 +158,7 @@ export function profileFromMe(me, sides) {
     role: roles.join(', ') || 'User',
     service: side?.name || (admin ? 'Exercise control' : ''),
     avatarUrl: '',
+    iconPath: me.iconPath || '',
   }
 }
 

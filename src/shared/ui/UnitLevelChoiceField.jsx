@@ -14,9 +14,7 @@ import {
   resolveAllMultiChange,
 } from '../../features/admin/nodeTypeForm'
 import { EnumChoiceField } from './EnumChoiceField'
-import { EnumSelect } from './EnumSelect'
 import { SearchSelect } from './SearchSelect'
-import { SHORT_ENUM_LIMIT } from './stdForm'
 import { LoadingState } from './LoadingState'
 
 function validateLevel({ name, minLevel, maxLevel }) {
@@ -58,6 +56,7 @@ export function UnitLevelChoiceField({
   error = false,
   helperText,
   noOptionsText,
+  required = false,
   defaultSideIds = EMPTY_LIST,
   defaultServiceIds = EMPTY_LIST,
 }) {
@@ -74,8 +73,7 @@ export function UnitLevelChoiceField({
   const [maxLevel, setMaxLevel] = useState('')
   const [errors, setErrors] = useState({})
   const [banner, setBanner] = useState('')
-  const useMenu = options.length <= SHORT_ENUM_LIMIT
-  const Control = useMenu ? EnumSelect : SearchSelect
+  // Level is a required choice and must stay searchable, including short lists.
 
   useEffect(() => {
     if (!open) return undefined
@@ -147,19 +145,19 @@ export function UnitLevelChoiceField({
 
   return (
     <>
-      <Control
+      <SearchSelect
         size={size}
         label={label}
         options={options}
         value={value || ''}
         onChange={onChange}
+        required={required}
         disabled={disabled}
         error={error}
         helperText={helperText}
         noOptionsText={noOptionsText}
         getOptionLabel={(row) => row.name || row.label}
         getOptionValue={(row) => String(row.id)}
-        onCreate={canAdd ? ask : undefined}
         action={canAdd ? { label: 'Create…', onSelect: ask } : undefined}
       />
       <Dialog open={open} onClose={close} fullWidth maxWidth="sm">

@@ -810,7 +810,7 @@ export default function OrbatPanel() {
 
   const reload = () => (tab === 'standard' ? loadStandard() : loadPlaying(orbatId))
 
-  const markUser = async ({ name, password, roleIds, themeId }) => {
+  const markUser = async ({ name, password, roleIds, themeId, iconPath }) => {
     const node = index.byId.get(dialog.id)
     const created = await api.markAsUser({
       standardOrbatId: record.id,
@@ -819,6 +819,7 @@ export default function OrbatPanel() {
       password,
       roleIds,
       themeId: themeId ?? null,
+      iconPath: iconPath ?? null,
     })
     setMarkedNodes((current) => new Map(current).set(node.id, created))
     push(`User ${created.name} created.`, 'success')
@@ -828,7 +829,7 @@ export default function OrbatPanel() {
     }
   }
 
-  const updateUser = async ({ name, password, roleIds, themeId }) => {
+  const updateUser = async ({ name, password, roleIds, themeId, iconPath }) => {
     const node = index.byId.get(dialog.id)
     const body = {
       standardOrbatId: record.id,
@@ -837,6 +838,8 @@ export default function OrbatPanel() {
       roleIds,
       themeId: themeId ?? null,
       clearTheme: themeId == null,
+      iconPath: iconPath || null,
+      clearIcon: !iconPath,
     }
     if (password) body.password = password
     const saved = await api.updateMarkedUser(body)
@@ -1370,6 +1373,7 @@ export default function OrbatPanel() {
         user={dialog?.kind === 'update' ? userByNode.get(dialog.id) : null}
         roles={roles}
         themes={themes}
+        sideId={sideId}
         sideName={sidesById.get(Number(sideId))?.name || ''}
         onClose={() => setDialog(null)}
         onSubmit={dialog?.kind === 'update' ? updateUser : markUser}

@@ -99,6 +99,7 @@ export function userFromEntity(user, { roles = [], sides = [] } = {}) {
     roleIds: user.roleIds || [],
     service: side?.name || '',
     avatarUrl: '',
+    iconPath: user.iconPath || '',
     sideId: user.administeredSideId == null ? null : String(user.administeredSideId),
     active: user.active !== false,
     themeId: user.themeId == null ? '' : String(user.themeId),

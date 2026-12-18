@@ -160,7 +160,7 @@ function fileNameOf(path) {
 }
 
 /** Lists icon assets only. The label is the same for every user. */
-export function IconPicker({ open, value = '', onClose, onSelect, theme = null }) {
+export function IconPicker({ open, value = '', onClose, onSelect, theme = null, sideId = null }) {
   const canEdit = useSessionStore((state) => hasFunctionality(state.session?.functionalities, FunctionalityCodes.MANAGE_ICONS))
   const session = useSessionStore((state) => state.session)
   const [files, setFiles] = useState(null)
@@ -173,13 +173,14 @@ export function IconPicker({ open, value = '', onClose, onSelect, theme = null }
   const [error, setError] = useState('')
 
   const defaultScope = useCallback(() => {
+    if (sideId != null && String(sideId) !== '') return String(sideId)
     const roles = session?.me?.roleCodes || []
     const own = session?.me?.administeredSideId || session?.me?.homeSideId
     if (!roles.includes('ADMINISTRATOR') && own) return String(own)
     return 'all'
-  }, [session])
+  }, [session, sideId])
 
-  const load = useCallback(async (nextScope = scope) => {
+  const load = useCallback(async (nextScope = scope, refresh = false) => {
     setError('')
     try {
       const query = nextScope === 'all'
@@ -187,7 +188,7 @@ export function IconPicker({ open, value = '', onClose, onSelect, theme = null }
         : nextScope === 'shared'
           ? { shared: true }
           : { sideId: nextScope }
-      const rows = await listAssets('icon', query)
+      const rows = await listAssets('icon', refresh ? { ...query, refresh: true } : query)
       setFiles(Array.isArray(rows) ? rows : [])
     } catch (failure) {
       setError(failure?.message || 'The symbols could not be listed.')
@@ -203,11 +204,11 @@ export function IconPicker({ open, value = '', onClose, onSelect, theme = null }
     get('/sides').then((rows) => {
       setSides(sortAlpha((Array.isArray(rows) ? rows : []).filter((side) => side.kind === 'side'), (side) => side.name))
     }).catch(() => setSides([]))
-    load(next)
+    load(next, true)
     return undefined
     // Reload only when the dialog opens or the current value changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, value])
+  }, [open, value, sideId])
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -399,7 +400,7 @@ function loadIconLabels(force = false) {
 }
 
 /** A small button that shows the chosen icon and the shared label. */
-export function IconField({ value, onChange, label = 'Symbol', theme = null }) {
+export function IconField({ value, onChange, label = 'Symbol', theme = null, sideId = null }) {
   const [open, setOpen] = useState(false)
   const [labels, setLabels] = useState(iconLabelCache)
 
@@ -429,6 +430,7 @@ export function IconField({ value, onChange, label = 'Symbol', theme = null }) {
         open={open}
         value={value}
         theme={theme}
+        sideId={sideId}
         onClose={() => setOpen(false)}
         onSelect={(path) => {
           onChange(path)

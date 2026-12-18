@@ -43,6 +43,31 @@ export function allMultiDisplayValue(storedIds, allToken) {
   return list.length ? list : [allToken]
 }
 
+function scopeIds(list) {
+  return (Array.isArray(list) ? list : []).map(String).filter(Boolean)
+}
+
+/** Empty scope on the level or on the form means All, so the level stays available. */
+function scopeOverlaps(levelScope, selected) {
+  const scope = scopeIds(levelScope)
+  const chosen = scopeIds(selected)
+  if (!scope.length || !chosen.length) return true
+  return scope.some((id) => chosen.includes(id))
+}
+
+/**
+ * A level is offered when its sides overlap the form sides and its services overlap the form services.
+ * Example: Blue + Land keeps levels for Blue (or all sides) and Land (or all services).
+ */
+export function levelFitsScope(level, sideIds, serviceIds) {
+  if (!level) return false
+  return scopeOverlaps(level.sides, sideIds) && scopeOverlaps(level.services, serviceIds)
+}
+
+export function levelsForScope(levels, sideIds, serviceIds) {
+  return (Array.isArray(levels) ? levels : []).filter((row) => levelFitsScope(row, sideIds, serviceIds))
+}
+
 const KEY = /^[a-z][a-z0-9_]*$/
 const CODE = /^[A-Za-z][A-Za-z0-9_]*$/
 const PARENT = /^[A-Z][A-Z0-9_]*$/

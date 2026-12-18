@@ -48,6 +48,7 @@ const userSchema = z.object({
   role: z.string(),
   service: z.string(),
   avatarUrl: z.string(),
+  iconPath: z.string().optional(),
 })
 
 const filterMemberSchema = z.object({
@@ -136,6 +137,7 @@ const meSchema = z.object({
   roleCodes: z.array(z.string()),
   administeredSideId: z.number().nullable(),
   homeSideId: z.number().nullable().optional(),
+  iconPath: z.string().nullable().optional(),
   standardOrbatId: z.number().nullable(),
   standardNodeId: z.string().nullable(),
   playingOrbatId: z.number().nullable(),

@@ -44,6 +44,7 @@ import {
   allMultiDisplayValue,
   firstError,
   formFromProperties,
+  levelsForScope,
   propertiesFromForm,
   resolveAllMultiChange,
   typeMatchesFilters,
@@ -376,10 +377,14 @@ function NodeTypeEditor() {
   const [sideIds, setSideIds] = useState([])
   const [serviceCodes, setServiceCodes] = useState([])
   const [levelId, setLevelId] = useState('')
-  const [levels, setLevels] = useState(EMPTY_LIST)
+  const [levelCatalog, setLevelCatalog] = useState(EMPTY_LIST)
   const [levelsReady, setLevelsReady] = useState(false)
   const [levelsEmpty, setLevelsEmpty] = useState(false)
   const [levelsTick, setLevelsTick] = useState(0)
+  const levels = useMemo(
+    () => sortAlpha(levelsForScope(levelCatalog, sideIds, serviceCodes), (row) => row.name),
+    [levelCatalog, sideIds, serviceCodes],
+  )
   const session = useSessionStore((state) => state.session)
   const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
   const [root, setRoot] = useState(false)
@@ -388,6 +393,7 @@ function NodeTypeEditor() {
   const parentCodes = EMPTY_LIST
   const iconManual = useRef(false)
   const iconLookup = useRef(0)
+  const [iconTick, setIconTick] = useState(0)
 
   const applyRow = useCallback((row) => {
     const form = formFromProperties(row?.properties)
@@ -475,30 +481,31 @@ function NodeTypeEditor() {
     }
   }, [id, isNew, navigate, push, applyRow, searchParams])
 
-  // Level choices follow the selected side/service scope (empty scope = all), matching the backend filter.
+  // Level choices follow the selected side and Force service as soon as those checkboxes change.
   useEffect(() => {
     let live = true
-    const params = new URLSearchParams()
-    sideIds.forEach((sideId) => {
-      if (sideId != null && String(sideId) !== '') params.append('sideIds', String(sideId))
-    })
-    serviceCodes.forEach((codeValue) => {
-      if (codeValue) params.append('services', String(codeValue))
-    })
-    const query = params.toString()
-    Promise.all([
-      get('/unit-level-types').catch(() => EMPTY_LIST),
-      get(`/unit-level-types/choices${query ? `?${query}` : ''}`).catch(() => EMPTY_LIST),
-    ]).then(([all, rows]) => {
+    get('/unit-level-types').catch(() => EMPTY_LIST).then((rows) => {
       if (!live) return
-      setLevelsEmpty(!Array.isArray(all) || !all.length)
-      setLevels(Array.isArray(rows) ? rows : EMPTY_LIST)
+      const catalog = Array.isArray(rows) ? rows : EMPTY_LIST
+      setLevelCatalog(catalog)
+      setLevelsEmpty(!catalog.length)
       setLevelsReady(true)
     })
     return () => {
       live = false
     }
-  }, [sideIds, serviceCodes, levelsTick])
+  }, [levelsTick])
+
+  useEffect(() => {
+    if (!levelsReady || !levelId) return
+    if (!levels.some((row) => String(row.id) === String(levelId))) setLevelId('')
+  }, [levelsReady, levels, levelId])
+
+  useEffect(() => {
+    const again = () => setIconTick((tick) => tick + 1)
+    window.addEventListener('focus', again)
+    return () => window.removeEventListener('focus', again)
+  }, [])
 
   // Suggest a Symbols file while the icon is empty or was chosen by this lookup.
   useEffect(() => {
@@ -513,7 +520,7 @@ function NodeTypeEditor() {
     return () => {
       clearTimeout(timer)
     }
-  }, [ready, sidesReady, name, sideIds, sides, iconPath])
+  }, [ready, sidesReady, name, sideIds, sides, iconPath, iconTick])
 
   const draft = useMemo(
     () => ({
@@ -714,7 +721,8 @@ function NodeTypeEditor() {
           <UnitLevelChoiceField
             size="small"
             label="Level"
-            options={withStaleChoices(levels, levelId ? [levelId] : [])}
+            required
+            options={levels}
             value={levelId}
             onChange={(value) => {
               noteEdit()
@@ -727,7 +735,7 @@ function NodeTypeEditor() {
             defaultSideIds={sideIds}
             defaultServiceIds={serviceCodes}
             onAdded={(created) => {
-              setLevels((current) => (
+              setLevelCatalog((current) => (
                 current.some((row) => String(row.id) === String(created.id)) ? current : [...current, created]
               ))
               setLevelsEmpty(false)
@@ -770,6 +778,7 @@ function NodeTypeEditor() {
       <Box>
         <IconField
           value={iconPath}
+          sideId={sideIds.length === 1 ? sideIds[0] : null}
           onChange={(value) => {
             noteEdit()
             iconManual.current = Boolean(value)
@@ -779,7 +788,7 @@ function NodeTypeEditor() {
         {errors.iconPath ? <FormHelperText error>{errors.iconPath}</FormHelperText> : null}
       </Box>
 
-      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         {!isNew && !isProtectedCode(code) ? (
           <IconAction label="Remove" icon={<DeleteOutlinedIcon fontSize="small" />} color="error" disabled={busy || busyDelete} onClick={askDelete} />
         ) : null}

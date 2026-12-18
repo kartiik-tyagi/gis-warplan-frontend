@@ -25,6 +25,7 @@ import { logger } from '../../shared/lib/logger'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
+import { IconField, IconPreview } from '../../shared/ui/IconPicker'
 import { useToastStore } from '../feedback/useToastStore'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
 import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
@@ -128,6 +129,7 @@ function UsersList() {
               <EntityCard
                 key={user.id}
                 title={user.name}
+                leading={user.iconPath ? <IconPreview path={user.iconPath} size={20} /> : null}
                 chip={
                   <Stack direction="row" spacing={0.5}>
                     <Chip size="small" label={titleCase(statusOf(user))} color={user.active ? 'success' : 'default'} variant={user.active ? 'filled' : 'outlined'} />
@@ -168,6 +170,7 @@ function UserEditor() {
   const [roleIds, setRoleIds] = useState([])
   const [sideId, setSideId] = useState('')
   const [themeId, setThemeId] = useState('')
+  const [iconPath, setIconPath] = useState('')
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
 
@@ -191,6 +194,7 @@ function UserEditor() {
           setRoleIds(found.roleIds || [])
           setSideId(found.administeredSideId == null ? '' : String(found.administeredSideId))
           setThemeId(found.themeId == null ? '' : String(found.themeId))
+          setIconPath(found.iconPath || '')
         }
         setReady(true)
       })
@@ -223,6 +227,7 @@ function UserEditor() {
         roleIds,
         administeredSideId: sideId ? Number(sideId) : null,
         themeId: themeId ? Number(themeId) : null,
+        iconPath: iconPath || null,
       })
       logger.info('user.created', { name: name.trim() })
       push('User created.', 'success')
@@ -241,6 +246,10 @@ function UserEditor() {
     if (!user.standardNodeId && sideId && String(user.administeredSideId ?? '') !== sideId) body.administeredSideId = Number(sideId)
     if (themeId && String(user.themeId ?? '') !== themeId) body.themeId = Number(themeId)
     if (!themeId && user.themeId) body.clearTheme = true
+    if ((user.iconPath || '') !== iconPath) {
+      if (iconPath) body.iconPath = iconPath
+      else body.clearIcon = true
+    }
     if (!Object.keys(body).length) {
       push('Nothing to save.', 'info')
       return
@@ -314,6 +323,7 @@ function UserEditor() {
           <SearchSelect multiple required label="Roles" options={roles} value={roleIds} onChange={setRoleIds} getOptionLabel={(role) => role.name} getOptionValue={(role) => role.id} error={Boolean(errors.roleIds)} helperText={errors.roleIds} />
           <SearchSelect label="Side" clearLabel="No Side" options={sides} value={sideId} onChange={setSideId} getOptionLabel={(side) => side.name} getOptionValue={(side) => String(side.id)} />
           <ThemeField themes={themes} value={themeId} onChange={setThemeId} holderKind="USER" allowEmpty={Boolean(sideId)} error={Boolean(errors.themeId)} helperText={errors.themeId} />
+          <IconField label="Symbol" value={iconPath} onChange={setIconPath} sideId={sideId || null} />
         </>
       ) : apex ? null : (
         <>
@@ -329,6 +339,7 @@ function UserEditor() {
             <SearchSelect label="Administers Side" options={sides} value={sideId} onChange={setSideId} getOptionLabel={(side) => side.name} getOptionValue={(side) => String(side.id)} />
           )}
           <ThemeField themes={themes} value={themeId} onChange={setThemeId} holderKind="USER" holderId={user.id} allowEmpty={Boolean(home)} label="Override Theme" emptyLabel="Inherit the side theme" />
+          <IconField label="Symbol" value={iconPath} onChange={setIconPath} sideId={sideId || user.homeSideId || null} />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'flex-start' } }}>
             <FormTextField type="password" label="New Password" value={password} onChange={(event) => setPassword(event.target.value)} fullWidth fieldError={errors.password} />
             <IconAction

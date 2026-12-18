@@ -111,12 +111,13 @@ export function NodeNameDialog({ open, title, submitLabel = 'Save', initialName 
 }
 
 /** Creates or updates a user bound to a saved standard ORBAT node. An empty theme inherits the side theme. */
-export function MarkAsUserDialog({ open, node, user, roles = EMPTY_LIST, themes = EMPTY_LIST, onClose, onSubmit }) {
+export function MarkAsUserDialog({ open, node, user, roles = EMPTY_LIST, themes = EMPTY_LIST, sideId = null, onClose, onSubmit }) {
   const editing = Boolean(user)
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [roleIds, setRoleIds] = useState([])
   const [themeId, setThemeId] = useState('')
+  const [iconPath, setIconPath] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const { busy, error, setError, run } = useSubmit(onSubmit)
   const free = selectableThemes(themes, 'USER', user?.id ?? null)
@@ -126,6 +127,7 @@ export function MarkAsUserDialog({ open, node, user, roles = EMPTY_LIST, themes 
       setPassword('')
       setRoleIds(Array.isArray(user?.roleIds) ? user.roleIds : [])
       setThemeId(user?.themeId == null || user?.themeId === '' ? '' : String(user.themeId))
+      setIconPath(user?.iconPath || '')
       setError('')
       setFieldErrors({})
     }
@@ -150,7 +152,7 @@ export function MarkAsUserDialog({ open, node, user, roles = EMPTY_LIST, themes 
           setError(FORM_FIX_MESSAGE)
           return
         }
-        run({ name: name.trim(), password, roleIds, themeId: themeId === '' ? null : Number(themeId) })
+        run({ name: name.trim(), password, roleIds, themeId: themeId === '' ? null : Number(themeId), iconPath: iconPath || null })
       }}
     >
       <FormErrorSummary errors={fieldErrors} />
@@ -178,6 +180,7 @@ export function MarkAsUserDialog({ open, node, user, roles = EMPTY_LIST, themes 
         error={Boolean(fieldErrors.roleIds)}
         helperText={fieldErrors.roleIds}
       />
+      <IconField label="Symbol" value={iconPath} onChange={setIconPath} sideId={sideId} />
     </Shell>
   )
 }

@@ -41,6 +41,15 @@ async function symbolsFor(query) {
   }
 }
 
+/** Registers files copied into a side or Shared folder while the application is already running. */
+async function refreshSymbolCatalog() {
+  try {
+    await listAssets('icon', { refresh: true })
+  } catch {
+    // A failed scan still lets the lookup read symbols already registered.
+  }
+}
+
 /**
  * Finds a symbol for a node type name.
  * Selected country sides are searched A to Z, then Shared. An empty side list means every country side.
@@ -49,6 +58,7 @@ async function symbolsFor(query) {
 export async function findMatchingSymbol({ name, sideIds, sides }) {
   const expected = expectedSymbolFile(name)
   if (!expected) return ''
+  await refreshSymbolCatalog()
   const countrySides = sortAlpha(
     (Array.isArray(sides) ? sides : []).filter((side) => side && side.kind !== 'alliance'),
     (side) => side.name,

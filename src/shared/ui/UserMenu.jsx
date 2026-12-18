@@ -13,6 +13,7 @@ import { EMPTY_LIST } from '../lib/empty'
 import { titleCase } from '../lib/titleCase'
 import { IconAction } from './IconAction'
 import { SearchSelect } from './SearchSelect'
+import { IconPreview } from './IconPicker'
 
 export function UserMenu({ open = false, onOpenChange, buttonRef }) {
   const profile = useSessionStore((state) => state.session?.profile)
@@ -83,7 +84,11 @@ export function UserMenu({ open = false, onOpenChange, buttonRef }) {
           '&:hover': { bgcolor: 'action.hover' },
         }}
       >
-        <Avatar src={profile.avatarUrl} alt="" variant="rounded" sx={{ width: 36, height: 36, flexShrink: 0 }} />
+        {profile.iconPath ? (
+          <IconPreview path={profile.iconPath} size={36} alt="" />
+        ) : (
+          <Avatar src={profile.avatarUrl} alt="" variant="rounded" sx={{ width: 36, height: 36, flexShrink: 0 }} />
+        )}
         <Typography
           variant="body2"
           noWrap
@@ -93,7 +98,9 @@ export function UserMenu({ open = false, onOpenChange, buttonRef }) {
         </Typography>
       </IconButton>
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={close} slotProps={{ paper: { sx: { maxHeight: 480 } } }}>
-        <Box sx={{ px: 2, py: 1, width: 280 }}>
+        <Box sx={{ px: 2, py: 1, width: 280, display: 'flex', gap: 1.25, alignItems: 'center' }}>
+          {profile.iconPath ? <IconPreview path={profile.iconPath} size={36} alt="" /> : null}
+          <Box sx={{ minWidth: 0 }}>
           <Typography variant="subtitle1">{titleCase(profile.title)}</Typography>
           <Typography variant="body2" color="text.secondary">
             {profile.role}
@@ -101,6 +108,7 @@ export function UserMenu({ open = false, onOpenChange, buttonRef }) {
           <Typography variant="caption" color="text.secondary">
             {profile.service}
           </Typography>
+          </Box>
         </Box>
         <Divider />
         {canSelectTheme ? (
