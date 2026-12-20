@@ -36,6 +36,7 @@ import { byDrawOrder, canMove, compareDrawOrder, moveRow } from '../../shared/ma
 import { LocationFields } from '../../shared/map/LocationFields'
 import { roundCoordinate } from '../../shared/map/useLocationPick'
 import { del, get, post, put } from '../../shared/api/http'
+import { verifyDemLayer } from '../deploy/deployApi'
 import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
@@ -1334,6 +1335,25 @@ function ViewDefaultsTab() {
                   <Field name="elevationAttribute" label="Elevation property" form={form} errors={errors} onChange={change} sx={{ width: { xs: '100%', sm: 180 } }} />
                 </Stack>
                 <Flag name="elevationPositiveUp" label="Positive value is land height" form={form} onChange={change} />
+                <Typography variant="caption" color="text.secondary">
+                  The elevation layer is the default DEM for radar and SAGW preview. Saving checks that the layer is a raster coverage with height samples.
+                </Typography>
+                {form.elevationLayerId ? (
+                  <Button
+                    size="small"
+                    onClick={async () => {
+                      try {
+                        const result = await verifyDemLayer(form.elevationLayerId)
+                        push(result?.message || (result?.ok ? 'DEM layer verified.' : 'DEM check failed.'), result?.ok ? 'success' : 'error')
+                      } catch (error) {
+                        push(error?.message || 'DEM check failed.', 'error')
+                      }
+                    }}
+                    sx={{ textTransform: 'none', alignSelf: 'flex-start' }}
+                  >
+                    Verify DEM
+                  </Button>
+                ) : null}
               </Stack>
             </Box>
             <Divider />

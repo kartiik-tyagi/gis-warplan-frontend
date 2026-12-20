@@ -99,6 +99,7 @@ const CATALOGUE = {
       { field: 'elevationCoverageDeg', label: 'Elevation Coverage (Degrees)' },
       { field: 'maxHeightM', label: 'Max Height (M)', min: 0 },
       { field: 'maxRangeM', label: 'Max Range (M)', min: 0 },
+      { field: 'antennaHeightM', label: 'Antenna Height (M)', min: 0 },
     ],
     flags: [
       { field: 'recuperable', label: 'Recuperable' },
@@ -117,6 +118,7 @@ const CATALOGUE = {
       { field: 'pk1000To3000', label: 'Kill Probability 1000-3000 M', min: 0, max: 1 },
       { field: 'pk300To1000', label: 'Kill Probability 300-1000 M', min: 0, max: 1 },
       { field: 'pkBelow300', label: 'Kill Probability Below 300 M', min: 0, max: 1 },
+      { field: 'antennaHeightM', label: 'Antenna Height (M)', min: 0 },
     ],
   },
   uav: {

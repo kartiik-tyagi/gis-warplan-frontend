@@ -7,6 +7,7 @@ import { logger } from '../../shared/lib/logger'
 import { clearSessionKey, readSessionKey, writeSessionKey } from '../../shared/lib/sessionKey'
 import { saveFilterVisibility } from '../../shared/map/filterVisibility'
 import { useToastStore } from '../feedback/useToastStore'
+import { useDeployPreviewStore } from '../deploy/useDeployPreviewStore'
 
 function persistFilters(session) {
   if (!session?.me?.userId || !session.filters) return
@@ -84,6 +85,7 @@ export const useSessionStore = create((set, get) => ({
     const userId = get().session?.profile?.id || null
     clearSessionKey()
     logout()
+    useDeployPreviewStore.getState().clear()
     logger.info('auth.signed_out', { userId })
     set({
       session: null,

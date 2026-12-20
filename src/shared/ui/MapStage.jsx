@@ -11,6 +11,7 @@ import { useSituation } from '../../features/situation/useSituation'
 import { useSessionStore } from '../../features/session/useSessionStore'
 import { PolygonDrawBridge } from '../../features/vulnerability/PolygonDrawBridge'
 import { VulnerabilityLayer } from '../../features/vulnerability/VulnerabilityLayer'
+import { DeployCoverageLayer } from '../../features/deploy/DeployCoverageLayer'
 import { get } from '../api/http'
 import { useLocationPick } from '../map/useLocationPick'
 import { usePolygonDraw } from '../map/usePolygonDraw'
@@ -211,6 +212,7 @@ export function MapStage({ readout = 'bar', onReadout }) {
         <SituationLayer map={map} />
         <OrbatLayer map={map} />
         <VulnerabilityLayer map={map} />
+        <DeployCoverageLayer map={map} />
         <PolygonDrawBridge map={map} />
         <SituationMap
           view={session.mapView}

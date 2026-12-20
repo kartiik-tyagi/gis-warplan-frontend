@@ -164,6 +164,7 @@ export function validateMiscBook(misc) {
     elevationCoverageDeg: optionalNumber(row.elevationCoverageDeg, 'Elevation Coverage'),
     maxHeightM: optionalNumber(row.maxHeightM, 'Max Height', { min: 0 }),
     maxRangeM: optionalNumber(row.maxRangeM, 'Max Range', { min: 0 }),
+    antennaHeightM: optionalNumber(row.antennaHeightM, 'Antenna Height', { min: 0 }),
     recuperable: flag(row.recuperable),
     mobile: flag(row.mobile),
   }))
@@ -180,6 +181,7 @@ export function validateMiscBook(misc) {
     pk1000To3000: optionalNumber(row.pk1000To3000, 'Kill Probability 1000–3000 M', { min: 0, max: 1 }),
     pk300To1000: optionalNumber(row.pk300To1000, 'Kill Probability 300–1000 M', { min: 0, max: 1 }),
     pkBelow300: optionalNumber(row.pkBelow300, 'Kill Probability Below 300 M', { min: 0, max: 1 }),
+    antennaHeightM: optionalNumber(row.antennaHeightM, 'Antenna Height', { min: 0 }),
   }))
   uniqueNames(next.sagw, 'SAGW')
 
@@ -263,6 +265,7 @@ export function catalogueFormErrors(kind, draft) {
     checkNumber('elevationCoverageDeg', 'Elevation Coverage')
     checkNumber('maxHeightM', 'Max Height', { min: 0 })
     checkNumber('maxRangeM', 'Max Range', { min: 0 })
+    checkNumber('antennaHeightM', 'Antenna Height', { min: 0 })
   }
   if (kind === 'sagw') {
     checkNumber('detectionRangeM', 'Detection Range', { min: 0 })
@@ -272,6 +275,7 @@ export function catalogueFormErrors(kind, draft) {
     checkNumber('pk1000To3000', 'Kill Probability 1000-3000 M', { min: 0, max: 1 })
     checkNumber('pk300To1000', 'Kill Probability 300-1000 M', { min: 0, max: 1 })
     checkNumber('pkBelow300', 'Kill Probability Below 300 M', { min: 0, max: 1 })
+    checkNumber('antennaHeightM', 'Antenna Height', { min: 0 })
   }
   if (kind === 'uav' || kind === 'ucav') {
     needEnum('typeId', kind === 'uav' ? 'UAV Type' : 'UCAV Type')

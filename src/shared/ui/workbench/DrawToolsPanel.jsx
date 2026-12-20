@@ -27,6 +27,17 @@ import { titleCase } from '../../lib/titleCase'
 import { useDirectoryStore } from '../../../features/directory/useDirectoryStore'
 import { LocationFields } from '../../map/LocationFields'
 import { SearchSelect } from '../SearchSelect'
+import { FunctionalityCodes, hasFunctionality } from '../../auth/functionalityCodes'
+import { isAdministrator } from '../../auth/sessionScope'
+import { useSessionStore } from '../../../features/session/useSessionStore'
+import { useToastStore } from '../../../features/feedback/useToastStore'
+import {
+  loadDemLayers,
+  loadDeployCatalogues,
+  loadViewDefaults,
+  previewDeployCoverage,
+} from '../../../features/deploy/deployApi'
+import { useDeployPreviewStore } from '../../../features/deploy/useDeployPreviewStore'
 
 function EllipseIcon(props) {
   return <CircleOutlinedIcon {...props} sx={{ transform: 'scaleX(1.55)', ...(props.sx || {}) }} />
@@ -55,6 +66,11 @@ const AREA_TYPES = [
 ]
 
 const AIR_SHAPE_IDS = new Set(AIR_SHAPES.map((item) => item.id))
+
+const DEPLOY_KINDS = [
+  { id: 'radar', label: 'Radar' },
+  { id: 'sagw', label: 'SAGW' },
+]
 
 const TOOL_GROUP_SX = {
   display: 'grid',
@@ -173,6 +189,22 @@ export function DrawToolsPanel() {
   const [latitude, setLatitude] = useState('')
   const [longitude, setLongitude] = useState('')
   const [saved, setSaved] = useState(EMPTY_LIST)
+  const session = useSessionStore((state) => state.session)
+  const canDeploy = hasFunctionality(session?.functionalities, FunctionalityCodes.DEPLOY_RADAR_SAGW)
+  const admin = isAdministrator(session)
+  const push = useToastStore((state) => state.push)
+  const previewSites = useDeployPreviewStore((state) => state.sites)
+  const addPreview = useDeployPreviewStore((state) => state.add)
+  const removePreview = useDeployPreviewStore((state) => state.remove)
+  const [deployKind, setDeployKind] = useState('radar')
+  const [deploySideId, setDeploySideId] = useState('')
+  const [catalogueId, setCatalogueId] = useState('')
+  const [catalogues, setCatalogues] = useState({ radars: EMPTY_LIST, sagw: EMPTY_LIST })
+  const [demLayerId, setDemLayerId] = useState('')
+  const [demLayers, setDemLayers] = useState(EMPTY_LIST)
+  const [deployLat, setDeployLat] = useState('')
+  const [deployLon, setDeployLon] = useState('')
+  const [deployBusy, setDeployBusy] = useState(false)
 
   useEffect(() => {
     let live = true
@@ -186,6 +218,55 @@ export function DrawToolsPanel() {
       })
     return () => { live = false }
   }, [])
+
+  useEffect(() => {
+    if (!canDeploy) return undefined
+    let live = true
+    Promise.all([
+      loadDemLayers().catch(() => EMPTY_LIST),
+      loadViewDefaults().catch(() => null),
+    ]).then(([layers, view]) => {
+      if (!live) return
+      const rows = Array.isArray(layers) ? layers : EMPTY_LIST
+      setDemLayers(rows)
+      const preferred = view?.elevationLayerId
+      if (preferred && rows.some((row) => String(row.id) === String(preferred))) {
+        setDemLayerId(String(preferred))
+      } else if (rows[0]) {
+        setDemLayerId(String(rows[0].id))
+      }
+    })
+    return () => { live = false }
+  }, [canDeploy])
+
+  useEffect(() => {
+    if (!admin && session?.me) {
+      const own = session.me.administeredSideId || session.me.homeSideId
+      if (own) setDeploySideId(String(own))
+    }
+  }, [admin, session])
+
+  useEffect(() => {
+    if (!canDeploy || !deploySideId) {
+      setCatalogues({ radars: EMPTY_LIST, sagw: EMPTY_LIST })
+      setCatalogueId('')
+      return undefined
+    }
+    let live = true
+    loadDeployCatalogues(deploySideId)
+      .then((body) => {
+        if (!live) return
+        setCatalogues({
+          radars: Array.isArray(body?.radars) ? body.radars : EMPTY_LIST,
+          sagw: Array.isArray(body?.sagw) ? body.sagw : EMPTY_LIST,
+        })
+        setCatalogueId('')
+      })
+      .catch(() => {
+        if (live) setCatalogues({ radars: EMPTY_LIST, sagw: EMPTY_LIST })
+      })
+    return () => { live = false }
+  }, [canDeploy, deploySideId])
 
   useEffect(() => {
     if (!airDraft) {
@@ -227,6 +308,38 @@ export function DrawToolsPanel() {
 
   const cancelDraft = () => {
     clearAirDraft()
+  }
+
+  const catalogueRows = deployKind === 'sagw' ? catalogues.sagw : catalogues.radars
+  const chosen = catalogueRows.find((row) => String(row.id) === String(catalogueId))
+
+  const placePreview = async () => {
+    if (!deploySideId || !catalogueId || deployLat === '' || deployLon === '') {
+      push('Side, catalogue, latitude, and longitude are required.', 'error')
+      return
+    }
+    setDeployBusy(true)
+    try {
+      const preview = await previewDeployCoverage({
+        kind: deployKind,
+        sideId: Number(deploySideId),
+        catalogueId,
+        latitude: Number(deployLat),
+        longitude: Number(deployLon),
+        demLayerId: demLayerId ? Number(demLayerId) : null,
+      })
+      const side = sides.find((row) => String(row.id) === String(deploySideId))
+      addPreview({
+        id: `deploy-${Date.now().toString(36)}`,
+        ...preview,
+        sideName: side?.name || '',
+      })
+      push(preview.terrainNote || 'Coverage preview placed.', preview.mode === 'terrain' ? 'success' : 'info')
+    } catch (error) {
+      push(error?.message || 'Coverage could not be drawn.', 'error')
+    } finally {
+      setDeployBusy(false)
+    }
   }
 
   return (
@@ -383,6 +496,121 @@ export function DrawToolsPanel() {
           Land tools will be added here.
         </Typography>
       </Section>
+
+      {canDeploy ? (
+        <Section title="Deploy" defaultOpen>
+          <Stack spacing={0.75}>
+            <ToggleButtonGroup
+              exclusive
+              size="small"
+              value={deployKind}
+              onChange={(_, next) => {
+                if (!next) return
+                setDeployKind(next)
+                setCatalogueId('')
+              }}
+              sx={TOOL_GROUP_SX}
+            >
+              {DEPLOY_KINDS.map((item) => (
+                <ToggleButton key={item.id} value={item.id} aria-label={item.label}>
+                  {item.label}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+            <SearchSelect
+              size="small"
+              required
+              label="Side"
+              options={sides}
+              value={deploySideId}
+              onChange={setDeploySideId}
+              getOptionLabel={(side) => side.name}
+              getOptionValue={(side) => String(side.id)}
+              disabled={!admin}
+              noOptionsText="No sides"
+            />
+            <SearchSelect
+              size="small"
+              required
+              label={deployKind === 'sagw' ? 'SAGW' : 'Radar'}
+              options={catalogueRows}
+              value={catalogueId}
+              onChange={setCatalogueId}
+              getOptionLabel={(row) => row.name}
+              getOptionValue={(row) => String(row.id)}
+              noOptionsText="No catalogue rows"
+            />
+            <TextField
+              size="small"
+              label="Antenna Height (M)"
+              value={chosen?.antennaHeightM == null ? '' : String(chosen.antennaHeightM)}
+              slotProps={{ input: { readOnly: true } }}
+              fullWidth
+            />
+            <SearchSelect
+              size="small"
+              label="DEM Layer"
+              clearLabel="None"
+              options={demLayers}
+              value={demLayerId}
+              onChange={setDemLayerId}
+              getOptionLabel={(layer) => layer.label || layer.code}
+              getOptionValue={(layer) => String(layer.id)}
+              noOptionsText="No verified DEM layers"
+            />
+            <LocationFields
+              latitude={deployLat}
+              longitude={deployLon}
+              onLatitude={setDeployLat}
+              onLongitude={setDeployLon}
+            />
+            <Button
+              size="small"
+              variant="contained"
+              disabled={deployBusy}
+              onClick={placePreview}
+              sx={{ textTransform: 'none', alignSelf: 'flex-end' }}
+            >
+              Preview
+            </Button>
+            {previewSites.length ? (
+              <Stack spacing={0.5}>
+                {previewSites.map((row) => (
+                  <Stack
+                    key={row.id}
+                    direction="row"
+                    spacing={0.5}
+                    sx={{
+                      alignItems: 'center',
+                      px: 0.75,
+                      py: 0.5,
+                      border: 1,
+                      borderColor: 'divider',
+                      borderRadius: 1,
+                    }}
+                  >
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Typography variant="caption" noWrap sx={{ fontWeight: 700, display: 'block' }}>
+                        {titleCase(row.name)} · {row.kind === 'sagw' ? 'SAGW' : 'Radar'}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" noWrap>
+                        {titleCase(row.sideName)} · {row.mode === 'terrain' ? 'Terrain' : 'Circle'}
+                      </Typography>
+                    </Box>
+                    <Button
+                      size="small"
+                      onClick={() => removePreview(row.id)}
+                      sx={{ textTransform: 'none', minWidth: 0 }}
+                    >
+                      Remove
+                    </Button>
+                  </Stack>
+                ))}
+              </Stack>
+            ) : null}
+          </Stack>
+        </Section>
+      ) : null}
     </Stack>
   )
 }
