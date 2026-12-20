@@ -226,7 +226,7 @@ export function MapToolbar({ orientation = 'horizontal', activeId, onSelect, onH
               const Icon = item.icon
               const selected = item.kind === 'air'
                 ? drawingFor === 'air' && drawTool === item.id
-                : drawingFor !== 'air' && drawTool === item.id
+                : drawingFor !== 'air' && drawingFor !== 'land' && drawTool === item.id
               return (
                 <Tooltip key={item.id} title={item.label} placement={placement}>
                   <IconButton

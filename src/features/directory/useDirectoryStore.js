@@ -29,9 +29,10 @@ export const useDirectoryStore = create((set, get) => ({
   stampId: 'objective',
   symbolId: 'friendly-infantry',
   pending: null,
-  /** When 'air', shape drawend fills airDraft instead of the keep-graphic dialog. */
+  /** When 'air' or 'land', shape drawend fills the matching draft instead of the keep-graphic dialog. */
   drawingFor: null,
   airDraft: null,
+  landDraft: null,
   measure: '',
   /** Finished measure geometry kept on the map for measureDurationSec (independent of Draw). */
   measureHold: null,
@@ -58,6 +59,7 @@ export const useDirectoryStore = create((set, get) => ({
       pending: null,
       drawingFor: null,
       airDraft: null,
+      landDraft: null,
       measure: '',
       measureHold: null,
       selectedId: null,
@@ -75,13 +77,22 @@ export const useDirectoryStore = create((set, get) => ({
     }
   },
   setSurface(surface) {
-    set({ surface, tool: 'select', measure: '', measureHold: null, drawingFor: null, airDraft: null })
+    set({ surface, tool: 'select', measure: '', measureHold: null, drawingFor: null, airDraft: null, landDraft: null })
   },
   setTool(tool) {
-    set({ tool, drawingFor: null, airDraft: null })
+    set({ tool, drawingFor: null, airDraft: null, landDraft: null })
   },
   setAirTool(shape) {
-    set({ tool: shape, drawingFor: 'air', airDraft: null, pending: null })
+    set({ tool: shape, drawingFor: 'air', airDraft: null, landDraft: null, pending: null })
+  },
+  setLandTool(shape) {
+    set({ tool: shape, drawingFor: 'land', airDraft: null, landDraft: null, pending: null })
+  },
+  setLandDraft(landDraft) {
+    set({ landDraft })
+  },
+  clearLandDraft() {
+    set({ landDraft: null })
   },
   setAirDraft(airDraft) {
     set({ airDraft })

@@ -12,6 +12,7 @@ import { useSessionStore } from '../../features/session/useSessionStore'
 import { PolygonDrawBridge } from '../../features/vulnerability/PolygonDrawBridge'
 import { VulnerabilityLayer } from '../../features/vulnerability/VulnerabilityLayer'
 import { DeployCoverageLayer } from '../../features/deploy/DeployCoverageLayer'
+import { LandDeployLayer } from '../../features/land/LandDeployLayer'
 import { get } from '../api/http'
 import { useLocationPick } from '../map/useLocationPick'
 import { usePolygonDraw } from '../map/usePolygonDraw'
@@ -145,15 +146,15 @@ export function MapStage({ readout = 'bar', onReadout }) {
   }, [map, mapArmed])
 
   useEffect(() => {
-    if (!mapArmed) return undefined
     const onKey = (event) => {
       if (event.key !== 'Escape') return
       useLocationPick.getState().disarm()
       usePolygonDraw.getState().disarm()
+      useDirectoryStore.getState().setTool('select')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [mapArmed])
+  }, [])
 
   useEffect(() => {
     if (!session) return undefined
@@ -213,6 +214,7 @@ export function MapStage({ readout = 'bar', onReadout }) {
         <OrbatLayer map={map} />
         <VulnerabilityLayer map={map} />
         <DeployCoverageLayer map={map} />
+        <LandDeployLayer map={map} />
         <PolygonDrawBridge map={map} />
         <SituationMap
           view={session.mapView}

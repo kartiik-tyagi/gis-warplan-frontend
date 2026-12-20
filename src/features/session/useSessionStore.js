@@ -8,6 +8,7 @@ import { clearSessionKey, readSessionKey, writeSessionKey } from '../../shared/l
 import { saveFilterVisibility } from '../../shared/map/filterVisibility'
 import { useToastStore } from '../feedback/useToastStore'
 import { useDeployPreviewStore } from '../deploy/useDeployPreviewStore'
+import { useLandDeployStore } from '../land/useLandDeployStore'
 
 function persistFilters(session) {
   if (!session?.me?.userId || !session.filters) return
@@ -86,6 +87,7 @@ export const useSessionStore = create((set, get) => ({
     clearSessionKey()
     logout()
     useDeployPreviewStore.getState().clear()
+    useLandDeployStore.getState().clear()
     logger.info('auth.signed_out', { userId })
     set({
       session: null,

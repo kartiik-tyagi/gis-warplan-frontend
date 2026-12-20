@@ -38,6 +38,8 @@ import {
   previewDeployCoverage,
 } from '../../../features/deploy/deployApi'
 import { useDeployPreviewStore } from '../../../features/deploy/useDeployPreviewStore'
+import { LAND_ECHELONS, LAND_SHAPES, echelonById } from '../../../features/land/landDeployModel'
+import { useLandDeployStore } from '../../../features/land/useLandDeployStore'
 
 function EllipseIcon(props) {
   return <CircleOutlinedIcon {...props} sx={{ transform: 'scaleX(1.55)', ...(props.sx || {}) }} />
@@ -66,6 +68,15 @@ const AREA_TYPES = [
 ]
 
 const AIR_SHAPE_IDS = new Set(AIR_SHAPES.map((item) => item.id))
+
+const LAND_SHAPE_ICONS = {
+  ellipse: <EllipseIcon fontSize="small" />,
+  circle: <CircleOutlinedIcon fontSize="small" />,
+  line: <StraightenOutlinedIcon fontSize="small" />,
+  ray: <StraightenOutlinedIcon fontSize="small" />,
+}
+const LAND_SHAPE_ITEMS = LAND_SHAPES.map((item) => ({ ...item, icon: LAND_SHAPE_ICONS[item.id] }))
+const LAND_SHAPE_IDS = new Set(LAND_SHAPES.map((item) => item.id))
 
 const DEPLOY_KINDS = [
   { id: 'radar', label: 'Radar' },
@@ -177,6 +188,14 @@ export function DrawToolsPanel() {
   const drawingFor = useDirectoryStore((state) => state.drawingFor)
   const airDraft = useDirectoryStore((state) => state.airDraft)
   const clearAirDraft = useDirectoryStore((state) => state.clearAirDraft)
+  const setLandTool = useDirectoryStore((state) => state.setLandTool)
+  const landDraft = useDirectoryStore((state) => state.landDraft)
+  const clearLandDraft = useDirectoryStore((state) => state.clearLandDraft)
+  const landDeployments = useLandDeployStore((state) => state.deployments)
+  const addLandDeployment = useLandDeployStore((state) => state.add)
+  const removeLandDeployment = useLandDeployStore((state) => state.remove)
+  const [landSideId, setLandSideId] = useState('')
+  const [landEchelonId, setLandEchelonId] = useState('')
   const measure = useDirectoryStore((state) => state.measure)
   const clearMeasureHold = useDirectoryStore((state) => state.clearMeasureHold)
   const measureDurationSec = useDirectoryStore((state) => state.measureDurationSec)
@@ -281,6 +300,31 @@ export function DrawToolsPanel() {
   }, [airDraft])
 
   const airTool = drawingFor === 'air' && AIR_SHAPE_IDS.has(tool) ? tool : null
+  const landTool = drawingFor === 'land' && LAND_SHAPE_IDS.has(tool) ? tool : null
+
+  const addLand = () => {
+    if (!landDraft || !landSideId || !landEchelonId) return
+    const side = sides.find((row) => String(row.id) === String(landSideId))
+    const echelon = echelonById(landEchelonId)
+    addLandDeployment({
+      id: `land-${Date.now().toString(36)}`,
+      sideId: landSideId,
+      sideName: side?.name || '',
+      colour: side?.colour || '#2f6fed',
+      echelonId: landEchelonId,
+      echelonLabel: echelon?.label || '',
+      shape: landDraft.shape,
+      geometry: landDraft.geometry,
+    })
+    clearLandDraft()
+    setLandEchelonId('')
+    setTool('select')
+  }
+
+  const cancelLand = () => {
+    clearLandDraft()
+    setTool('select')
+  }
   const pointerTool = POINTER_TOOLS.some((item) => item.id === tool) ? tool : null
   const measureTool = MEASURE_TOOLS.some((item) => item.id === tool) ? tool : null
 
@@ -372,7 +416,7 @@ export function DrawToolsPanel() {
         <ToolGroup value={pointerTool} items={POINTER_TOOLS} onChange={setTool} />
       </Section>
 
-      <Section title="Measure" defaultOpen>
+      <Section title="Measure" defaultOpen={false}>
         <Stack spacing={0.75}>
           <ToolGroup value={measureTool} items={MEASURE_TOOLS} onChange={setTool} />
           <TextField
@@ -387,7 +431,7 @@ export function DrawToolsPanel() {
         </Stack>
       </Section>
 
-      <Section title="Air" defaultOpen>
+      <Section title="Air" defaultOpen={false}>
         <Stack spacing={0.75}>
           <ToolGroup value={airTool} items={AIR_SHAPES} onChange={setAirTool} />
           {!airDraft ? (
@@ -492,13 +536,99 @@ export function DrawToolsPanel() {
       </Section>
 
       <Section title="Land" defaultOpen={false}>
-        <Typography variant="caption" color="text.secondary">
-          Land tools will be added here.
-        </Typography>
+        <Stack spacing={0.75}>
+          <ToolGroup value={landTool} items={LAND_SHAPE_ITEMS} onChange={setLandTool} />
+          {!landDraft ? (
+            <Typography variant="caption" color="text.secondary">
+              Choose a shape, draw it on the map, then choose the formation or unit and the side.
+            </Typography>
+          ) : (
+            <Stack spacing={0.75} sx={{ pt: 0.25 }}>
+              <Typography variant="caption" color="text.secondary">
+                Shape drawn ({titleCase(landDraft.shape)}). Choose what is deployed here.
+              </Typography>
+              <TextField
+                select
+                size="small"
+                required
+                label="Formation / Unit"
+                value={landEchelonId}
+                onChange={(event) => setLandEchelonId(event.target.value)}
+                fullWidth
+              >
+                {LAND_ECHELONS.map((row) => (
+                  <MenuItem key={row.id} value={row.id}>
+                    {row.label} · {row.sign}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <SearchSelect
+                size="small"
+                required
+                label="Side"
+                options={sides}
+                value={landSideId}
+                onChange={setLandSideId}
+                getOptionLabel={(side) => side.name}
+                getOptionValue={(side) => String(side.id)}
+                noOptionsText="No sides"
+              />
+              <Stack direction="row" spacing={0.75} sx={{ justifyContent: 'flex-end' }}>
+                <Button size="small" onClick={cancelLand} sx={{ textTransform: 'none' }}>
+                  Cancel
+                </Button>
+                <Button
+                  size="small"
+                  variant="contained"
+                  disabled={!landSideId || !landEchelonId}
+                  onClick={addLand}
+                  sx={{ textTransform: 'none' }}
+                >
+                  Add
+                </Button>
+              </Stack>
+            </Stack>
+          )}
+          {landDeployments.length ? (
+            <Stack spacing={0.5}>
+              {landDeployments.map((row) => (
+                <Stack
+                  key={row.id}
+                  direction="row"
+                  spacing={0.5}
+                  sx={{
+                    alignItems: 'center',
+                    px: 0.75,
+                    py: 0.5,
+                    border: 1,
+                    borderColor: 'divider',
+                    borderRadius: 1,
+                  }}
+                >
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Typography variant="caption" noWrap sx={{ fontWeight: 700, display: 'block' }}>
+                      {row.echelonLabel} · {echelonById(row.echelonId)?.sign}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" noWrap>
+                      {titleCase(row.sideName)} · {titleCase(row.shape)}
+                    </Typography>
+                  </Box>
+                  <Button
+                    size="small"
+                    onClick={() => removeLandDeployment(row.id)}
+                    sx={{ textTransform: 'none', minWidth: 0 }}
+                  >
+                    Remove
+                  </Button>
+                </Stack>
+              ))}
+            </Stack>
+          ) : null}
+        </Stack>
       </Section>
 
       {canDeploy ? (
-        <Section title="Deploy" defaultOpen>
+        <Section title="Deploy" defaultOpen={false}>
           <Stack spacing={0.75}>
             <ToggleButtonGroup
               exclusive

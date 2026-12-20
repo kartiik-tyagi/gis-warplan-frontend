@@ -6,6 +6,7 @@ import VectorLayer from 'ol/layer/Vector'
 import VectorSource from 'ol/source/Vector'
 import GeoJSON from 'ol/format/GeoJSON'
 import Point from 'ol/geom/Point'
+import Polygon from 'ol/geom/Polygon'
 import { fromCircle } from 'ol/geom/Polygon'
 import { getCenter } from 'ol/extent'
 import { fromLonLat, toLonLat } from 'ol/proj'
@@ -17,6 +18,7 @@ import { mapDrawingActive } from '../shared/map/mapDrawing'
 import { usePolygonDraw } from '../shared/map/usePolygonDraw'
 import * as api from '../shared/api/client'
 import { useCommit, useDirectoryStore } from '../features/directory/useDirectoryStore'
+import { extendRay } from '../features/land/landDeployModel'
 import { useSessionStore } from '../features/session/useSessionStore'
 
 function mapFormArmed() {
@@ -31,6 +33,7 @@ const DRAW_TYPES = {
   route: 'LineString',
   line: 'LineString',
   arrow: 'LineString',
+  ray: 'LineString',
   'measure-line': 'LineString',
   zone: 'Polygon',
   polygon: 'Polygon',
@@ -49,6 +52,24 @@ function withAlpha(hex, opacity) {
     .toString(16)
     .padStart(2, '0')
   return `${hex}${value}`
+}
+
+/** Draw an ellipse while the pointer moves, using the same proportions as the finished shape. */
+function createEllipse(coordinates, geometry) {
+  const center = coordinates[0]
+  const edge = coordinates[coordinates.length - 1] || center
+  const radius = Math.hypot(edge[0] - center[0], edge[1] - center[1])
+  const ring = []
+  for (let i = 0; i <= 64; i += 1) {
+    const angle = (i / 64) * Math.PI * 2
+    ring.push([
+      center[0] + Math.cos(angle) * radius * 1.6,
+      center[1] + Math.sin(angle) * radius * 0.7,
+    ])
+  }
+  if (!geometry) return new Polygon([ring])
+  geometry.setCoordinates([ring])
+  return geometry
 }
 
 function readGeometry(tool, geometry) {
@@ -277,11 +298,23 @@ export function MapWorkbench({ map }) {
         source: sketchSource,
         type: DRAW_TYPES[tool],
         freehand: tool === 'freehand',
-        geometryFunction: tool === 'rectangle' ? createBox() : undefined,
+        geometryFunction: tool === 'rectangle' ? createBox() : tool === 'ellipse' ? createEllipse : undefined,
+        maxPoints: tool === 'ray' ? 2 : undefined,
         condition: () => !mapFormArmed(),
       })
       draw.on('drawend', (event) => {
-        const geometry = readGeometry(tool, event.feature.getGeometry())
+        let geometry = readGeometry(tool, event.feature.getGeometry())
+        if (tool === 'ray' && geometry?.type === 'LineString') {
+          geometry = {
+            ...geometry,
+            coordinates: extendRay(geometry.coordinates, (() => {
+              const extent = map.getView().calculateExtent(map.getSize())
+              const bottomLeft = toLonLat([extent[0], extent[1]])
+              const topRight = toLonLat([extent[2], extent[3]])
+              return [bottomLeft[0], bottomLeft[1], topRight[0], topRight[1]]
+            })()),
+          }
+        }
         if (isMeasure) {
           const geom = event.feature.getGeometry()
           const value = tool === 'measure-line' ? getLength(geom) : getArea(geom)
@@ -292,6 +325,14 @@ export function MapWorkbench({ map }) {
             coordinates: geom.getCoordinates(),
             label: text,
             durationSec: Number.isFinite(durationSec) ? durationSec : 5,
+          })
+          queueMicrotask(() => sketchSource.clear())
+          return
+        }
+        if (useDirectoryStore.getState().drawingFor === 'land') {
+          useDirectoryStore.getState().setLandDraft({
+            shape: tool,
+            geometry,
           })
           queueMicrotask(() => sketchSource.clear())
           return
