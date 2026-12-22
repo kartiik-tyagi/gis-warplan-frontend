@@ -42,6 +42,7 @@ import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
+import { SideMultiSelect } from '../../shared/ui/SideMultiSelect'
 import { FormGrid, FormRow } from '../../shared/ui/FormGrid'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { SelectionBar } from '../../shared/ui/SelectionBar'
@@ -55,6 +56,7 @@ const EMPTY_SERVER = { code: '', name: '', wmsUrl: '', wmtsUrl: '', wfsUrl: '', 
 const EMPTY_LAYER = {
   gisServerId: '', code: '', label: '', wmsLayers: '', format: 'image/png', transparent: true, baseLayer: false,
   sortOrder: '', defaultVisible: true, defaultOpacity: 1, minZoom: '', maxZoom: '', cqlFilter: '', viewParams: '', sideIds: '', attribution: '', active: true,
+  styleName: '', elevationRaster: '',
   footprintEnabled: false, footprintMinZoom: '', footprintIcon: '', footprintPoints: [],
 }
 const EMPTY_VIEW = {
@@ -62,8 +64,34 @@ const EMPTY_VIEW = {
   dataCrs: 'EPSG:4326', viewCrs: 'EPSG:3857', elevationLayerId: '', elevationAttribute: '', elevationPositiveUp: true,
 }
 
+function elevationLayerOption(layer) {
+  if (!layer || layer.elevationRaster === false || layer.layerKind === 'vector') return false
+  if (layer.elevationRaster === true) return true
+  const text = `${layer.wmsLayers || ''} ${layer.label || ''} ${layer.code || ''}`.toLowerCase()
+  return text.includes('dem') || text.includes('elevation') || text.includes('dted') || text.includes('height')
+}
+
 const SERVER_TEXT = [['code', 'Code'], ['name', 'Name'], ['wmsUrl', 'WMS URL'], ['wmtsUrl', 'WMTS / GWC URL'], ['wfsUrl', 'WFS URL'], ['restUrl', 'REST URL'], ['workspaceDefault', 'Default Workspace'], ['restUsername', 'REST Username'], ['restPassword', 'REST Password']]
-const LAYER_TEXT = [['code', 'Code'], ['label', 'Label'], ['wmsLayers', 'WMS Layers'], ['format', 'Format'], ['cqlFilter', 'CQL Filter'], ['viewParams', 'VIEWPARAMS'], ['sideIds', 'Side Ids'], ['attribution', 'Attribution']]
+const LAYER_TEXT = [['code', 'Code'], ['label', 'Label'], ['wmsLayers', 'WMS Layers'], ['format', 'Format'], ['cqlFilter', 'CQL Filter'], ['viewParams', 'VIEWPARAMS'], ['attribution', 'Attribution']]
+
+function styleChoices(form) {
+  const raw = form?.availableStyles
+  let names = []
+  if (Array.isArray(raw)) names = raw
+  else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) names = parsed
+    } catch {
+      names = []
+    }
+  }
+  const options = names.map((name) => ({ id: String(name), name: String(name) }))
+  if (form?.defaultStyle && !options.some((row) => row.id === form.defaultStyle)) {
+    options.unshift({ id: form.defaultStyle, name: form.defaultStyle })
+  }
+  return options
+}
 const VIEW_NUMBER = [['centerLat', 'Latitude'], ['centerLon', 'Longitude'], ['zoom', 'Zoom'], ['minZoom', 'Min Zoom'], ['maxZoom', 'Max Zoom']]
 const VIEW_ZOOM = [['zoom', 'Zoom'], ['minZoom', 'Min Zoom'], ['maxZoom', 'Max Zoom']]
 
@@ -978,12 +1006,28 @@ function LayerFields({ form, errors, change, servers, isNew }) {
               form={form}
               errors={errors}
               onChange={change}
-              sx={name === 'wmsLayers' || name === 'attribution' || name === 'cqlFilter' || name === 'viewParams' || name === 'sideIds'
+              sx={name === 'wmsLayers' || name === 'attribution' || name === 'cqlFilter' || name === 'viewParams'
                 ? { gridColumn: '1 / -1' }
                 : undefined}
             />
           ))}
         </FormRow>
+        <SideMultiSelect
+          value={form.sideIds}
+          onChange={(ids) => change('sideIds', ids)}
+          error={errors.sideIds}
+          helperText={errors.sideIds}
+        />
+        <SearchSelect
+          size="small"
+          label="Style"
+          clearLabel="GeoServer default"
+          options={styleChoices(form)}
+          value={form.styleName || ''}
+          onChange={(id) => change('styleName', id || '')}
+          getOptionLabel={(style) => style.name}
+          getOptionValue={(style) => style.id}
+        />
       </Stack>
       <SectionLabel>Display</SectionLabel>
       <FieldGrid>
@@ -1005,6 +1049,14 @@ function LayerFields({ form, errors, change, servers, isNew }) {
         {DISPLAY_FLAGS.map(([name, label]) => (
           <Flag key={name} name={name} label={label} form={form} onChange={change} />
         ))}
+        {form.layerKind === 'coverage' || form.elevationRaster === true || form.elevationRaster === false ? (
+          <Flag
+            name="elevationRaster"
+            label="Elevation raster"
+            form={{ ...form, elevationRaster: form.elevationRaster === true }}
+            onChange={(name, on) => change(name, on)}
+          />
+        ) : null}
       </Stack>
       <SectionLabel>Footprint</SectionLabel>
       <Stack spacing={1.5}>
@@ -1130,6 +1182,9 @@ function LayerEditor() {
         footprintMaxZoom: null,
         footprintIcon: form.footprintIcon || null,
         footprintPoints: Array.isArray(form.footprintPoints) ? form.footprintPoints : [],
+        sideIds: String(form.sideIds || '').trim() || null,
+        styleName: String(form.styleName || '').trim() || null,
+        elevationRaster: form.elevationRaster === true ? true : form.elevationRaster === false ? false : null,
       }
       if (isNew) await post('/map/layers', body)
       else await put(`/map/layers/${id}`, body)
@@ -1322,7 +1377,7 @@ function ViewDefaultsTab() {
                     size="small"
                     label="Elevation layer"
                     clearLabel="None"
-                    options={layers}
+                    options={(layers || []).filter(elevationLayerOption)}
                     value={form.elevationLayerId}
                     onChange={(id) => change('elevationLayerId', id)}
                     getOptionLabel={(layer) => layer.label || layer.code}

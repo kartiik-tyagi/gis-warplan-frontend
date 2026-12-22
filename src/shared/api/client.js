@@ -78,6 +78,18 @@ const filterMemberSchema = z.object({
   cqlTemplate: z.string().optional(),
   viewParams: z.string().optional(),
   sideIds: z.union([z.string(), z.array(z.union([z.string(), z.number()]))]).optional(),
+  layerId: z.number().nullable().optional(),
+  wmsUrl: z.string().optional(),
+  wmtsUrl: z.string().optional(),
+  styleName: z.string().optional(),
+  defaultStyle: z.string().optional(),
+  format: z.string().optional(),
+  wmtsAvailable: z.boolean().nullable().optional(),
+  queryable: z.boolean().optional(),
+  west: z.number().nullable().optional(),
+  south: z.number().nullable().optional(),
+  east: z.number().nullable().optional(),
+  north: z.number().nullable().optional(),
 })
 
 const filterSchema = z.object({
@@ -113,6 +125,18 @@ const filterSchema = z.object({
   cqlTemplate: z.string().optional(),
   viewParams: z.string().optional(),
   sideIds: z.union([z.string(), z.array(z.union([z.string(), z.number()]))]).optional(),
+  layerId: z.number().nullable().optional(),
+  wmsUrl: z.string().optional(),
+  wmtsUrl: z.string().optional(),
+  styleName: z.string().optional(),
+  defaultStyle: z.string().optional(),
+  format: z.string().optional(),
+  wmtsAvailable: z.boolean().nullable().optional(),
+  queryable: z.boolean().optional(),
+  west: z.number().nullable().optional(),
+  south: z.number().nullable().optional(),
+  east: z.number().nullable().optional(),
+  north: z.number().nullable().optional(),
 })
 
 const loginContextSchema = z.object({

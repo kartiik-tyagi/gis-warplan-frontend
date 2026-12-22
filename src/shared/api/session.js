@@ -47,20 +47,39 @@ function queryFields(source) {
   }
 }
 
-function memberFromConfig(member, groupVisible) {
+function paintFields(source) {
+  return {
+    layerId: source?.id ?? source?.layerId ?? null,
+    wmsUrl: source?.wmsUrl || '',
+    wmtsUrl: source?.wmtsUrl || '',
+    styleName: source?.styleName || '',
+    defaultStyle: source?.defaultStyle || '',
+    format: source?.format || 'image/png',
+    wmtsAvailable: source?.wmtsAvailable,
+    queryable: source?.queryable !== false,
+    west: finiteOrNull(source?.west),
+    south: finiteOrNull(source?.south),
+    east: finiteOrNull(source?.east),
+    north: finiteOrNull(source?.north),
+  }
+}
+
+function memberFromConfig(member, layer) {
+  const source = { ...layer, ...member, id: layer?.id ?? member?.id }
   return {
     id: member.code,
-    label: member.label,
-    layers: member.wmsLayers || '',
-    base: Boolean(member.baseLayer),
+    label: member.label || layer?.label,
+    layers: member.wmsLayers || layer?.wmsLayers || '',
+    base: Boolean(member.baseLayer ?? layer?.baseLayer),
     transparent: member.transparent !== false,
-    visible: Boolean(groupVisible),
-    opacity: Number(member.defaultOpacity ?? 1),
-    minZoom: member.minZoom ?? null,
-    maxZoom: member.maxZoom ?? null,
+    visible: member.defaultVisible !== false,
+    opacity: Number(member.defaultOpacity ?? layer?.defaultOpacity ?? 1),
+    minZoom: member.minZoom ?? layer?.minZoom ?? null,
+    maxZoom: member.maxZoom ?? layer?.maxZoom ?? null,
     sortOrder: Number.isFinite(Number(member.sortOrder)) ? Number(member.sortOrder) : 100,
-    ...queryFields(member),
-    ...footprintFields(member),
+    ...queryFields({ ...layer, ...member }),
+    ...footprintFields({ ...layer, ...member }),
+    ...paintFields(source),
   }
 }
 
@@ -72,13 +91,14 @@ function memberFromConfig(member, groupVisible) {
 function filtersFromMapConfig(mapConfig) {
   const groups = Array.isArray(mapConfig?.groups) ? mapConfig.groups : []
   const layers = Array.isArray(mapConfig?.layers) ? mapConfig.layers : []
+  const layerByCode = new Map(layers.filter((layer) => layer?.code).map((layer) => [layer.code, layer]))
   const groupedCodes = new Set()
 
   const groupFilters = groups.map((group) => {
     const groupVisible = Boolean(group.defaultVisible)
     const members = (group.members || []).map((member) => {
       if (member?.code) groupedCodes.add(member.code)
-      return memberFromConfig(member, groupVisible)
+      return memberFromConfig(member, layerByCode.get(member.code))
     }).sort(byDrawOrder)
     const joined = members.map((member) => member.layers).filter(Boolean).join(',')
     return {
@@ -117,6 +137,7 @@ function filtersFromMapConfig(mapConfig) {
       sortOrder: Number.isFinite(Number(layer.sortOrder)) ? Number(layer.sortOrder) : 100,
       ...queryFields(layer),
       ...footprintFields(layer),
+      ...paintFields(layer),
     }))
 
   return [...groupFilters.sort(byDrawOrder), ...soloFilters.sort(byDrawOrder)]

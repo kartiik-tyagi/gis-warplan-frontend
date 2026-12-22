@@ -11,7 +11,7 @@ import Point from 'ol/geom/Point'
 import { Style, Stroke, Fill, Text, Circle as CircleStyle } from 'ol/style'
 import Zoom from 'ol/control/Zoom'
 import ScaleLine from 'ol/control/ScaleLine'
-import { fromLonLat, toLonLat, get as getProjection } from 'ol/proj'
+import { fromLonLat, toLonLat, get as getProjection, transformExtent } from 'ol/proj'
 import { createXYZ } from 'ol/tilegrid'
 import { Box } from '@mui/material'
 import 'ol/ol.css'
@@ -19,14 +19,13 @@ import { useLocationPick } from '../shared/map/useLocationPick'
 import { mapDrawingActive } from '../shared/map/mapDrawing'
 import { composePaintJobs, footprintMarks } from '../shared/map/renderUnits'
 import { sharedTileLoadFunction } from '../shared/map/engine/tileLoad'
-import { setTilesPaused } from '../shared/map/engine/tilePause'
 import { loadIcon, mapSymbol } from './orbatMarkers'
 
 const FRAME_BUDGET_MS = 8
 
 let wmsTileGrid = null
 function sharedTileGrid() {
-  if (!wmsTileGrid) wmsTileGrid = createXYZ({ extent: getProjection('EPSG:3857').getExtent(), tileSize: 512 })
+  if (!wmsTileGrid) wmsTileGrid = createXYZ({ extent: getProjection('EPSG:3857').getExtent(), tileSize: 256 })
   return wmsTileGrid
 }
 
@@ -39,28 +38,52 @@ function wmsParams(job) {
   }
   if (job.cqlFilter) params.CQL_FILTER = job.cqlFilter
   if (job.viewParams) params.VIEWPARAMS = job.viewParams
+  if (job.styleName) params.STYLES = job.styleName
+  if (job.format) params.FORMAT = job.format
   return params
 }
 
-function wmtsTemplate(base, layerName, transparent) {
+function wmtsTemplate(base, layerName, transparent, styleName, format) {
   if (!base) return ''
   if (base.includes('{z}')) return base.replaceAll('{layer}', encodeURIComponent(layerName))
   const root = String(base).replace(/\?+$/, '')
   const join = root.includes('?') ? '&' : '?'
-  const format = transparent === false ? 'image/jpeg' : 'image/png'
-  return `${root}${join}SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${encodeURIComponent(layerName)}&STYLE=&TILEMATRIXSET=EPSG:3857&TILEMATRIX=EPSG:3857:{z}&TILEROW={y}&TILECOL={x}&FORMAT=${encodeURIComponent(format)}`
+  const imageFormat = format || (transparent === false ? 'image/jpeg' : 'image/png')
+  const style = styleName ? encodeURIComponent(styleName) : ''
+  return `${root}${join}SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${encodeURIComponent(layerName)}&STYLE=${style}&TILEMATRIXSET=EPSG:900913&TILEMATRIX=EPSG:900913:{z}&TILEROW={y}&TILECOL={x}&FORMAT=${encodeURIComponent(imageFormat)}`
+}
+
+function cachedStyle(job) {
+  const chosen = String(job?.styleName || '').trim()
+  if (!chosen) return true
+  const fallback = String(job?.defaultStyle || '').trim()
+  if (!fallback) return false
+  return chosen === fallback || chosen.endsWith(`:${fallback}`) || fallback.endsWith(`:${chosen}`)
 }
 
 function useWmts(wmtsUrl, job) {
   if (!wmtsUrl || !job?.layers) return false
+  if (job.wmtsAvailable === false) return false
   if (job.layers.includes(',') || job.cqlFilter || job.viewParams) return false
+  if (!cachedStyle(job)) return false
   return true
 }
 
+function layerExtent(job) {
+  const west = Number(job?.west)
+  const south = Number(job?.south)
+  const east = Number(job?.east)
+  const north = Number(job?.north)
+  if (![west, south, east, north].every(Number.isFinite) || west >= east || south >= north) return undefined
+  return transformExtent([west, south, east, north], 'EPSG:4326', 'EPSG:3857')
+}
+
 function createTileSource(wmsUrl, wmtsUrl, job) {
-  if (useWmts(wmtsUrl, job)) {
+  const tileWmts = job.wmtsUrl || wmtsUrl
+  const tileWms = job.wmsUrl || wmsUrl
+  if (useWmts(tileWmts, job)) {
     return new XYZ({
-      url: wmtsTemplate(wmtsUrl, job.layers, job.transparent),
+      url: wmtsTemplate(tileWmts, job.layers, job.transparent, job.styleName, job.format),
       tileGrid: sharedTileGrid(),
       transition: 0,
       cacheSize: 256,
@@ -69,9 +92,9 @@ function createTileSource(wmsUrl, wmtsUrl, job) {
       wrapX: true,
     })
   }
-  if (!wmsUrl || !job?.layers) return null
+  if (!tileWms || !job?.layers) return null
   return new TileWMS({
-    url: wmsUrl,
+    url: tileWms,
     params: wmsParams(job),
     serverType: 'geoserver',
     tileGrid: sharedTileGrid(),
@@ -92,8 +115,9 @@ function createTileLayer(wmsUrl, wmtsUrl, job) {
     visible: job.visible !== false,
     opacity: job.opacity ?? 1,
     zIndex: job.zIndex ?? -1,
-    updateWhileAnimating: false,
-    updateWhileInteracting: false,
+    extent: layerExtent(job),
+    updateWhileAnimating: true,
+    updateWhileInteracting: true,
   })
   layer.set('filterId', job.id)
   layer.set('wmsLayers', job.layers)
@@ -101,7 +125,9 @@ function createTileLayer(wmsUrl, wmtsUrl, job) {
   layer.set('base', Boolean(job.base))
   layer.set('cqlFilter', job.cqlFilter || '')
   layer.set('viewParams', job.viewParams || '')
-  layer.set('wmts', useWmts(wmtsUrl, job))
+  layer.set('wmts', useWmts(job.wmtsUrl || wmtsUrl, job))
+  layer.set('styleName', job.styleName || '')
+  layer.set('serviceUrl', (job.wmtsUrl || wmtsUrl || '') + '|' + (job.wmsUrl || wmsUrl || ''))
   return layer
 }
 
@@ -114,15 +140,32 @@ function indexTileLayers(map) {
   return index
 }
 
-function scheduleLayerSync(map, wmsUrl, wmtsUrl, jobs) {
+function catalogIds(filters) {
+  const ids = new Set()
+  for (const filter of filters || []) {
+    if (filter?.members?.length) {
+      for (const member of filter.members) ids.add(`layer:${member.id}`)
+    } else if (filter?.id) {
+      ids.add(`layer:${filter.id}`)
+    }
+  }
+  return ids
+}
+
+function scheduleLayerSync(map, wmsUrl, wmtsUrl, jobs, filters) {
   let cancelled = false
   const wanted = jobs || []
   const wantedIds = new Set(wanted.map((item) => item.id))
+  const known = catalogIds(filters)
   const index = indexTileLayers(map)
   index.forEach((layer, id) => {
-    if (!wantedIds.has(id)) {
+    if (!known.has(id)) {
       map.removeLayer(layer)
       index.delete(id)
+      return
+    }
+    if (!wantedIds.has(id)) {
+      layer.setVisible(false)
     }
   })
   let cursor = 0
@@ -146,7 +189,9 @@ function scheduleLayerSync(map, wmsUrl, wmtsUrl, jobs) {
         && Boolean(current.get('transparent')) === Boolean(job.transparent)
         && (current.get('cqlFilter') || '') === (job.cqlFilter || '')
         && (current.get('viewParams') || '') === (job.viewParams || '')
-      const wantWmts = useWmts(wmtsUrl, job)
+        && (current.get('styleName') || '') === (job.styleName || '')
+        && (current.get('serviceUrl') || '') === ((job.wmtsUrl || wmtsUrl || '') + '|' + (job.wmsUrl || wmsUrl || ''))
+      const wantWmts = useWmts(job.wmtsUrl || wmtsUrl, job)
       const haveWmts = Boolean(current.get('wmts'))
       if (wantWmts !== haveWmts) {
         const next = createTileSource(wmsUrl, wmtsUrl, job)
@@ -154,12 +199,18 @@ function scheduleLayerSync(map, wmsUrl, wmtsUrl, jobs) {
         current.set('wmts', wantWmts)
       } else if (!same && source?.updateParams) {
         source.updateParams(wmsParams(job))
+      } else if (!same) {
+        const next = createTileSource(wmsUrl, wmtsUrl, job)
+        if (next) current.setSource(next)
       }
       current.set('wmsLayers', job.layers)
       current.set('transparent', Boolean(job.transparent))
       current.set('cqlFilter', job.cqlFilter || '')
       current.set('viewParams', job.viewParams || '')
+      current.set('styleName', job.styleName || '')
+      current.set('serviceUrl', (job.wmtsUrl || wmtsUrl || '') + '|' + (job.wmsUrl || wmsUrl || ''))
       current.setVisible(job.visible !== false)
+      current.setExtent(layerExtent(job))
       current.setOpacity(job.opacity ?? 1)
       if (current.getZIndex() !== (job.zIndex ?? -1)) current.setZIndex(job.zIndex ?? -1)
     }
@@ -328,8 +379,8 @@ function SituationMap({
   wmtsRef.current = tileUrl
 
   const catalogKey = (filters || []).map((filter) => {
-    const members = (filter.members || []).map((member) => `${member.id}:${member.visible ? 1 : 0}:${member.opacity ?? 1}:${member.layers}:${member.cqlFilter || member.cqlTemplate || ''}:${member.viewParams || ''}:${member.sideIds || ''}`).join(',')
-    return `${filter.id}:${filter.visible ? 1 : 0}:${filter.opacity ?? 1}:${filter.renderMode || ''}:${members}`
+    const members = (filter.members || []).map((member) => `${member.id}:${member.visible ? 1 : 0}:${member.opacity ?? 1}:${member.layers}:${member.cqlFilter || member.cqlTemplate || ''}:${member.viewParams || ''}:${member.sideIds || ''}:${member.styleName || ''}:${member.wmsUrl || ''}:${member.wmtsUrl || ''}`).join(',')
+    return `${filter.id}:${filter.visible ? 1 : 0}:${filter.opacity ?? 1}:${filter.renderMode || ''}:${filter.styleName || ''}:${filter.wmsUrl || ''}:${filter.wmtsUrl || ''}:${members}`
   }).join('|')
   const sideKey = `${sideContext?.sideId ?? ''}:${sideContext?.sideCode ?? ''}`
 
@@ -345,11 +396,11 @@ function SituationMap({
     const jobs = layersPropRef.current?.length
       ? layersPropRef.current
       : composePaintJobs(filtersRef.current, zoom, sideRef.current)
-    const key = jobs.map((job) => `${job.id}:${job.layers}:${job.opacity}:${job.cqlFilter || ''}:${job.viewParams || ''}:${job.zIndex}`).join('|')
+    const key = jobs.map((job) => `${job.id}:${job.layers}:${job.opacity}:${job.cqlFilter || ''}:${job.viewParams || ''}:${job.zIndex}:${job.styleName || ''}:${job.wmsUrl || ''}:${job.wmtsUrl || ''}:${job.west ?? ''}:${job.visible !== false}`).join('|')
     if (key !== lastJobKey.current) {
       lastJobKey.current = key
       cancelSync.current?.()
-      cancelSync.current = scheduleLayerSync(map, wmsRef.current, wmtsRef.current, jobs)
+      cancelSync.current = scheduleLayerSync(map, wmsRef.current, wmtsRef.current, jobs, filtersRef.current)
     }
     const marks = marksPropRef.current || footprintMarks(filtersRef.current, zoom)
     const source = footprintSource.current
@@ -397,9 +448,9 @@ function SituationMap({
         minZoom: Number(home.minZoom) || 1,
         maxZoom: Number(home.maxZoom) || 18,
       }),
-      maxTilesLoading: 6,
-      loadTilesWhileAnimating: false,
-      loadTilesWhileInteracting: false,
+      maxTilesLoading: 16,
+      loadTilesWhileAnimating: true,
+      loadTilesWhileInteracting: true,
       pixelRatio: 1,
     })
     mapRef.current = map
@@ -410,7 +461,6 @@ function SituationMap({
     let pendingPixel = null
     let pointing = false
     map.on('pointermove', (event) => {
-      if (event.dragging) return
       pendingCoordinate = event.coordinate
       pendingPixel = event.pixel
       if (pointerFrame) return
@@ -447,9 +497,7 @@ function SituationMap({
       onViewRef.current?.({ zoom, resolution })
       if (zoom != null) onZoomRef.current?.(zoom)
     }
-    map.on('movestart', () => setTilesPaused(true))
     map.on('moveend', () => {
-      setTilesPaused(false)
       applyPicture(map)
       publishView()
     })
@@ -465,7 +513,6 @@ function SituationMap({
     document.addEventListener('visibilitychange', onHidden)
 
     return () => {
-      setTilesPaused(false)
       if (pointerFrame) cancelAnimationFrame(pointerFrame)
       cancelSync.current?.()
       document.removeEventListener('visibilitychange', onHidden)

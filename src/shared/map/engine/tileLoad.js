@@ -1,7 +1,5 @@
 import TileState from 'ol/TileState'
 import { putTile, tileFromCache } from './tileCache'
-import { whenTilesAllowed } from './tilePause'
-
 let worker = null
 let nextId = 1
 const pending = new Map()
@@ -96,16 +94,14 @@ export function sharedTileLoadFunction(tile, src) {
     applyImage(tile, src, cached)
     return
   }
-  whenTilesAllowed(() => {
-    if (!sameOrigin(src)) {
-      loadWithImg(tile, src)
-      return
-    }
-    fetchBitmap(src)
-      .then((image) => {
-        putTile(src, image)
-        applyImage(tile, src, image)
-      })
-      .catch(() => loadWithImg(tile, src))
-  })
+  if (!sameOrigin(src)) {
+    loadWithImg(tile, src)
+    return
+  }
+  fetchBitmap(src)
+    .then((image) => {
+      putTile(src, image)
+      applyImage(tile, src, image)
+    })
+    .catch(() => loadWithImg(tile, src))
 }

@@ -299,9 +299,14 @@ export function FilterList() {
         <Chip size="small" icon={<VisibilityOffOutlinedIcon />} variant="outlined" label={`${hidden} hidden`} />
         <Box sx={{ flex: 1, minWidth: 8 }} />
         <IconAction
-          label={shown ? 'Hide all' : 'Show all'}
-          icon={shown ? <VisibilityOffOutlinedIcon fontSize="small" /> : <VisibilityOutlinedIcon fontSize="small" />}
-          onClick={() => setAllFilters(!shown)}
+          label="All on"
+          icon={<VisibilityOutlinedIcon fontSize="small" />}
+          onClick={() => setAllFilters(true)}
+        />
+        <IconAction
+          label="All off"
+          icon={<VisibilityOffOutlinedIcon fontSize="small" />}
+          onClick={() => setAllFilters(false)}
         />
         <IconAction
           label={anyExpandedClosed ? 'Expand all' : 'Collapse all'}

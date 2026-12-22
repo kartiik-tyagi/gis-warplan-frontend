@@ -81,55 +81,38 @@ export function visibleMembers(filters, zoom) {
 }
 
 /**
- * Few OpenLayers tile layers instead of one per catalog row.
- * WMS paints the first LAYERS name underneath, so combined names are bottom-first.
+ * One paint job per catalog layer. Draw order is bottom-first for OpenLayers z-index:
+ * the first visible member in the top-first catalog list receives the highest z-index.
  */
 export function composePaintJobs(filters, zoom, sideContext) {
   const members = visibleMembers(filters, zoom)
-  const jobs = []
-  const buckets = new Map()
-
-  const pushJob = (member) => {
+  const bottomFirst = [...members].reverse()
+  return bottomFirst.map((member, index) => {
     const cql = fillCql(member.cqlFilter || member.cqlTemplate, sideContext)
     const viewParams = fillViewParams(member.viewParams, sideContext)
-    const key = `${member.base ? 'b' : 'o'}|${opacityKey(member.opacity)}|${cql}|${viewParams}|${member.transparent === false ? 0 : 1}`
-    let bucket = buckets.get(key)
-    if (!bucket) {
-      bucket = {
-        id: `job:${jobs.length}:${key}`,
-        members: [],
-        base: Boolean(member.base),
-        opacity: Number(opacityKey(member.opacity)),
-        transparent: member.transparent !== false,
-        cqlFilter: cql,
-        viewParams,
-        zIndex: -1,
-      }
-      buckets.set(key, bucket)
-      jobs.push(bucket)
-    }
-    bucket.members.push(member)
-  }
-
-  members.forEach(pushJob)
-
-  return jobs.map((job, index) => {
-    const names = job.members.map((member) => member.layers).filter(Boolean)
-    const bottomFirst = [...names].reverse()
-    const top = job.members[0]
-    const count = bottomFirst.length
-    const cql = job.cqlFilter || ''
     return {
-      id: job.id,
-      label: job.members.length === 1 ? (top.label || top.id) : `${job.members.length} layers`,
-      layers: bottomFirst.join(','),
-      base: job.base,
-      transparent: job.transparent,
+      id: `layer:${member.id}`,
+      layerId: member.layerId ?? null,
+      label: member.label || member.id,
+      layers: member.layers,
+      base: Boolean(member.base),
+      transparent: member.transparent !== false,
       visible: true,
-      opacity: job.opacity,
-      zIndex: job.base ? -1000 - index : -1 - index,
-      cqlFilter: cql && count > 1 ? Array(count).fill(cql).join(';') : cql,
-      viewParams: job.viewParams || '',
+      opacity: Number(opacityKey(member.opacity)),
+      zIndex: member.base ? -1000 - index : -1 - index,
+      cqlFilter: cql,
+      viewParams,
+      wmsUrl: member.wmsUrl || '',
+      wmtsUrl: member.wmtsUrl || '',
+      styleName: member.styleName || '',
+      defaultStyle: member.defaultStyle || '',
+      format: member.format || 'image/png',
+      wmtsAvailable: member.wmtsAvailable,
+      queryable: member.queryable !== false,
+      west: member.west ?? null,
+      south: member.south ?? null,
+      east: member.east ?? null,
+      north: member.north ?? null,
     }
   })
 }

@@ -45,7 +45,7 @@ export function applyFilterVisibility(filters, saved) {
         ...member,
         visible: memberVis.has(member.id)
           ? Boolean(memberVis.get(member.id))
-          : Boolean(snap.visible),
+          : Boolean(member.visible),
       }))
       const onCount = members.filter((member) => member.visible).length
       return {

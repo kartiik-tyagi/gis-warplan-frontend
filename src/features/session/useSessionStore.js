@@ -326,7 +326,18 @@ export const useSessionStore = create((set, get) => ({
       const show = new Set(phase.filterIds)
       const session = {
         ...state.session,
-        filters: state.session.filters.map((filter) => ({ ...filter, visible: show.has(filter.id) })),
+        filters: state.session.filters.map((filter) => {
+          const visible = show.has(filter.id)
+          const isGroup = filter.kind === 'group' || String(filter.id || '').startsWith('group:')
+          if (!isGroup) return { ...filter, visible }
+          return {
+            ...filter,
+            kind: 'group',
+            visible,
+            renderMode: 'group',
+            members: (filter.members || []).map((member) => ({ ...member, visible })),
+          }
+        }),
       }
       persistFilters(session)
       return { phaseId, session }

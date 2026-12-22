@@ -36,7 +36,7 @@ export function useElevation(latitude, longitude, { enabled = true } = {}) {
         setElevation(null)
         setKind(null)
       }
-    }, 800)
+    }, 150)
 
     return () => window.clearTimeout(timer)
   }, [latitude, longitude, enabled])

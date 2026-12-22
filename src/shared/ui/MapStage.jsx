@@ -17,6 +17,7 @@ import { get } from '../api/http'
 import { useLocationPick } from '../map/useLocationPick'
 import { usePolygonDraw } from '../map/usePolygonDraw'
 import { filterCatalogBySide } from '../map/renderUnits'
+import { useFeatureInfo } from '../map/useFeatureInfo'
 
 function formatCoordinate(value, positive, negative) {
   const number = Number(value)
@@ -118,6 +119,7 @@ export function MapStage({ readout = 'bar', onReadout }) {
   const directory = useDirectoryStore((state) => state.data)
   const measure = useDirectoryStore((state) => state.measure)
   const pointerRef = useRef(null)
+  const [pointer, setPointer] = useState(null)
   const zoomRef = useRef(session?.mapView?.zoom ?? null)
   const readoutBind = useRef(null)
   const [map, setMap] = useState(null)
@@ -202,6 +204,7 @@ export function MapStage({ readout = 'bar', onReadout }) {
     () => filterCatalogBySide(layersWithOpacity({ ...session, filters: filters || session?.filters }, directory), sideId),
     [session, filters, directory, sideId],
   )
+  const attributes = useFeatureInfo(pointer?.latitude, pointer?.longitude, painted, { enabled: !mapArmed })
   if (!session) return null
   const attachReadout = (api) => {
     readoutBind.current = api
@@ -225,6 +228,7 @@ export function MapStage({ readout = 'bar', onReadout }) {
           resetToken={resetToken}
           onPointer={(next) => {
             pointerRef.current = next
+            setPointer(next)
             readoutBind.current?.setPointer?.(next)
             publishReadout(next, zoomRef.current)
           }}
@@ -238,6 +242,20 @@ export function MapStage({ readout = 'bar', onReadout }) {
         <MapWorkbench map={map} />
         <MeasureHoldLayer map={map} />
         <AirDraftLayer map={map} />
+        {attributes.length ? (
+          <Box sx={{ position: 'absolute', right: 12, bottom: 12, zIndex: 2, maxWidth: 280, maxHeight: 220, overflow: 'auto', px: 1, py: 0.75, bgcolor: 'background.paper', border: 1, borderColor: 'divider' }}>
+            {attributes.map((hit) => (
+              <Box key={hit.layerId || hit.code} sx={{ mb: 0.75 }}>
+                <Typography variant="caption" sx={{ fontWeight: 700 }}>{hit.label || hit.code}</Typography>
+                {(hit.features || []).slice(0, 3).map((feature, index) => (
+                  <Typography key={index} variant="caption" component="div" sx={{ whiteSpace: 'normal' }}>
+                    {Object.entries(feature || {}).slice(0, 8).map(([key, value]) => `${key}: ${value}`).join(' · ')}
+                  </Typography>
+                ))}
+              </Box>
+            ))}
+          </Box>
+        ) : null}
         {measure ? (
           <Box sx={{ position: 'absolute', top: 12, left: 12, zIndex: 2, px: 1, py: 0.5, bgcolor: 'background.paper', border: 1, borderColor: 'divider' }}>
             <Typography variant="caption">{measure}</Typography>

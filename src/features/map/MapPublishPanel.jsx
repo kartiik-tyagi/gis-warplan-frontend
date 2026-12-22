@@ -34,6 +34,7 @@ import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
+import { SideMultiSelect } from '../../shared/ui/SideMultiSelect'
 import { FormGrid, FormRow } from '../../shared/ui/FormGrid'
 import { del, get, post, postForm, put } from '../../shared/api/http'
 import { sortAlpha } from '../../shared/lib/alphaSort'
@@ -65,6 +66,16 @@ const DEFAULT_IMPORT_PROPS = {
   active: true,
   defaultVisible: true,
   baseLayer: false,
+  visibilityChosen: false,
+}
+
+const LARGE_IMPORT = 8
+
+function importDefaults(selectedCount) {
+  return {
+    ...DEFAULT_IMPORT_PROPS,
+    defaultVisible: selectedCount + 1 < LARGE_IMPORT,
+  }
 }
 
 const IMPORT_PAGE_SIZE = 40
@@ -115,6 +126,7 @@ export function MapPublishPage() {
   const [dryRun, setDryRun] = useState(null)
   const [job, setJob] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [styles, setStyles] = useState(EMPTY_LIST)
   const [tab, setTab] = useState(0)
   const [postgis, setPostgis] = useState({
     host: 'localhost', port: 5432, database: '', schema: 'public', username: '', password: '', storeName: 'postgis', tables: '',
@@ -127,6 +139,17 @@ export function MapPublishPage() {
       setWorkspace(preferred.workspaceDefault || 'ne')
     }
   }, [servers, serverId])
+
+  useEffect(() => {
+    if (!serverId) return undefined
+    let live = true
+    get('/map/styles', { gisServerId: serverId }).then((rows) => {
+      if (live) setStyles(Array.isArray(rows) ? rows : EMPTY_LIST)
+    }).catch(() => {
+      if (live) setStyles(EMPTY_LIST)
+    })
+    return () => { live = false }
+  }, [serverId])
 
   const liveJob = useRealtimeStore((state) => (job?.id ? state.publishById[String(job.id)] : null))
   const liveStatus = useRealtimeStore((state) => state.status)
@@ -174,6 +197,10 @@ export function MapPublishPage() {
       const type = detectType(file.name)
       if (!type) {
         push(`Unsupported file: ${file.name}`, 'warning')
+        return
+      }
+      if (file.size > 512 * 1024 * 1024) {
+        push(`${file.name} is larger than 512 MiB.`, 'warning')
         return
       }
       next.push({
@@ -364,7 +391,7 @@ export function MapPublishPage() {
                   Add files
                   <input hidden multiple type="file" accept=".zip,.geojson,.json,.tif,.tiff,.dt0,.dt1,.dt2,.dted" onChange={(event) => onFiles(event.target.files)} />
                 </Button>
-                <Typography variant="body2" color="text.secondary">{items.length} file(s) selected</Typography>
+                <Typography variant="body2" color="text.secondary">{items.length} file(s) selected. Each file can be up to 512 MiB.</Typography>
                 <Button variant="contained" disabled={!items.length || !serverId} onClick={() => setStep(1)}>Next</Button>
               </Stack>
             ) : null}
@@ -414,6 +441,23 @@ export function MapPublishPage() {
                       }}
                       fullWidth
                     />
+                    <TextField
+                      select
+                      size="small"
+                      label="Style"
+                      value={item.styleName || ''}
+                      onChange={(event) => {
+                        const next = [...items]
+                        next[index] = { ...item, styleName: event.target.value }
+                        setItems(next)
+                      }}
+                      fullWidth
+                    >
+                      <MenuItem value="">GeoServer default</MenuItem>
+                      {styles.map((style) => (
+                        <MenuItem key={style.id || style.name} value={style.name}>{style.name}</MenuItem>
+                      ))}
+                    </TextField>
                   </FormRow>
                 ))}
                 <Stack direction="row" spacing={1}>
@@ -770,7 +814,7 @@ export function MapImportPage() {
         for (const name of filteredNames) delete next[name]
       } else {
         for (const name of filteredNames) {
-          if (!next[name]) next[name] = { group: '', ...DEFAULT_IMPORT_PROPS }
+          if (!next[name]) next[name] = { group: '', ...importDefaults(Object.keys(next).length) }
         }
       }
       return next
@@ -785,7 +829,7 @@ export function MapImportPage() {
     setSelected((current) => {
       const next = { ...current }
       if (next[name]) delete next[name]
-      else next[name] = { group: '', ...DEFAULT_IMPORT_PROPS }
+      else next[name] = { group: '', ...importDefaults(Object.keys(current).length) }
       return next
     })
   }
@@ -793,7 +837,7 @@ export function MapImportPage() {
   const patchSelected = (name, patch) => {
     setSelected((current) => {
       if (!current[name]) {
-        return { ...current, [name]: { group: '', ...DEFAULT_IMPORT_PROPS, ...patch } }
+        return { ...current, [name]: { group: '', ...importDefaults(Object.keys(current).length), ...patch } }
       }
       return { ...current, [name]: { ...current[name], ...patch } }
     })
@@ -815,6 +859,9 @@ export function MapImportPage() {
         for (const key of flags) {
           if (importEdit[key] === 'true') row[key] = true
           if (importEdit[key] === 'false') row[key] = false
+          if (key === 'defaultVisible' && (importEdit[key] === 'true' || importEdit[key] === 'false')) {
+            row.visibilityChosen = true
+          }
         }
         next[name] = row
       }
@@ -825,9 +872,16 @@ export function MapImportPage() {
   }
 
   const importSelected = async () => {
-    if (!selectedNames.length) return
+    if (!selectedNames.length || busy) return
     setBusy(true)
     try {
+      const large = selectedNames.length >= LARGE_IMPORT
+      const visibleFor = (name) => {
+        const row = selected[name]
+        if (row?.visibilityChosen) return row.defaultVisible !== false
+        if (large) return false
+        return row?.defaultVisible !== false
+      }
       if (tab === 0) {
         const result = await post('/map/gs/import-layers', {
           gisServerId: Number(serverId),
@@ -836,13 +890,23 @@ export function MapImportPage() {
             groupCode: selected[name]?.group?.trim() || null,
             transparent: selected[name]?.transparent !== false,
             active: selected[name]?.active !== false,
-            defaultVisible: selected[name]?.defaultVisible !== false,
+            defaultVisible: visibleFor(name),
             baseLayer: Boolean(selected[name]?.baseLayer),
           })),
         })
+        const failed = Array.isArray(result.results) ? result.results.filter((row) => row.status === 'failed') : []
         const groupNote = result.groupsUpdated ? `, ${result.groupsUpdated} group(s) updated` : ''
+        const failNote = failed.length ? ` ${failed.length} failed: ${failed[0].reason || failed[0].wmsLayers}.` : ''
         const warning = Array.isArray(result.warnings) && result.warnings.length ? ` ${result.warnings[0]}` : ''
-        push(`Imported ${result.imported} layer(s), skipped ${result.skipped}${groupNote}.${warning}`, warning ? 'warning' : 'success')
+        push(`Imported ${result.imported} layer(s), refreshed ${result.refreshed || 0}, skipped ${result.skipped}${groupNote}.${failNote}${warning}`, failed.length || warning ? 'warning' : 'success')
+        setDiscover((current) => {
+          if (!current) return current
+          const imported = new Set(selectedNames)
+          return {
+            ...current,
+            layers: (current.layers || []).map((row) => imported.has(row.name) ? { ...row, inApp: true } : row),
+          }
+        })
       } else {
         const result = await post('/map/gs/import-layergroups', {
           gisServerId: Number(serverId),
@@ -850,14 +914,22 @@ export function MapImportPage() {
             gsName: name,
             transparent: selected[name]?.transparent !== false,
             active: selected[name]?.active !== false,
-            defaultVisible: selected[name]?.defaultVisible !== false,
+            defaultVisible: visibleFor(name),
             baseLayer: Boolean(selected[name]?.baseLayer),
           })),
         })
         const refreshedNote = result.refreshed ? `, refreshed ${result.refreshed} already in the app` : ''
         push(`Imported ${result.imported} group(s)${refreshedNote}.`, 'success')
+        setDiscover((current) => {
+          if (!current) return current
+          const imported = new Set(selectedNames)
+          return {
+            ...current,
+            layerGroups: (current.layerGroups || []).map((row) => imported.has(row.name) ? { ...row, inApp: true } : row),
+          }
+        })
       }
-      await refresh()
+      setSelected({})
       await refreshSession().catch(() => {})
     } catch (error) {
       push(error?.message || 'Import failed.', 'error')
@@ -869,10 +941,11 @@ export function MapImportPage() {
   return (
     <ExerciseLayout
       actions={
-        <CreateAction label="Import selected" onClick={importSelected} disabled={busy || !selectedNames.length} />
+        <CreateAction label={busy ? 'Importing…' : 'Import selected'} onClick={importSelected} disabled={busy || !selectedNames.length} />
       }
     >
       <Stack spacing={1.25} sx={{ minHeight: 0 }}>
+        {busy ? <LinearProgress /> : null}
         <Box sx={{ position: 'sticky', top: 0, zIndex: 3, bgcolor: 'background.paper', pt: 0.25 }}>
           <Stack spacing={1}>
             <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
@@ -978,7 +1051,10 @@ export function MapImportPage() {
                       ) : null}
                       <ImportPropToggles
                         value={props}
-                        onChange={(next) => patchSelected(name, next)}
+                        onChange={(next) => patchSelected(name, {
+                          ...next,
+                          visibilityChosen: next.defaultVisible !== props.defaultVisible ? true : props.visibilityChosen,
+                        })}
                       />
                     </Stack>
                   ) : null}
@@ -1098,6 +1174,7 @@ export function MapLayerGroupEditorPage() {
         active: found.active !== false,
         transparent: found.transparent !== false,
         baseLayer: Boolean(found.baseLayer),
+        sideIds: found.sideIds || '',
         members: [...(found.members || [])]
           .sort((left, right) => (right.sortOrder ?? 0) - (left.sortOrder ?? 0))
           .map((member) => ({
@@ -1290,12 +1367,11 @@ export function MapLayerGroupEditorPage() {
                 placeholder=""
                 slotProps={{ inputLabel: { shrink: true } }}
               />
-              <Field
-                name="sideIds"
-                label="Side Ids"
-                form={form}
-                errors={errors}
-                onChange={change}
+              <SideMultiSelect
+                value={form.sideIds}
+                onChange={(ids) => change('sideIds', ids)}
+                error={errors.sideIds}
+                helperText={errors.sideIds}
               />
             </FormRow>
           </Stack>
