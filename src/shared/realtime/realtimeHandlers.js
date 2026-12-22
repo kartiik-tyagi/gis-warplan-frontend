@@ -5,6 +5,7 @@ import { logger } from '../lib/logger'
 import {
   openPlayingOrbatId,
   openStandardSideId,
+  publishOrbatChanges,
   reloadOpenPlayingOrbat,
   reloadOpenStandardOrbat,
 } from './documentRegistry'
@@ -46,7 +47,24 @@ export function handleRealtimeEvent(event) {
     return
   }
 
-  toast(event)
+  const partial = Boolean(event.entity?.partial)
+  if (!partial) toast(event)
+
+  if (partial && (event.type === 'standard-orbat.updated' || event.type === 'playing-orbat.updated')) {
+    publishOrbatChanges({
+      kind: event.type === 'standard-orbat.updated' ? 'standard' : 'playing',
+      id: event.entity?.id,
+      sideId: event.entity?.sideId,
+      version: event.entity?.version,
+      changedNodes: event.entity?.changedNodes || [],
+      removedIds: event.entity?.removedIds || [],
+      airChanged: Boolean(event.entity?.airChanged),
+      air: event.entity?.air,
+      actorUserId: event.actor?.userId,
+    })
+    if (event.type === 'playing-orbat.updated') refreshSituation()
+    return
+  }
 
   if (SESSION_TYPES.has(event.type)) {
     useSessionStore.getState().refresh().catch(() => {})

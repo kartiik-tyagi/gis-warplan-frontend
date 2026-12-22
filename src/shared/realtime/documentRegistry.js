@@ -28,3 +28,15 @@ export function openStandardSideId() {
 export function reloadOpenStandardOrbat() {
   return standardReload ? standardReload() : Promise.resolve()
 }
+
+const changeListeners = new Set()
+
+/** Receives partial ORBAT changes broadcast by the server. Returns an unsubscribe function. */
+export function subscribeOrbatChanges(listener) {
+  changeListeners.add(listener)
+  return () => changeListeners.delete(listener)
+}
+
+export function publishOrbatChanges(change) {
+  changeListeners.forEach((listener) => listener(change))
+}

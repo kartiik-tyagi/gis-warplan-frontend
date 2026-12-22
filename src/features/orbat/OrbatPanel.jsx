@@ -19,6 +19,8 @@ import {
 import AccountTreeIcon from '@mui/icons-material/AccountTree'
 import AddIcon from '@mui/icons-material/Add'
 import CheckIcon from '@mui/icons-material/Check'
+import ChevronRightIcon from '@mui/icons-material/ChevronRight'
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
@@ -56,7 +58,8 @@ import { applySideIconColor } from '../../shared/icons/iconTheme'
 import { createAppTheme } from '../../shared/theme/createAppTheme'
 import { SIDE_ICON_COLOR_FALLBACK } from '../../shared/ui/SideIconColorField'
 import { OrbatTree } from './OrbatTree'
-import { addChild, canReparent, descendantIds, indexNodes, nodesOf, removeSubtree, reparent, sameNodes, updateNode } from './orbatDoc'
+import { addChild, canReparent, descendantIds, diffNodes, indexNodes, mergeNodeChanges, nodesOf, removeSubtree, reparent, sameNodes, sameValue, updateNode } from './orbatDoc'
+import { subscribeOrbatChanges } from '../../shared/realtime/documentRegistry'
 import { AirAllotmentPanel } from '../air/AirAllotmentPanel'
 import {
   AIRBASE_CODE,
@@ -202,6 +205,10 @@ export default function OrbatPanel() {
   const [airViewNodeId, setAirViewNodeId] = useState(null)
   const [selectedId, setSelectedId] = useState(null)
   const [expanded, setExpanded] = useState(() => new Set())
+  const knownRoots = useRef(new Set())
+  const partialVersions = useRef(new Set())
+  // The record whose nodes are currently held in the local edit copy.
+  const [nodesRecordKey, setNodesRecordKey] = useState('')
   const [menu, setMenu] = useState(null)
   const [dialog, setDialog] = useState(null)
   const [discard, setDiscard] = useState(null)
@@ -251,18 +258,20 @@ export default function OrbatPanel() {
   }, [nodeTypes, forceServices, landBySide, tab, sideId, record])
   const baselineNodes = useMemo(() => prepareLandNodes(serverNodes), [prepareLandNodes, serverNodes])
   const serverAir = useMemo(() => airFromMetadata(record?.metadata), [record])
-  const airDirty = tab === 'standard' && JSON.stringify(airBook) !== JSON.stringify(serverAir)
+  const airDirty = tab === 'standard' && !sameValue(airBook, serverAir)
   const dirty = Boolean(record) && (!sameNodes(nodes, baselineNodes) || airDirty)
   const status = statusOf(record)
   const canRevise = tab === 'playing' && (canPlaying || canAlliance) && Boolean(record)
   const canEdit = tab === 'standard' ? canStandard && Boolean(record) : canRevise && status !== 'finalized'
   const canEditAir = tab === 'standard' && canAir && Boolean(record)
-  const [editMode, setEditMode] = useState(false)
+  const [editMode, setEditMode] = useState(true)
+  const [autoSave, setAutoSave] = useState(true)
+  const [autoSaveStatus, setAutoSaveStatus] = useState('')
   const editable = canEdit && editMode
   const airEditable = canEditAir && (canEdit ? editMode : true)
 
   useEffect(() => {
-    setEditMode(false)
+    setEditMode(true)
   }, [tab, sideId, orbatId])
 
   const sidesById = useMemo(() => new Map((sides || []).map((side) => [side.id, side])), [sides])
@@ -532,6 +541,15 @@ export default function OrbatPanel() {
   const recordKey = `${tab}:${record?.id ?? ''}`
   const recordVersion = `${recordKey}:${record?.version ?? ''}`
   useEffect(() => {
+    const switchedRecord = nodesRecordKey !== recordKey
+    setNodesRecordKey(recordKey)
+    // A partial save keeps the local tree only while the same ORBAT stays open.
+    // Opening another side or tab must load that ORBAT's own nodes.
+    if (!switchedRecord && partialVersions.current.has(recordVersion)) {
+      partialVersions.current.delete(recordVersion)
+      return
+    }
+    partialVersions.current.delete(recordVersion)
     const metadata = record?.metadata
     const air = tab === 'standard' ? airFromMetadata(metadata) : emptyAirBook()
     const land = tab === 'standard' ? landFromMetadata(metadata) : emptyLandBook()
@@ -558,26 +576,36 @@ export default function OrbatPanel() {
       return sameNodes(next, current) ? current : next
     })
   }, [prepareLandNodes, nodeTypes, record])
+  // Every branch that has children starts expanded, in every displayed tree.
   useEffect(() => {
-    const roots = []
+    const branches = []
     if (tab === 'standard') {
       const ids = visibleSideIds.length ? visibleSideIds : (sideId ? [sideId] : [])
       ids.forEach((id) => {
         const row = id === sideId ? record : standardCatalog[id]
         const list = id === sideId ? serverNodes : nodesOf(row?.orbatJson)
-        indexNodes(list).roots.forEach((root) => roots.push(root.id))
+        const parents = new Set(list.map((node) => node.parentId).filter(Boolean).map(String))
+        list.forEach((node) => {
+          if (parents.has(String(node.id))) branches.push(node.id)
+        })
       })
     } else {
       const ids = visibleOrbatIds.length ? visibleOrbatIds : (orbatId ? [orbatId] : [])
       ids.forEach((id) => {
         const row = orbats.find((item) => String(item.id) === String(id))
         const list = String(id) === String(orbatId) ? serverNodes : nodesOf(row?.orbatJson)
-        indexNodes(list).roots.forEach((root) => roots.push(root.id))
+        const parents = new Set(list.map((node) => node.parentId).filter(Boolean).map(String))
+        list.forEach((node) => {
+          if (parents.has(String(node.id))) branches.push(node.id)
+        })
       })
     }
+    const unseen = branches.filter((id) => !knownRoots.current.has(String(id)))
+    branches.forEach((id) => knownRoots.current.add(String(id)))
+    if (!unseen.length) return
     setExpanded((current) => {
       const next = new Set(current)
-      roots.forEach((id) => next.add(id))
+      unseen.forEach((id) => next.add(id))
       return next
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -745,11 +773,11 @@ export default function OrbatPanel() {
     if (!moveToken) return
     const move = useOrbatPicture.getState().move
     if (!move) return
-    setNodes((current) => updateNode(current, move.id, {
+    setNodes((current) => applyLandSync(updateNode(current, move.id, {
       latitude: roundCoordinate(move.latitude),
       longitude: roundCoordinate(move.longitude),
-    }))
-  }, [moveToken])
+    })))
+  }, [moveToken, applyLandSync])
 
   useEffect(() => {
     if (!selectToken) return
@@ -821,6 +849,195 @@ export default function OrbatPanel() {
     setNodes((current) => applyLandSync(reparent(current, id, parentId)))
   }
 
+  const latest = useRef({})
+  latest.current = {
+    tab, sideId, gameId, record, nodes, baselineNodes, airBook, serverAir, recordKey, nodeTypes, nodesRecordKey,
+  }
+  const saveQueue = useRef(Promise.resolve())
+  const versionRef = useRef({})
+
+  const updateStoredRecord = (target, updater) => {
+    if (target.tab === 'standard') {
+      setStandardCatalog((current) => {
+        const row = current[target.sideId]
+        if (!row) return current
+        return { ...current, [target.sideId]: updater(row) }
+      })
+    } else {
+      setOrbats((current) => current.map((item) => (String(item.id) === String(target.id) ? updater(item) : item)))
+    }
+  }
+
+  /** Sends only the nodes that differ from the saved copy. Requests run one after another. */
+  const saveChanges = (nodeList, { automatic = false } = {}) => {
+    const snapshot = latest.current
+    if (!snapshot.record) return Promise.resolve(null)
+    const target = {
+      tab: snapshot.tab,
+      sideId: snapshot.sideId,
+      gameId: snapshot.gameId,
+      id: snapshot.record.id,
+      key: snapshot.recordKey,
+    }
+    const sentNodes = nodeList || snapshot.nodes
+    const sentAir = snapshot.airBook
+    const run = async () => {
+      const current = latest.current
+      const sameRecord = current.recordKey === target.key
+      // While another ORBAT is being opened, the local nodes can still belong to the previous one.
+      if (!sameRecord || current.nodesRecordKey !== target.key) return null
+      const baseNodes = current.baselineNodes
+      const changes = diffNodes(baseNodes, sentNodes)
+      const airChanged = target.tab === 'standard' && sameRecord && !sameValue(sentAir, current.serverAir)
+      const knownVersion = versionRef.current[target.key]
+      const version = knownVersion ?? current.record?.version ?? snapshot.record.version
+      if (!changes.length && !airChanged) {
+        if (automatic) setAutoSaveStatus('Saved')
+        return current.record
+      }
+      if (automatic) setAutoSaveStatus('Saving')
+      setSaveError('')
+      const body = { version, changes }
+      if (airChanged) {
+        body.air = sentAir
+        body.baseAir = current.serverAir
+        body.airChanged = true
+      }
+      try {
+        const result = target.tab === 'standard'
+          ? await api.patchStandardOrbat(target.sideId, body)
+          : await api.patchPlayingOrbat(target.gameId, target.id, body)
+        versionRef.current[target.key] = result.version
+        const changedNodes = result.changedNodes || []
+        const removedIds = result.removedIds || []
+        partialVersions.current.add(`${target.key}:${result.version}`)
+        updateStoredRecord(target, (row) => {
+          const merged = mergeNodeChanges(nodesOf(row.orbatJson), changedNodes, removedIds)
+          const metadata = airChanged && result.metadata ? result.metadata : row.metadata
+          return { ...row, version: result.version, orbatJson: { ...(row.orbatJson || {}), nodes: merged }, metadata }
+        })
+        if (latest.current.recordKey === target.key) {
+          // Keep edits made while the request was running; adopt saved values for nodes left unchanged.
+          const sentById = new Map(sentNodes.map((node) => [String(node.id), node]))
+          const responseById = new Map(changedNodes.map((node) => [String(node.id), node]))
+          setNodes((local) => {
+            const removed = new Set(removedIds.map(String))
+            const next = local
+              .filter((node) => !removed.has(String(node.id)))
+              .map((node) => {
+                const id = String(node.id)
+                const response = responseById.get(id)
+                const sent = sentById.get(id)
+                if (response && sent && sameValue(node, sent)) return response
+                return node
+              })
+            return applyLandSync(next)
+          })
+          if (airChanged) setAirBook((local) => (sameValue(local, sentAir) && result.metadata ? airFromMetadata(result.metadata) : local))
+        }
+        if (target.tab === 'playing') refreshSituation()
+        if (automatic) setAutoSaveStatus('Saved')
+        return result
+      } catch (error) {
+        const conflict = error?.code === 'CONFLICT' || /conflict|changed by someone/i.test(error?.message || '')
+        const message = conflict
+          ? (error?.message || 'Another user changed this node. Reload and try again.')
+          : (error?.message || 'The ORBAT could not be saved.')
+        setSaveError(message)
+        push(message, 'error')
+        if (automatic) setAutoSaveStatus('Save failed')
+        return null
+      }
+    }
+    const queued = saveQueue.current.then(run, run)
+    saveQueue.current = queued.catch(() => null)
+    return queued
+  }
+
+  useEffect(() => {
+    if (!autoSave || !(editable || airEditable) || !dirty || !record) return undefined
+    if (nodesRecordKey !== recordKey) return undefined
+    if (autoSaveStatus === 'Save failed') return undefined
+    const timer = setTimeout(() => {
+      saveChanges(undefined, { automatic: true })
+    }, 500)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSave, editable, dirty, nodes, airBook, record?.id, autoSaveStatus, nodesRecordKey, recordKey])
+
+  const failedNodes = useRef(null)
+  const failedAir = useRef(null)
+  useEffect(() => {
+    if (autoSaveStatus !== 'Save failed') {
+      failedNodes.current = nodes
+      failedAir.current = airBook
+      return
+    }
+    if (failedNodes.current !== nodes || failedAir.current !== airBook) setAutoSaveStatus('')
+  }, [nodes, airBook, autoSaveStatus])
+
+  useEffect(() => subscribeOrbatChanges((change) => {
+    const current = latest.current
+    const matches = change.kind === 'standard'
+      ? current.tab === 'standard' && String(change.sideId) === String(current.sideId)
+      : current.tab === 'playing' && String(change.id) === String(current.record?.id)
+    const visibleOther = change.kind === 'standard'
+      ? current.tab === 'standard' && String(change.sideId) !== String(current.sideId)
+      : current.tab === 'playing' && String(change.id) !== String(current.record?.id)
+
+    const target = change.kind === 'standard'
+      ? { tab: 'standard', sideId: String(change.sideId) }
+      : { tab: 'playing', id: change.id }
+
+    if (visibleOther) {
+      updateStoredRecord(target, (row) => {
+        if (change.version != null && row.version != null && change.version <= row.version) return row
+        return {
+          ...row,
+          version: change.version ?? row.version,
+          orbatJson: { ...(row.orbatJson || {}), nodes: mergeNodeChanges(nodesOf(row.orbatJson), change.changedNodes, change.removedIds) },
+          metadata: change.airChanged ? metadataWithAir(row.metadata || {}, change.air) : row.metadata,
+        }
+      })
+      return
+    }
+    if (!matches || !current.record) return
+    if (change.version != null && current.record.version != null && change.version <= current.record.version) return
+
+    const key = current.recordKey
+    versionRef.current[key] = change.version
+    partialVersions.current.add(`${key}:${change.version}`)
+    const previousSaved = new Map(current.baselineNodes.map((node) => [String(node.id), node]))
+    updateStoredRecord(target, (row) => ({
+      ...row,
+      version: change.version ?? row.version,
+      orbatJson: { ...(row.orbatJson || {}), nodes: mergeNodeChanges(nodesOf(row.orbatJson), change.changedNodes, change.removedIds) },
+      metadata: change.airChanged ? metadataWithAir(row.metadata || {}, change.air) : row.metadata,
+    }))
+    setNodes((local) => {
+      const localById = new Map(local.map((node) => [String(node.id), node]))
+      const removed = new Set((change.removedIds || []).map(String))
+      // A node edited locally and not yet saved keeps the local edit.
+      const accepted = (change.changedNodes || []).filter((node) => {
+        const id = String(node.id)
+        const localNode = localById.get(id)
+        const savedNode = previousSaved.get(id)
+        if (!localNode) return true
+        if (!savedNode) return sameValue(localNode, node)
+        return sameValue(localNode, savedNode) || sameValue(localNode, node)
+      })
+      const acceptedRemoved = [...removed].filter((id) => {
+        const localNode = localById.get(id)
+        const savedNode = previousSaved.get(id)
+        return !localNode || !savedNode || sameValue(localNode, savedNode)
+      })
+      return applyLandSync(mergeNodeChanges(local, accepted, acceptedRemoved))
+    })
+    if (change.airChanged && current.tab === 'standard') {
+      setAirBook((local) => (sameValue(local, current.serverAir) ? airFromMetadata({ std: { air: change.air } }) : local))
+    }
+  }), [])
+
   const save = async (metadata, nodeList) => {
     if (!record) return null
     setSaving(true)
@@ -838,6 +1055,7 @@ export default function OrbatPanel() {
       const message = `${illegal.name}: ${reason}`
       setSaveError(message)
       push(message, 'error')
+      setSaving(false)
       return null
     }
     try {
@@ -849,9 +1067,16 @@ export default function OrbatPanel() {
         } catch (error) {
           setSaveError(error.message)
           push(error.message, 'error')
+          setSaving(false)
           return null
         }
         nextMetadata = metadataWithAir(record.metadata || {}, airBook)
+      }
+      if (metadata?.status !== 'finalized') {
+        const saved = await saveChanges(savingNodes, { automatic: false })
+        setSaving(false)
+        if (saved) push('ORBAT saved.', 'success')
+        return saved
       }
       const body = { orbatJson: { ...(record.orbatJson || {}), nodes: savingNodes }, metadata: nextMetadata, version: record.version }
       const saved = tab === 'standard'
@@ -1058,6 +1283,23 @@ export default function OrbatPanel() {
     }
   }
 
+  const branchIds = useMemo(() => {
+    const entries = tab === 'standard' ? visibleStandardEntries : visiblePlayingEntries
+    const ids = []
+    entries.forEach((entry) => {
+      const list = entry.focused ? nodes : nodesOf(entry.record?.orbatJson)
+      const parents = new Set(list.map((node) => node.parentId).filter(Boolean).map(String))
+      list.forEach((node) => {
+        if (parents.has(String(node.id))) ids.push(node.id)
+      })
+    })
+    return ids
+  }, [tab, visibleStandardEntries, visiblePlayingEntries, nodes])
+  const anyBranchCollapsed = branchIds.some((id) => !expanded.has(id))
+  const toggleExpandAll = () => {
+    setExpanded(anyBranchCollapsed ? new Set(branchIds) : new Set())
+  }
+
   const menuNode = menu ? index.byId.get(menu.id) : null
   const closeMenu = () => setMenu(null)
   const markedHere = (id) => userByNode.has(id)
@@ -1072,7 +1314,7 @@ export default function OrbatPanel() {
         ? 'Choose A Game'
         : !orbats.length
           ? 'No playing ORBAT yet'
-          : !visibleOrbatIds.length
+          : !visibleOrbatIds.length && orbats.length > 1
             ? 'Select at least one side'
             : ''))
     : ''
@@ -1125,6 +1367,41 @@ export default function OrbatPanel() {
             }}
           />
         ) : null}
+        {record && canEdit && editMode ? (
+          <FormControlLabel
+            control={(
+              <Checkbox
+                size="small"
+                checked={autoSave}
+                onChange={(_, checked) => setAutoSave(checked)}
+                inputProps={{ 'aria-label': 'Auto Save' }}
+              />
+            )}
+            label="Auto Save"
+            sx={{
+              flexShrink: 0,
+              mr: 0.5,
+              mb: 0.5,
+              ml: 0,
+              gap: 0.25,
+              '& .MuiFormControlLabel-label': { fontSize: 12, fontWeight: 650, lineHeight: 1.2 },
+            }}
+          />
+        ) : null}
+        {autoSave && autoSaveStatus && editable ? (
+          <Typography variant="caption" color={autoSaveStatus === 'Save failed' ? 'error' : 'text.secondary'} sx={{ mb: 0.5 }}>
+            {autoSaveStatus}
+          </Typography>
+        ) : null}
+        <Box sx={{ flex: 1 }} />
+        <Box sx={{ mb: 0.5 }}>
+          <IconAction
+            label={anyBranchCollapsed ? 'Expand all' : 'Collapse all'}
+            icon={anyBranchCollapsed ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+            onClick={toggleExpandAll}
+            disabled={!branchIds.length}
+          />
+        </Box>
       </Stack>
 
       <>
@@ -1223,11 +1500,14 @@ export default function OrbatPanel() {
         <Alert severity="error" action={<IconAction label="Reload" icon={<RefreshOutlinedIcon fontSize="small" />} onClick={reload} />}>{saveError}</Alert>
       ) : null}
 
-      {record && tab === 'standard' && visibleSideIds.includes(sideId) && (dirty || (airEditable && airDirty)) ? (
+      {record && tab === 'standard' && visibleSideIds.includes(sideId) && (dirty || (airEditable && airDirty)) && !(autoSave && editable && autoSaveStatus !== 'Save failed') ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           {dirty || airDirty ? <Chip size="small" label="Unsaved" color="warning" /> : null}
           <Box sx={{ flex: 1 }} />
-          {editable || (airEditable && airDirty) ? (
+          {autoSave && editable && autoSaveStatus === 'Save failed' ? (
+            <IconAction label="Retry" icon={<RefreshOutlinedIcon fontSize="small" />} disabled={saving} onClick={() => { setAutoSaveStatus(''); saveChanges(undefined, { automatic: true }) }} />
+          ) : null}
+          {!autoSave && (editable || (airEditable && airDirty)) ? (
             <>
               <IconAction label="Discard" icon={<UndoIcon fontSize="small" />} disabled={!dirty || saving} onClick={resetDraft} />
               <IconAction label={saving ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={!dirty || saving} onClick={() => save(undefined)} />
@@ -1235,14 +1515,17 @@ export default function OrbatPanel() {
           ) : null}
         </Stack>
       ) : null}
-      {record && tab === 'playing' && visibleOrbatIds.includes(String(orbatId)) ? (
+      {record && tab === 'playing' && (visibleOrbatIds.includes(String(orbatId)) || (orbats.length <= 1 && !visibleOrbatIds.length)) ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <Typography variant="subtitle2" sx={{ minWidth: 0 }} noWrap>{record.name}</Typography>
           <Chip size="small" label={`v${record.version}`} variant="outlined" />
           <Chip size="small" label={status} color={status === 'finalized' ? 'success' : 'default'} />
-          {dirty ? <Chip size="small" label="Unsaved" color="warning" /> : null}
+          {dirty && !(autoSave && editable && autoSaveStatus !== 'Save failed') ? <Chip size="small" label="Unsaved" color="warning" /> : null}
           <Box sx={{ flex: 1 }} />
-          {editable ? (
+          {autoSave && editable && dirty && autoSaveStatus === 'Save failed' ? (
+            <IconAction label="Retry" icon={<RefreshOutlinedIcon fontSize="small" />} disabled={saving} onClick={() => { setAutoSaveStatus(''); saveChanges(undefined, { automatic: true }) }} />
+          ) : null}
+          {editable && !autoSave ? (
             <>
               <IconAction label="Discard" icon={<UndoIcon fontSize="small" />} disabled={!dirty || saving} onClick={resetDraft} />
               <IconAction label={saving ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={!dirty || saving} onClick={() => save(undefined)} />

@@ -102,6 +102,95 @@ export function visibleOrder(nodes, expanded) {
   return order
 }
 
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical)
+  if (value && typeof value === 'object') {
+    const next = {}
+    Object.keys(value).sort().forEach((key) => {
+      if (value[key] !== undefined) next[key] = canonical(value[key])
+    })
+    return next
+  }
+  return value
+}
+
+/** Compares node content regardless of object key order. */
 export function sameNodes(a, b) {
-  return JSON.stringify(a) === JSON.stringify(b)
+  return JSON.stringify(canonical(a ?? [])) === JSON.stringify(canonical(b ?? []))
+}
+
+export function sameValue(a, b) {
+  return JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null))
+}
+
+/**
+ * Builds the partial changes between the saved nodes and the current nodes.
+ * Each change carries the saved node so the server can detect a conflicting edit to the same node.
+ */
+export function diffNodes(saved, current) {
+  const before = new Map((saved || []).map((node) => [String(node.id), node]))
+  const after = new Map((current || []).map((node) => [String(node.id), node]))
+  const changes = []
+  const deleted = new Set()
+
+  const removedRoot = (node) => {
+    let parent = node.parentId
+    const seen = new Set()
+    while (parent != null && before.has(String(parent)) && !seen.has(String(parent))) {
+      if (!after.has(String(parent))) return true
+      seen.add(String(parent))
+      parent = before.get(String(parent)).parentId
+    }
+    return false
+  }
+
+  before.forEach((node, id) => {
+    if (after.has(id)) return
+    deleted.add(id)
+    if (removedRoot(node)) return
+    const subtree = (saved || []).filter((item) => descendantIds(saved, node.id).has(item.id) || String(item.id) === id)
+    changes.push({ op: 'delete', id: node.id, baseNode: node, baseNodes: subtree })
+  })
+
+  after.forEach((node, id) => {
+    const previous = before.get(id)
+    if (!previous) {
+      changes.push({ op: 'upsert', node })
+      return
+    }
+    if (sameValue(previous, node)) return
+    const parentChanged = String(previous.parentId ?? '') !== String(node.parentId ?? '')
+    const withoutParent = (item) => {
+      const copy = { ...item }
+      delete copy.parentId
+      return copy
+    }
+    if (parentChanged && sameValue(withoutParent(previous), withoutParent(node))) {
+      changes.push({ op: 'move', id: node.id, parentId: node.parentId, baseNode: previous })
+      return
+    }
+    changes.push({ op: 'upsert', node, baseNode: previous })
+  })
+  return changes
+}
+
+/** Applies changed nodes and removed ids to a node list, keeping the order of existing nodes. */
+export function mergeNodeChanges(nodes, changedNodes = [], removedIds = []) {
+  const removed = new Set((removedIds || []).map(String))
+  const incoming = new Map((changedNodes || []).map((node) => [String(node.id), node]))
+  const next = []
+  ;(nodes || []).forEach((node) => {
+    const id = String(node.id)
+    if (removed.has(id)) return
+    if (incoming.has(id)) {
+      next.push(incoming.get(id))
+      incoming.delete(id)
+    } else {
+      next.push(node)
+    }
+  })
+  incoming.forEach((node) => {
+    if (!removed.has(String(node.id))) next.push(node)
+  })
+  return next
 }

@@ -395,7 +395,7 @@ export function NodeFormDialog({
   return (
     <Dialog
       open={open && !picking}
-      keepMounted
+      keepMounted={picking}
       hideBackdrop={picking}
       onClose={(event, reason) => {
         if (picking && reason === 'escapeKeyDown') {
