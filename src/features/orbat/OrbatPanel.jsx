@@ -69,7 +69,8 @@ import {
 } from '../air/airModel'
 import { arsenalFromMetadata, emptyArsenal, promoteAirWeaponsToArsenal } from '../arsenal/arsenalModel'
 import { emptyLandBook, landFromMetadata } from '../land/landModel'
-import { syncLandRollups } from '../land/landPotential'
+import { fillMissingNodeResources, syncLandRollups } from '../land/landPotential'
+import { weaponsForService, forceServiceIdForBook } from '../arsenal/arsenalModel'
 import { emptyNavalBook, navalFromMetadata, syncNavalRollups } from '../naval/navalModel'
 
 function Caption({ children }) {
@@ -86,8 +87,8 @@ function statusOf(record) {
 
 /** Shares the row and wraps to the full width on a narrow panel. */
 const fieldGrow = {
-  flex: { xs: '1 1 100%', sm: '1 1 12rem' },
-  minWidth: { xs: '100%', sm: '12rem' },
+  flex: '1 1 12rem',
+  minWidth: 0,
   maxWidth: '100%',
   width: 'auto',
 }
@@ -196,6 +197,8 @@ export default function OrbatPanel() {
   const [navalBook, setNavalBook] = useState(emptyNavalBook)
   const [arsenalBook, setArsenalBook] = useState(emptyArsenal)
   const [landUnitTypeOptions, setLandUnitTypeOptions] = useState(EMPTY_LIST)
+  const [forceServices, setForceServices] = useState(EMPTY_LIST)
+  const [sideLandBooks, setSideLandBooks] = useState({})
   const [airViewNodeId, setAirViewNodeId] = useState(null)
   const [selectedId, setSelectedId] = useState(null)
   const [expanded, setExpanded] = useState(() => new Set())
@@ -206,9 +209,50 @@ export default function OrbatPanel() {
   const standard = sideId ? standardCatalog[sideId] : undefined
   const record = tab === 'standard' ? standard : orbats.find((item) => String(item.id) === orbatId) || null
   const serverNodes = useMemo(() => nodesOf(record?.orbatJson), [record])
+  const landBySide = useMemo(() => {
+    const next = { ...sideLandBooks }
+    if (tab === 'standard' && sideId && record) {
+      next[String(sideId)] = {
+        ...(next[String(sideId)] || {}),
+        land: landFromMetadata(record.metadata),
+        arsenal: arsenalFromMetadata(record.metadata),
+        naval: navalFromMetadata(record.metadata),
+      }
+    }
+    Object.entries(standardCatalog).forEach(([id, row]) => {
+      if (tab === 'standard' && String(id) === String(sideId)) return
+      if (!row?.metadata) return
+      next[String(id)] = {
+        land: landFromMetadata(row.metadata),
+        arsenal: arsenalFromMetadata(row.metadata),
+        naval: navalFromMetadata(row.metadata),
+      }
+    })
+    return next
+  }, [sideLandBooks, standardCatalog, tab, sideId, record])
+  const landWeaponsBySide = useMemo(() => {
+    const landServiceId = forceServiceIdForBook(forceServices, 'LAND')
+    const next = {}
+    Object.entries(landBySide).forEach(([id, books]) => {
+      next[id] = weaponsForService(books.arsenal, landServiceId)
+    })
+    return next
+  }, [landBySide, forceServices])
+  const prepareLandNodes = useCallback((list) => {
+    if (!nodeTypes.size) return list
+    const fallback = tab === 'standard' ? sideId : record?.sideId
+    const filled = fillMissingNodeResources(list, nodeTypes, forceServices, landBySide, fallback)
+    const fallbackBooks = landBySide[String(fallback ?? '')] || {}
+    const navalSynced = syncNavalRollups(filled, fallbackBooks.naval || navalFromMetadata(record?.metadata), fallbackBooks.arsenal, nodeTypes)
+    return syncLandRollups(navalSynced, fallbackBooks.land, fallbackBooks.arsenal, nodeTypes, {
+      forceServices,
+      landBySide,
+    })
+  }, [nodeTypes, forceServices, landBySide, tab, sideId, record])
+  const baselineNodes = useMemo(() => prepareLandNodes(serverNodes), [prepareLandNodes, serverNodes])
   const serverAir = useMemo(() => airFromMetadata(record?.metadata), [record])
   const airDirty = tab === 'standard' && JSON.stringify(airBook) !== JSON.stringify(serverAir)
-  const dirty = Boolean(record) && (!sameNodes(nodes, serverNodes) || airDirty)
+  const dirty = Boolean(record) && (!sameNodes(nodes, baselineNodes) || airDirty)
   const status = statusOf(record)
   const canRevise = tab === 'playing' && (canPlaying || canAlliance) && Boolean(record)
   const canEdit = tab === 'standard' ? canStandard && Boolean(record) : canRevise && status !== 'finalized'
@@ -274,6 +318,7 @@ export default function OrbatPanel() {
       .catch((error) => live && setLoadError(error?.message || 'The sides could not be loaded.'))
     soft(api.listNodeTypes(), (rows) => setNodeTypes(new Map(rows.map((type) => [type.id, type]))))
     soft(get('/unit-level-types'), (rows) => setUnitLevels(Array.isArray(rows) ? rows : []))
+    soft(listEnumChoices('force-service'), (rows) => setForceServices(Array.isArray(rows) ? rows : []))
     if (canMark) soft(api.listRoles(), (rows) => setRoles(rolesForAssignmentPicker(rows)))
     soft(get('/themes'), (rows) => setThemes(rows.map(asTheme)))
     if (hasFunctionality(functionalities, FunctionalityCodes.MANAGE_SCENARIO)) {
@@ -285,6 +330,27 @@ export default function OrbatPanel() {
       live = false
     }
   }, [boundSideId, canMark, functionalities, session?.me?.administeredSideId, sideScoped])
+
+  useEffect(() => {
+    let live = true
+    get('/sides')
+      .then(async (rows) => {
+        const countries = (Array.isArray(rows) ? rows : []).filter((side) => side.kind === 'side')
+        const entries = await Promise.all(countries.map(async (side) => {
+          const standard = await api.getStandardOrbat(side.id).catch(() => null)
+          return [String(side.id), {
+            land: landFromMetadata(standard?.metadata),
+            arsenal: arsenalFromMetadata(standard?.metadata),
+            naval: navalFromMetadata(standard?.metadata),
+          }]
+        }))
+        if (live) setSideLandBooks(Object.fromEntries(entries))
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
 
   useEffect(() => {
     let live = true
@@ -473,9 +539,7 @@ export default function OrbatPanel() {
     const { arsenal } = tab === 'standard'
       ? promoteAirWeaponsToArsenal(metadata)
       : { arsenal: emptyArsenal() }
-    const synced = tab === 'standard' && nodeTypes.size
-      ? syncNavalRollups(syncLandRollups(serverNodes, land, arsenal, nodeTypes), naval, arsenal, nodeTypes)
-      : serverNodes
+    const synced = nodeTypes.size ? prepareLandNodes(serverNodes) : serverNodes
     setNodes(synced)
     setAirBook(air)
     setLandBook(land)
@@ -486,6 +550,14 @@ export default function OrbatPanel() {
     setSaveError('')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recordVersion, nodeTypes])
+
+  useEffect(() => {
+    if (!nodeTypes.size || !record) return
+    setNodes((current) => {
+      const next = prepareLandNodes(current)
+      return sameNodes(next, current) ? current : next
+    })
+  }, [prepareLandNodes, nodeTypes, record])
   useEffect(() => {
     const roots = []
     if (tab === 'standard') {
@@ -524,10 +596,7 @@ export default function OrbatPanel() {
     setAirViewNodeId(id)
   }
 
-  const applyLandSync = useCallback((list) => {
-    if (tab !== 'standard') return list
-    return syncNavalRollups(syncLandRollups(list, landBook, arsenalBook, nodeTypes), navalBook, arsenalBook, nodeTypes)
-  }, [tab, landBook, navalBook, arsenalBook, nodeTypes])
+  const applyLandSync = useCallback((list) => prepareLandNodes(list), [prepareLandNodes])
 
   const resetDraft = () => {
     const land = landFromMetadata(record?.metadata)
@@ -1308,7 +1377,7 @@ export default function OrbatPanel() {
         anchorPosition={menu ? { top: menu.y, left: menu.x } : undefined}
       >
         {tab === 'standard' && isAirbase(menuNode) && (canEditAir || canStandard) ? (
-          <MenuItem onClick={() => { closeMenu(); openAirAllotment(menu.id) }}>Allot air resources…</MenuItem>
+          <MenuItem onClick={() => { closeMenu(); openAirAllotment(menu.id) }}>Allot Air Resources…</MenuItem>
         ) : null}
         {editable ? <MenuItem onClick={() => { closeMenu(); openAdd(menu.id) }}>Add Child</MenuItem> : null}
         {editable ? <MenuItem onClick={() => { closeMenu(); setDialog({ kind: 'edit', id: menu.id }) }}>Edit</MenuItem> : null}
@@ -1318,7 +1387,7 @@ export default function OrbatPanel() {
         {tab === 'playing' && editable && menuNode?.sourceNodeId ? (
           <MenuItem onClick={() => { closeMenu(); toggleHold(menu.id) }}>{menuNode.participationHeld ? 'Allow User' : 'Deactivate User'}</MenuItem>
         ) : null}
-        {!editable && !(tab === 'standard' && canMark) ? <MenuItem disabled>Read only</MenuItem> : null}
+        {!editable && !(tab === 'standard' && canMark) ? <MenuItem disabled>Read Only</MenuItem> : null}
       </Menu>
       <NodeFormDialog
         open={dialog?.kind === 'add' || dialog?.kind === 'edit'}
@@ -1339,6 +1408,10 @@ export default function OrbatPanel() {
         arsenalBook={arsenalBook}
         navalBook={navalBook}
         landUnitTypeOptions={landUnitTypeOptions}
+        forceServices={forceServices}
+        landBySide={landBySide}
+        landWeaponsBySide={landWeaponsBySide}
+        readOnly={!editable}
         levels={unitLevels}
         canAddEnum={hasFunctionality(functionalities, FunctionalityCodes.MANAGE_ENUMS)}
         sideId={sideId}

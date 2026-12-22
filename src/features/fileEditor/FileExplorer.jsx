@@ -117,7 +117,7 @@ export function FileExplorer({
         <Typography variant="subtitle2" noWrap sx={{ fontWeight: 700 }}>
           File Explorer
         </Typography>
-        <Tooltip title="Refresh directory">
+        <Tooltip title="Refresh Directory">
           <span>
             <IconButton size="small" onClick={onRefresh} disabled={loading}>
               <RefreshOutlinedIcon fontSize="small" />

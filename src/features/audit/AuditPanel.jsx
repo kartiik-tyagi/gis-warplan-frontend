@@ -146,7 +146,7 @@ export function AuditPanel() {
             type={numeric ? 'number' : 'text'}
             value={draft[name]}
             onChange={(event) => setDraft((current) => ({ ...current, [name]: event.target.value }))}
-            sx={{ width: { xs: '100%', sm: 150 }, minWidth: { sm: 140 } }}
+            sx={{ flex: '1 1 10rem', minWidth: 0, maxWidth: '100%', width: 'auto' }}
           />
         ))}
         <SearchSelect
@@ -160,8 +160,7 @@ export function AuditPanel() {
           }}
           getOptionLabel={(option) => option.name}
           getOptionValue={(option) => option.id}
-          fullWidth={false}
-          sx={{ flex: { xs: '1 1 100%', sm: '1 1 8rem' }, minWidth: { xs: '100%', sm: '8rem' }, maxWidth: '100%', width: 'auto' }}
+          sx={{ flex: '1 1 10rem', minWidth: 0, maxWidth: '100%', width: 'auto' }}
         />
         <IconAction type="submit" label="Filter" icon={<FilterAltOutlinedIcon fontSize="small" />} variant="contained" />
         <IconAction label="Clear" icon={<ClearOutlinedIcon fontSize="small" />} onClick={clear} />

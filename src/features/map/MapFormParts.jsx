@@ -31,14 +31,16 @@ export function Flag({ name, label, form, onChange }) {
 /** Equal-width cells sized by the panel, not the window: two per row, `wide` per row once the panel is wide. */
 export function FieldGrid({ wide = 4, children }) {
   return (
-    <Box sx={{ containerType: 'inline-size' }}>
+    <Box sx={{ containerType: 'inline-size', width: '100%', minWidth: 0 }}>
       <Box
         sx={{
           display: 'grid',
           gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
           gap: 1.5,
           alignItems: 'start',
-          '@container (max-width: 18rem)': { gridTemplateColumns: 'minmax(0, 1fr)' },
+          width: '100%',
+          '& > *': { width: '100%', minWidth: 0, maxWidth: '100%' },
+          '@container (max-width: 22rem)': { gridTemplateColumns: 'minmax(0, 1fr)' },
           '@container (min-width: 44rem)': { gridTemplateColumns: `repeat(${wide}, minmax(0, 1fr))` },
         }}
       >

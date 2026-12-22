@@ -15,7 +15,7 @@ import { EditorColumn, FormGrid } from '../../shared/ui/FormGrid'
 import { IconAction } from '../../shared/ui/IconAction'
 import { StandardDataHub } from '../../shared/ui/StandardDataHub'
 import { formModeTitle, StickyBack } from '../../shared/ui/StickyBack'
-import { WeaponPackageEditor } from '../../shared/ui/WeaponPackageEditor'
+import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
 import { FormTextField } from '../../shared/ui/FormTextField'
 import { numOrEmpty, parseNum } from '../../shared/ui/stdForm'
@@ -35,11 +35,17 @@ import { ServiceArsenalList } from '../arsenal/ArsenalPages'
 import { forceServiceIdForBook, weaponsForService } from '../arsenal/arsenalModel'
 import {
   assertUniqueResourceWeapons,
+  copyNodeResources,
+  defaultNodeResources,
   emptyLandBook,
+  normalizeNodeResources,
+  ownForcePotential,
   removeById,
-  uid,
+  resourceForNodeType,
   upsertById,
 } from './landModel'
+import { LandResourceFields } from './LandResourceFields'
+import { landUnitResourcesChecked } from '../admin/nodeTypeForm'
 
 /** Label of the enum choice with this id, or '' when it is not in the list. */
 function labelOfChoice(choices, id) {
@@ -86,9 +92,7 @@ function LandHub() {
   if (!sides) return <LoadingState label="Loading sides" />
 
   let createAction = null
-  if (tab === 'resources') {
-    createAction = <CreateAction label="Create Unit Resource" onClick={() => navigate(`/standard/land/resources/new?sideId=${sideId}`)} />
-  } else if (tab === 'operations') {
+  if (tab === 'operations') {
     createAction = <CreateAction label="Create Operation" onClick={() => navigate(`/standard/land/operations/new?sideId=${sideId}`)} />
   } else if (tab === 'categories') {
     createAction = <CreateAction label="Create Category" onClick={() => navigate(`/standard/land/categories/new?sideId=${sideId}`)} />
@@ -124,20 +128,26 @@ function LandSideBook({ sideId, tab, canEdit, onOpenResource, onOpenOperation, o
   const push = useToastStore((state) => state.push)
   const [orbat, setOrbat] = useState(undefined)
   const [land, setLand] = useState(emptyLandBook())
-  const [unitTypes, setUnitTypes] = useState(EMPTY_LIST)
+  const [nodeTypes, setNodeTypes] = useState(EMPTY_LIST)
+  const [forceServices, setForceServices] = useState(EMPTY_LIST)
+  const [arsenal, setArsenal] = useState({ weapons: [] })
   const [opTypes, setOpTypes] = useState(EMPTY_LIST)
 
   const reload = useCallback(async () => {
     try {
-      const [loaded, types, ops] = await Promise.all([
+      const [loaded, types, ops, services, arsenalLoaded] = await Promise.all([
         loadLandBook(sideId),
-        listEnumChoices('land-unit-type', sideId).catch(() => EMPTY_LIST),
+        get('/node-types').catch(() => EMPTY_LIST),
         listEnumChoices('land-operation-type', sideId).catch(() => EMPTY_LIST),
+        listEnumChoices('force-service').catch(() => EMPTY_LIST),
+        loadArsenalBook(sideId).catch(() => ({ arsenal: { weapons: [] } })),
       ])
       setOrbat(loaded.orbat)
       setLand(loaded.land)
-      setUnitTypes(types)
+      setNodeTypes(Array.isArray(types) ? types : EMPTY_LIST)
       setOpTypes(ops)
+      setForceServices(services)
+      setArsenal(arsenalLoaded.arsenal || { weapons: [] })
     } catch (error) {
       setOrbat(null)
       setLand(emptyLandBook())
@@ -179,16 +189,21 @@ function LandSideBook({ sideId, tab, canEdit, onOpenResource, onOpenOperation, o
   if (tab === 'resources') {
     return (
     <Stack spacing={0.75}>
-      {!land.unitResources.length ? <Typography variant="body2" color="text.secondary">No unit resource templates yet.</Typography> : null}
-      {sortAlpha(land.unitResources, (row) => labelOfChoice(unitTypes, row.unitTypeId) || 'Unit type').map((row) => (
-        <EntityCard
-          key={row.id}
-          title={labelOfChoice(unitTypes, row.unitTypeId) || 'Unit type'}
-          meta={row.resourcePotential != null ? `OLI/WEI ${row.resourcePotential}` : undefined}
-          onClick={() => onOpenResource(row.id)}
-          actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpenResource(row.id)} /> : null}
-        />
-      ))}
+      {!nodeTypes.some((type) => landUnitResourcesChecked(type, forceServices)) ? (
+        <Typography variant="body2" color="text.secondary">No land node types have land unit resources.</Typography>
+      ) : null}
+      {sortAlpha(nodeTypes.filter((type) => landUnitResourcesChecked(type, forceServices)), (type) => type.name).map((type) => {
+        const resources = resourceForNodeType(land, type.id)
+        return (
+          <EntityCard
+            key={type.id}
+            title={type.name}
+            meta={`Force Potential ${ownForcePotential(resources, arsenal)}`}
+            onClick={() => onOpenResource(type.id)}
+            actions={canEdit ? <IconAction label="Edit" icon={<EditOutlinedIcon fontSize="small" />} onClick={() => onOpenResource(type.id)} /> : null}
+          />
+        )
+      })}
     </Stack>
     )
   }
@@ -215,12 +230,12 @@ function ResourceEditor() {
   const sideId = searchParams.get('sideId') || ''
   const navigate = useNavigate()
   const push = useToastStore((state) => state.push)
-  const creating = id === 'new'
   const session = useSessionStore((state) => state.session)
-  const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
+  const canEdit = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_LAND)
   const [orbat, setOrbat] = useState(null)
   const [land, setLand] = useState(emptyLandBook())
-  const [unitTypes, setUnitTypes] = useState(EMPTY_LIST)
+  const [nodeTypes, setNodeTypes] = useState(EMPTY_LIST)
+  const [selectedTypeId, setSelectedTypeId] = useState('')
   const [landWeapons, setLandWeapons] = useState(EMPTY_LIST)
   const [arsenal, setArsenal] = useState({ weapons: [] })
   const [draft, setDraft] = useState(null)
@@ -233,32 +248,25 @@ function ResourceEditor() {
       try {
         const [loaded, types, arsenalLoaded, forceServices] = await Promise.all([
           loadLandBook(sideId),
-          listEnumChoices('land-unit-type', sideId),
+          get('/node-types'),
           loadArsenalBook(sideId),
           listEnumChoices('force-service').catch(() => EMPTY_LIST),
         ])
         if (!live) return
+        const available = sortAlpha(
+          (Array.isArray(types) ? types : []).filter((type) => landUnitResourcesChecked(type, forceServices)),
+          (type) => type.name,
+        )
+        const chosen = id && id !== 'new' && available.some((type) => String(type.id) === String(id))
+          ? available.find((type) => String(type.id) === String(id))
+          : available[0]
         setOrbat(loaded.orbat)
         setLand(loaded.land)
-        setUnitTypes(types)
+        setNodeTypes(available)
         setArsenal(arsenalLoaded.arsenal)
         setLandWeapons(weaponsForService(arsenalLoaded.arsenal, forceServiceIdForBook(forceServices, 'LAND')))
-        const existing = loaded.land.unitResources.find((row) => String(row.id) === String(id))
-        setDraft(existing || {
-          id: uid('res'),
-          unitTypeId: types[0]?.id || '',
-          detectionRange: null,
-          engagementRange: null,
-          speedDay: null,
-          speedNight: null,
-          frontage: null,
-          depth: null,
-          aVehicles: null,
-          bVehicles: null,
-          otherVehicles: null,
-          resourcePotential: 0,
-          weapons: [],
-        })
+        setSelectedTypeId(chosen ? String(chosen.id) : '')
+        setDraft(copyNodeResources(resourceForNodeType(loaded.land, chosen?.id || '')))
       } catch (error) {
         push(error?.message || 'Unit resource could not be loaded.', 'error')
         navigate('/standard/land')
@@ -269,25 +277,26 @@ function ResourceEditor() {
 
   if (!draft) return <LoadingState label="Loading unit resource" />
 
-  const set = (key, value) => {
-    setDraft((current) => ({ ...current, [key]: value }))
-    setErrors((current) => clearFieldError(current, key))
+  const chooseType = (nodeTypeId) => {
+    setSelectedTypeId(String(nodeTypeId))
+    setDraft(copyNodeResources(resourceForNodeType(land, nodeTypeId)))
+    setErrors({})
   }
 
   const save = async () => {
     const nextErrors = {}
-    if (!draft.unitTypeId) nextErrors.unitTypeId = requiredError('Land Unit Type')
+    if (!selectedTypeId) nextErrors.nodeTypeId = requiredError('Land Node Type')
     const nums = {
-      detectionRange: 'Detection Range',
-      engagementRange: 'Engagement Range',
-      speedDay: 'Speed Day',
-      speedNight: 'Speed Night',
-      frontage: 'Frontage',
-      depth: 'Depth',
+      detectionRangeM: 'Detection Range',
+      engagementRangeM: 'Engagement Range',
+      speedDayMps: 'Speed Day',
+      speedNightMps: 'Speed Night',
+      frontageM: 'Frontage',
+      depthM: 'Depth',
       aVehicles: 'A Vehicles',
       bVehicles: 'B Vehicles',
       otherVehicles: 'Other Vehicles',
-      resourcePotential: 'OLI/WEI',
+      forcePotentialExtra: 'Additional Force Potential',
     }
     Object.entries(nums).forEach(([key, label]) => {
       const value = draft[key]
@@ -295,9 +304,6 @@ function ResourceEditor() {
         nextErrors[key] = formError(`${label} must be zero or more.`)
       }
     })
-    const dup = land.unitResources.find((row) => String(row.unitTypeId) === String(draft.unitTypeId)
-      && String(row.id) !== String(draft.id))
-    if (dup) nextErrors.unitTypeId = formError('A resource template already exists for this land unit type.')
     try {
       assertUniqueResourceWeapons((draft.weapons || []).filter((w) => w.weaponId))
     } catch (error) {
@@ -310,26 +316,28 @@ function ResourceEditor() {
     }
     setBusy(true)
     try {
+      const existing = land.nodeTypeResources.find((row) => String(row.nodeTypeId) === String(selectedTypeId))
       const row = {
-        ...draft,
-        detectionRange: parseNum(draft.detectionRange),
-        engagementRange: parseNum(draft.engagementRange),
-        speedDay: parseNum(draft.speedDay),
-        speedNight: parseNum(draft.speedNight),
-        frontage: parseNum(draft.frontage),
-        depth: parseNum(draft.depth),
-        aVehicles: parseNum(draft.aVehicles),
-        bVehicles: parseNum(draft.bVehicles),
-        otherVehicles: parseNum(draft.otherVehicles),
-        resourcePotential: parseNum(draft.resourcePotential) ?? 0,
+        ...normalizeNodeResources(draft),
+        id: existing?.id || `ntr-${selectedTypeId}`,
+        nodeTypeId: Number(selectedTypeId),
         weapons: (draft.weapons || []).filter((w) => w.weaponId).map((w) => ({
           weaponId: w.weaponId,
-          quantity: parseNum(w.quantity) ?? 0,
+          quantity: parseNum(w.quantity) ?? 1,
         })),
       }
-      const next = { ...land, unitResources: upsertById(land.unitResources, row) }
-      await saveLandBook(sideId, next, orbat)
-      push(creating ? 'Unit resource created.' : 'Unit resource saved.', 'success')
+      delete row.resourcePotential
+      const next = {
+        ...land,
+        nodeTypeResources: [
+          ...land.nodeTypeResources.filter((item) => String(item.nodeTypeId) !== String(selectedTypeId)),
+          row,
+        ],
+      }
+      const saved = await saveLandBook(sideId, next, orbat)
+      setOrbat(saved.orbat)
+      setLand(saved.land)
+      push('Unit resource saved.', 'success')
       navigate(`/standard/land?tab=resources&sideId=${sideId}`)
     } catch (error) {
       push(error?.message || 'Unit resource could not be saved.', 'error')
@@ -341,12 +349,17 @@ function ResourceEditor() {
   const remove = async () => {
     setBusy(true)
     try {
-      const next = { ...land, unitResources: removeById(land.unitResources, draft.id) }
-      await saveLandBook(sideId, next, orbat)
-      push('Unit resource removed.', 'success')
-      navigate(`/standard/land?tab=resources&sideId=${sideId}`)
+      const next = {
+        ...land,
+        nodeTypeResources: land.nodeTypeResources.filter((item) => String(item.nodeTypeId) !== String(selectedTypeId)),
+      }
+      const saved = await saveLandBook(sideId, next, orbat)
+      setOrbat(saved.orbat)
+      setLand(saved.land)
+      setDraft(copyNodeResources(defaultNodeResources(selectedTypeId)))
+      push('Unit resource reset to default values.', 'success')
     } catch (error) {
-      push(error?.message || 'Unit resource could not be removed.', 'error')
+      push(error?.message || 'Unit resource could not be reset.', 'error')
     } finally {
       setBusy(false)
     }
@@ -355,56 +368,42 @@ function ResourceEditor() {
   return (
     <ExerciseLayout>
       <EditorColumn>
-        <StickyBack title={formModeTitle('Unit Resource', creating)} onClick={() => navigate(`/standard/land?tab=resources&sideId=${sideId}`)} disabled={busy} />
+        <StickyBack title={formModeTitle('Unit Resource', false)} onClick={() => navigate(`/standard/land?tab=resources&sideId=${sideId}`)} disabled={busy} />
         <FormErrorSummary errors={errors} />
-        <EnumChoiceField
-          listKey="land-unit-type"
+        <SearchSelect
           required
-          label="Land Unit Type"
-          options={unitTypes}
-          value={draft.unitTypeId || ''}
-          error={Boolean(errors.unitTypeId)}
-          helperText={errors.unitTypeId}
-          onChange={(unitTypeId) => set('unitTypeId', unitTypeId)}
-          canAdd={canAddEnum}
-          sideId={sideId}
-          onAdded={(created) => setUnitTypes((current) => (
-            current.some((row) => String(row.id) === String(created.id)) ? current : sortEnumChoices([...current, created])
-          ))}
+          size="small"
+          label="Land Node Type"
+          options={nodeTypes}
+          value={selectedTypeId}
+          error={Boolean(errors.nodeTypeId)}
+          disabled={!canEdit}
+          onChange={chooseType}
+          getOptionLabel={(type) => type.name}
+          getOptionValue={(type) => String(type.id)}
+          noOptionsText="No land node types have land unit resources."
         />
-        <FormGrid>
-          <FormTextField type="number" label="Detection Range" value={numOrEmpty(draft.detectionRange)} onChange={(e) => set('detectionRange', e.target.value)} fieldError={errors.detectionRange} />
-          <FormTextField type="number" label="Engagement Range" value={numOrEmpty(draft.engagementRange)} onChange={(e) => set('engagementRange', e.target.value)} fieldError={errors.engagementRange} />
-          <FormTextField type="number" label="Speed Day" value={numOrEmpty(draft.speedDay)} onChange={(e) => set('speedDay', e.target.value)} fieldError={errors.speedDay} />
-          <FormTextField type="number" label="Speed Night" value={numOrEmpty(draft.speedNight)} onChange={(e) => set('speedNight', e.target.value)} fieldError={errors.speedNight} />
-          <FormTextField type="number" label="Frontage" value={numOrEmpty(draft.frontage)} onChange={(e) => set('frontage', e.target.value)} fieldError={errors.frontage} />
-          <FormTextField type="number" label="Depth" value={numOrEmpty(draft.depth)} onChange={(e) => set('depth', e.target.value)} fieldError={errors.depth} />
-          <FormTextField type="number" label="A Vehicles" value={numOrEmpty(draft.aVehicles)} onChange={(e) => set('aVehicles', e.target.value)} fieldError={errors.aVehicles} />
-          <FormTextField type="number" label="B Vehicles" value={numOrEmpty(draft.bVehicles)} onChange={(e) => set('bVehicles', e.target.value)} fieldError={errors.bVehicles} />
-          <FormTextField type="number" label="Other Vehicles" value={numOrEmpty(draft.otherVehicles)} onChange={(e) => set('otherVehicles', e.target.value)} fieldError={errors.otherVehicles} />
-          <FormTextField
-            type="number"
-            label="OLI/WEI"
-            value={numOrEmpty(draft.resourcePotential)}
-            onChange={(e) => set('resourcePotential', e.target.value)}
-            fieldError={errors.resourcePotential}
-            inputProps={{ min: 0 }}
+        {selectedTypeId ? (
+          <LandResourceFields
+            value={draft}
+            onChange={(next) => {
+              setDraft(next)
+              setErrors({})
+            }}
+            landWeapons={landWeapons}
+            arsenal={arsenal}
+            disabled={!canEdit}
+            errors={errors}
           />
-        </FormGrid>
-        <WeaponPackageEditor
-          weapons={draft.weapons || []}
-          arsenalWeapons={landWeapons}
-          arsenal={arsenal}
-          basePotential={parseNum(draft.resourcePotential) ?? 0}
-          potentialLabel="OLI/WEI"
-          emptyHint="No LAND weapons yet."
-          onChange={(next) => set('weapons', next)}
-          onWarn={(message) => push(message, 'warning')}
-        />
-        <Stack direction="row" spacing={1}>
-          <IconAction label={busy ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy} onClick={save} />
-          {!creating ? <IconAction label="Delete" icon={<DeleteOutlinedIcon fontSize="small" />} disabled={busy} onClick={remove} /> : null}
-        </Stack>
+        ) : (
+          <Typography variant="body2" color="text.secondary">No land node types have land unit resources.</Typography>
+        )}
+        {canEdit && selectedTypeId ? (
+          <Stack direction="row" spacing={1}>
+            <IconAction label={busy ? 'Saving' : 'Save'} icon={<SaveOutlinedIcon fontSize="small" />} variant="contained" disabled={busy} onClick={save} />
+            <IconAction label="Reset To Defaults" icon={<DeleteOutlinedIcon fontSize="small" />} disabled={busy} onClick={remove} />
+          </Stack>
+        ) : null}
       </EditorColumn>
     </ExerciseLayout>
   )

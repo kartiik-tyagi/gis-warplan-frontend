@@ -132,7 +132,7 @@ export function UserMenu({ open = false, onOpenChange, buttonRef }) {
           }}
           sx={{ minHeight: 44 }}
         >
-          Change password
+          Change Password
         </MenuItem>
         <MenuItem
           onClick={() => {
@@ -141,7 +141,7 @@ export function UserMenu({ open = false, onOpenChange, buttonRef }) {
           }}
           sx={{ minHeight: 44 }}
         >
-          Sign out
+          Sign Out
         </MenuItem>
       </Menu>
       <Dialog open={themeOpen} onClose={themeBusy ? undefined : () => setThemeOpen(false)} fullWidth maxWidth="xs">
@@ -170,8 +170,8 @@ export function UserMenu({ open = false, onOpenChange, buttonRef }) {
       <Dialog open={passwordOpen} onClose={() => setPasswordOpen(false)} fullWidth maxWidth="xs">
         <DialogTitle>Change Password</DialogTitle>
         <DialogContent>
-          <TextField fullWidth margin="dense" type="password" label="Current Password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
-          <TextField fullWidth margin="dense" type="password" label="New Password" value={nextPassword} onChange={(event) => setNextPassword(event.target.value)} />
+          <TextField fullWidth size="small" margin="dense" type="password" label="Current Password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
+          <TextField fullWidth size="small" margin="dense" type="password" label="New Password" value={nextPassword} onChange={(event) => setNextPassword(event.target.value)} />
         </DialogContent>
         <DialogActions>
           <IconAction label="Cancel" icon={<CloseIcon fontSize="small" />} onClick={() => setPasswordOpen(false)} />

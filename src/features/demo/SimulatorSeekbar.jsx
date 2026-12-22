@@ -411,7 +411,7 @@ export function SimulatorSeekbar() {
               },
             }}
             fullWidth
-            sx={{ '& .MuiInputBase-root': { height: 32, fontSize: 12 } }}
+            sx={{ '& .MuiInputBase-root': { fontSize: 12 } }}
           />
         </Stack>
       </Popover>

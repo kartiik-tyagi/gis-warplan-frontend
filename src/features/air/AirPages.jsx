@@ -245,7 +245,7 @@ function HoldingsTab({ air, disabled, onSave }) {
   useEffect(() => setDraft(air), [air])
 
   return (
-    <Stack spacing={1.5} sx={{ maxWidth: 560 }}>
+    <Stack spacing={1.5} sx={{ width: '100%', maxWidth: 'none' }}>
       <QtyMatrix
         title="Aircraft holdings"
         rows={draft.aircraft.map((row) => {
@@ -397,7 +397,7 @@ function WeaponConfigTab({ air, disabled, onSave }) {
   }
 
   return (
-    <Stack spacing={1.25} sx={{ maxWidth: 560 }}>
+    <Stack spacing={1.25} sx={{ width: '100%', maxWidth: 'none' }}>
       <SearchSelect
         size="small"
         label="Aircraft"

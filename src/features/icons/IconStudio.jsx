@@ -1077,7 +1077,7 @@ export function IconStudio({ open, mode = 'create', directory = '', path = '', i
               </Stack>
 
               <Stack spacing={1.25}>
-                <Typography variant="subtitle2">{selected ? 'Selected shape' : 'Next shape'}</Typography>
+                <Typography variant="subtitle2">{selected ? 'Selected Shape' : 'Next Shape'}</Typography>
                 <PaintField label="Fill" value={fill} onChange={(value) => changePaint('fill', value)} />
                 <PaintField label="Stroke" value={stroke} onChange={(value) => changePaint('stroke', value)} />
                 <TextField

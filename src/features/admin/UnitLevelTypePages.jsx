@@ -99,7 +99,7 @@ export function UnitLevelTypeListPage() {
         <TextField label="Find A Level" value={query} onChange={(event) => setQuery(event.target.value)} fullWidth size="small" />
         {!rows.length ? (
           <Box sx={{ py: 6, px: 3, textAlign: 'center', border: 1, borderColor: 'divider', borderStyle: 'dashed', borderRadius: 2 }}>
-            <Typography variant="h6" sx={{ mb: 2 }}>No levels yet</Typography>
+            <Typography variant="h6" sx={{ mb: 2 }}>No Levels Yet</Typography>
             <CreateAction label="Create Level" onClick={openNew} />
           </Box>
         ) : !visible.length ? (
@@ -234,7 +234,7 @@ export function UnitLevelTypeEditorPage() {
 
   return (
     <ExerciseLayout>
-      <Stack spacing={2} sx={{ maxWidth: 560 }}>
+      <Stack spacing={2} sx={{ width: '100%', maxWidth: 'none' }}>
         <StickyBack title={formModeTitle(UNIT_LEVEL_TYPE_LABEL, isNew)} onClick={back} disabled={busy} />
         <FormErrorSummary errors={errors} message={banner} />
         <TextField

@@ -392,8 +392,7 @@ export function GameAdminPanel() {
         disabled={!scenarios.length}
         getOptionLabel={(item) => `${item.name}${item.active ? ' · Active' : ''}`}
         getOptionValue={(item) => item.id}
-        fullWidth={false}
-        sx={{ flex: { xs: '1 1 100%', sm: '1 1 14rem' }, minWidth: { xs: '100%', sm: '14rem' }, maxWidth: '100%', width: 'auto' }}
+        sx={{ width: '100%', maxWidth: 'none', minWidth: 0 }}
       />
       <ExerciseCrud
         key={scenarioId}

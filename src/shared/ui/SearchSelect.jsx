@@ -43,7 +43,7 @@ export function SearchSelect({
   disabled = false,
   error = false,
   helperText,
-  size = 'medium',
+  size = 'small',
   fullWidth = true,
   placeholder,
   sx,
@@ -56,6 +56,7 @@ export function SearchSelect({
   action,
   optionSx,
   sort = true,
+  getOptionTrailing,
   'aria-label': ariaLabel,
 }) {
   const labelOf = (option) => {
@@ -173,6 +174,9 @@ export function SearchSelect({
       }}
       renderOption={(props, option, state) => {
         const { key, ...rest } = props
+        const trailing = getOptionTrailing && !option.__action && !option.__empty && !option.__orphan
+          ? getOptionTrailing(option)
+          : ''
         return (
           <li
             key={key}
@@ -198,11 +202,20 @@ export function SearchSelect({
             }}
             style={option.__action
               ? { ...rest.style, display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, borderBottom: '1px solid rgba(127, 127, 127, 0.35)' }
-              : rest.style}
+              : trailing
+                ? { ...rest.style, display: 'flex', alignItems: 'center', gap: 12 }
+                : rest.style}
           >
             {option.__action ? <AddIcon fontSize="small" /> : null}
             {multiple && !option.__action ? <Checkbox size="small" checked={state.selected} tabIndex={-1} sx={{ mr: 0.75, p: 0.5 }} /> : null}
-            {labelOf(option)}
+            <span style={trailing ? { flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' } : undefined}>
+              {labelOf(option)}
+            </span>
+            {trailing ? (
+              <span style={{ marginLeft: 'auto', flexShrink: 0, opacity: 0.7, fontVariantNumeric: 'tabular-nums' }}>
+                {trailing}
+              </span>
+            ) : null}
           </li>
         )
       }}

@@ -5,11 +5,9 @@ import { get } from '../api/http'
 import { sortAlpha } from '../lib/alphaSort'
 import { EMPTY_LIST } from '../lib/empty'
 import { useToastStore } from '../../features/feedback/useToastStore'
-import { EnumSelect } from './EnumSelect'
 import { EnumValueFields } from './EnumValueFields'
 import { SearchSelect } from './SearchSelect'
 import { initialAttrs, needsRoles, validateEnumWrite } from './enumForm'
-import { SHORT_ENUM_LIMIT } from './stdForm'
 import { LoadingState } from './LoadingState'
 
 /**
@@ -49,8 +47,6 @@ export function EnumChoiceField({
   const [attrs, setAttrs] = useState({})
   const [errors, setErrors] = useState({})
   const [banner, setBanner] = useState('')
-  const useMenu = !multiple && options.length <= SHORT_ENUM_LIMIT
-  const Control = useMenu ? EnumSelect : SearchSelect
   const sideLocked = Boolean(sideId)
 
   useEffect(() => {
@@ -149,7 +145,7 @@ export function EnumChoiceField({
 
   return (
     <>
-      <Control
+      <SearchSelect
         size={size}
         label={label}
         options={options}
@@ -164,7 +160,6 @@ export function EnumChoiceField({
         error={error}
         helperText={helperText}
         noOptionsText={noOptionsText}
-        onCreate={canAdd ? ask : undefined}
         action={canAdd ? { label: 'Create…', onSelect: ask } : undefined}
       />
       <Dialog open={open} onClose={close} fullWidth maxWidth="sm">

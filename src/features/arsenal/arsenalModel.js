@@ -194,5 +194,10 @@ export function weaponDependents(air, land, weaponId) {
       if (same(w.weaponId, weaponId)) dependents.push(`Land unit resource ${row.unitType || row.id}`)
     })
   })
+  ;(land?.nodeTypeResources || []).forEach((row) => {
+    ;(row.weapons || []).forEach((w) => {
+      if (same(w.weaponId, weaponId)) dependents.push(`Land unit resource for node type ${row.nodeTypeId}`)
+    })
+  })
   return dependents
 }

@@ -4,7 +4,6 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
-import { SECTION_ROUTE } from '../auth/access'
 import { useSections } from '../../features/session/useSections'
 import { titleCase } from '../lib/titleCase'
 
@@ -26,7 +25,7 @@ function groupByKicker(sections) {
  * Dock-only sections (e.g. ORBAT) are listed too.
  */
 export function SectionSwitcher({ currentId, title }) {
-  const { sections, select } = useSections()
+  const { sections, select, isSelected } = useSections()
   const [anchor, setAnchor] = useState(null)
   const groups = useMemo(() => groupByKicker(sections), [sections])
   const [openKickers, setOpenKickers] = useState(() => new Set())
@@ -136,11 +135,11 @@ export function SectionSwitcher({ currentId, title }) {
                 {group.items.map((section) => (
                   <MenuItem
                     key={section.id}
-                    selected={section.id === currentId}
+                    selected={section.id === currentId || isSelected(section.id)}
                     onClick={() => choose(section.id)}
                     sx={{ width: 'fit-content', maxWidth: 'calc(100% - 16px)', mx: 1, my: 0.25, pl: 1.5, borderRadius: 1, fontSize: 14, lineHeight: '18px', minHeight: 34 }}
                   >
-                    <ListItemIcon sx={{ color: section.id === currentId ? 'primary.main' : 'text.secondary' }}>
+                    <ListItemIcon sx={{ color: section.id === currentId || isSelected(section.id) ? 'primary.main' : 'text.secondary' }}>
                       {section.viewOnly
                         ? <VisibilityOutlinedIcon fontSize="small" />
                         : <EditOutlinedIcon fontSize="small" />}
@@ -149,11 +148,6 @@ export function SectionSwitcher({ currentId, title }) {
                       primary={titleCase(section.label)}
                       slotProps={{ primary: { sx: { fontSize: 14, lineHeight: '18px' } } }}
                     />
-                    {!SECTION_ROUTE[section.id] ? (
-                      <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-                        Dock
-                      </Typography>
-                    ) : null}
                   </MenuItem>
                 ))}
               </Collapse>

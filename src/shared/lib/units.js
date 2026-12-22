@@ -70,6 +70,41 @@ export function fromMps(mps, unit) {
   return formatSpeed(shown)
 }
 
+/** Distance units offered on land resource forms. Backend always stores metres. */
+export const DISTANCE_UNITS = Object.freeze([
+  { id: 'M', label: 'Metres' },
+  { id: 'KM', label: 'Kilometres' },
+  { id: 'MI', label: 'Miles' },
+  { id: 'NMI', label: 'Nautical Miles' },
+])
+
+export const DEFAULT_DISTANCE_UNIT = 'KM'
+
+const METRES_PER_DISTANCE_UNIT = Object.freeze({
+  M: 1,
+  KM: 1000,
+  MI: 1609.344,
+  NMI: 1852,
+})
+
+export function distanceUnitOrDefault(unit) {
+  return DISTANCE_UNITS.some((item) => item.id === unit) ? unit : DEFAULT_DISTANCE_UNIT
+}
+
+export function toMetres(value, unit) {
+  if (value === '' || value == null) return null
+  const number = Number(value)
+  if (!Number.isFinite(number)) return null
+  return number * METRES_PER_DISTANCE_UNIT[distanceUnitOrDefault(unit)]
+}
+
+export function fromMetres(metres, unit) {
+  if (metres === '' || metres == null) return ''
+  const number = Number(metres)
+  if (!Number.isFinite(number)) return ''
+  return trimNumber(number / METRES_PER_DISTANCE_UNIT[distanceUnitOrDefault(unit)])
+}
+
 export function metresToKm(metres) {
   if (metres === '' || metres == null) return ''
   const number = Number(metres)

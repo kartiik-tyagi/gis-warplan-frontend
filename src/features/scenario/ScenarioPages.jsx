@@ -576,7 +576,7 @@ function ScenarioDetails() {
           getOptionLabel={(item) => item.name}
           getOptionValue={(item) => String(item.id)}
           noOptionsText="No scenarios"
-          sx={{ maxWidth: 360 }}
+          sx={{ width: '100%', maxWidth: 'none' }}
         />
       )}
       {!scenarioId ? (

@@ -65,16 +65,20 @@ export default function LoginPage() {
   const picture = data.loginBackgroundUrl || data.backgroundImage
   return (
     <Box
-      sx={(theme) => ({
-        height: '100%',
+      sx={{
+        position: 'fixed',
+        inset: 0,
+        width: '100vw',
+        height: '100dvh',
         display: 'flex',
         flexDirection: 'column',
         color: 'text.primary',
         bgcolor: picture ? 'transparent' : 'background.default',
         backgroundImage: picture ? `url(${picture})` : 'none',
-        backgroundSize: 'cover',
+        backgroundSize: '100% 100%',
+        backgroundRepeat: 'no-repeat',
         backgroundPosition: 'center',
-      })}
+      }}
     >
       <Box
         sx={{

@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
@@ -183,7 +183,7 @@ export function EnumValuesPage() {
         {!rows.length ? (
           <Box sx={{ py: 6, px: 3, textAlign: 'center', border: 1, borderColor: 'divider', borderStyle: 'dashed', borderRadius: 2 }}>
             <Typography variant="h6" sx={{ mb: 2 }}>
-              No choices yet
+              No Choices Yet
             </Typography>
             <CreateAction label="Create Value" onClick={openNew} />
           </Box>
@@ -333,7 +333,7 @@ export function EnumEditorPage() {
 
   return (
     <ExerciseLayout>
-      <Stack spacing={2.5} sx={{ maxWidth: 560 }}>
+      <Stack spacing={2.5} sx={{ width: '100%', maxWidth: 'none' }}>
         {stickyBack(back, busy, formModeTitle(meta.label, isNew))}
         {banner ? <Alert severity="error">{banner}</Alert> : null}
         <EnumValueFields

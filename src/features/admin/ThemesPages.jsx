@@ -228,7 +228,7 @@ function ThemeEditor() {
   if (!ready) return <LoadingState label="Opening theme" />
 
   return (
-    <Stack spacing={2.5} sx={{ maxWidth: 560 }}>
+    <Stack spacing={2.5} sx={{ width: '100%', maxWidth: 'none' }}>
       <FormErrorSummary errors={errors} message={message} />
       <StickyBack title={formModeTitle('Theme', isNew)} onClick={() => navigate('/standard/themes')} disabled={busy || busyDelete} />
       {!isNew ? (

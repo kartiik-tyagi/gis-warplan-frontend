@@ -41,6 +41,21 @@ function validateLevel({ name, minLevel, maxLevel }) {
 }
 
 /**
+ * Text shown at the right of each Level option.
+ * Uses the minimum level number.
+ */
+function levelOptionNumber(row) {
+  if (row?.minLevel == null || row.minLevel === '') return ''
+  return String(row.minLevel)
+
+  // Alternative: the depth range shown on the Unit Level Type list.
+  // To use it, comment out the return above and uncomment the lines below.
+  // return row.maxLevel != null
+  //   ? `Depth ${row.maxLevel}–${row.minLevel}`
+  //   : `Depth 1–${row.minLevel}`
+}
+
+/**
  * Unit Level Type dropdown. Create appears when the user has Manage enums.
  * The create form matches the Unit Level Type editor: name, sides, services, min, max.
  */
@@ -158,6 +173,7 @@ export function UnitLevelChoiceField({
         noOptionsText={noOptionsText}
         getOptionLabel={(row) => row.name || row.label}
         getOptionValue={(row) => String(row.id)}
+        getOptionTrailing={levelOptionNumber}
         action={canAdd ? { label: 'Create…', onSelect: ask } : undefined}
       />
       <Dialog open={open} onClose={close} fullWidth maxWidth="sm">

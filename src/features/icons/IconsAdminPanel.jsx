@@ -48,7 +48,7 @@ const KINDS = [
 const SLOTS = [
   { id: 'logo', label: 'Logo', accept: '.svg,.png' },
   { id: 'favicon', label: 'Favicon', accept: '.svg,.png' },
-  { id: 'login-background', label: 'Login picture', accept: '.svg,.png,.jpg,.jpeg,.webp' },
+  { id: 'login-background', label: 'Login Picture', accept: '.svg,.png,.jpg,.jpeg,.webp' },
 ]
 
 function folderKey(shared, sideId, kind) {

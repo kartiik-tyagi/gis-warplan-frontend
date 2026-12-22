@@ -42,6 +42,7 @@ import { EMPTY_LIST } from '../../shared/lib/empty'
 import { logger } from '../../shared/lib/logger'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
+import { FormGrid, FormRow } from '../../shared/ui/FormGrid'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { SelectionBar } from '../../shared/ui/SelectionBar'
 import { useToastStore } from '../feedback/useToastStore'
@@ -900,7 +901,7 @@ function LayerList() {
                 value={bulkEdit[name]}
                 onChange={(event) => setBulkEdit((current) => ({ ...current, [name]: event.target.value }))}
               >
-                <MenuItem value="">No change</MenuItem>
+                <MenuItem value="">No Change</MenuItem>
                 <MenuItem value="true">On</MenuItem>
                 <MenuItem value="false">Off</MenuItem>
               </TextField>
@@ -966,10 +967,8 @@ function LayerFields({ form, errors, change, servers, isNew }) {
           helperText={errors.gisServerId || undefined}
           getOptionLabel={(server) => server.name || server.code}
           getOptionValue={(server) => server.id}
-          fullWidth={false}
-          sx={{ width: { xs: '100%', sm: 260 } }}
         />
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+        <FormRow>
           {LAYER_TEXT.map(([name, label]) => (
             <Field
               key={name}
@@ -980,11 +979,11 @@ function LayerFields({ form, errors, change, servers, isNew }) {
               errors={errors}
               onChange={change}
               sx={name === 'wmsLayers' || name === 'attribution' || name === 'cqlFilter' || name === 'viewParams' || name === 'sideIds'
-                ? { flex: '1 1 100%', minWidth: '100%' }
-                : { flex: { xs: '1 1 100%', sm: '1 1 10rem' }, minWidth: { xs: '100%', sm: '10rem' }, maxWidth: '100%', width: 'auto' }}
+                ? { gridColumn: '1 / -1' }
+                : undefined}
             />
           ))}
-        </Stack>
+        </FormRow>
       </Stack>
       <SectionLabel>Display</SectionLabel>
       <FieldGrid>
@@ -1265,7 +1264,7 @@ function ViewDefaultsTab() {
     <Stack spacing={1.75}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'baseline', flexWrap: 'wrap' }}>
         <Typography variant="subtitle1" sx={{ fontWeight: 650, letterSpacing: '-0.01em' }}>
-          Home view
+          Home View
         </Typography>
       </Stack>
       {message ? <Alert severity="error">{message}</Alert> : null}
@@ -1292,7 +1291,7 @@ function ViewDefaultsTab() {
             <Divider />
             <Box>
               <SectionLabel>Zoom</SectionLabel>
-              <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
+              <FormGrid columns={3}>
                 {VIEW_ZOOM.map(([name, label]) => (
                   <Field
                     key={name}
@@ -1302,24 +1301,23 @@ function ViewDefaultsTab() {
                     form={form}
                     errors={errors}
                     onChange={change}
-                    sx={{ flex: { xs: '1 1 calc(50% - 0.5rem)', sm: '1 1 7.5rem' }, minWidth: { xs: 'calc(50% - 0.5rem)', sm: '7.5rem' }, maxWidth: '100%', width: 'auto' }}
                   />
                 ))}
-              </Stack>
+              </FormGrid>
             </Box>
             <Divider />
             <Box>
               <SectionLabel>Coordinate System</SectionLabel>
-              <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                <Field name="dataCrs" label="Data CRS" form={form} errors={errors} onChange={change} sx={{ width: { xs: '100%', sm: 160 } }} />
-                <Field name="viewCrs" label="Map CRS" form={form} errors={errors} onChange={change} sx={{ width: { xs: '100%', sm: 160 } }} />
-              </Stack>
+              <FormGrid columns={2}>
+                <Field name="dataCrs" label="Data CRS" form={form} errors={errors} onChange={change} />
+                <Field name="viewCrs" label="Map CRS" form={form} errors={errors} onChange={change} />
+              </FormGrid>
             </Box>
             <Divider />
             <Box>
               <SectionLabel>Height And Depth</SectionLabel>
               <Stack spacing={1.25}>
-                <Stack direction="row" spacing={1.25} useFlexGap sx={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                <FormGrid columns={2}>
                   <SearchSelect
                     size="small"
                     label="Elevation layer"
@@ -1329,11 +1327,9 @@ function ViewDefaultsTab() {
                     onChange={(id) => change('elevationLayerId', id)}
                     getOptionLabel={(layer) => layer.label || layer.code}
                     getOptionValue={(layer) => layer.id}
-                    fullWidth={false}
-                    sx={{ width: { xs: '100%', sm: 240 } }}
                   />
-                  <Field name="elevationAttribute" label="Elevation property" form={form} errors={errors} onChange={change} sx={{ width: { xs: '100%', sm: 180 } }} />
-                </Stack>
+                  <Field name="elevationAttribute" label="Elevation property" form={form} errors={errors} onChange={change} />
+                </FormGrid>
                 <Flag name="elevationPositiveUp" label="Positive value is land height" form={form} onChange={change} />
                 <Typography variant="caption" color="text.secondary">
                   The elevation layer is the default DEM for radar and SAGW preview. Saving checks that the layer is a raster coverage with height samples.
@@ -1370,8 +1366,6 @@ function ViewDefaultsTab() {
                 helperText={errors.defaultGisServerId || undefined}
                 getOptionLabel={(server) => server.name || server.code}
                 getOptionValue={(server) => server.id}
-                fullWidth={false}
-                sx={{ width: { xs: '100%', sm: 280 } }}
               />
             </Box>
           </Stack>
@@ -1404,7 +1398,7 @@ export function MapServersPage() {
   const navigate = useNavigate()
   return (
     <ExerciseLayout actions={<CreateAction label="Create Server" onClick={() => navigate('/map/servers/new')} />}>
-      <Stack spacing={3} sx={{ maxWidth: 920 }}>
+      <Stack spacing={3} sx={{ width: '100%', maxWidth: 'none' }}>
         <ServerList />
         <ViewDefaultsTab />
       </Stack>

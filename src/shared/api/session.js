@@ -156,7 +156,7 @@ export function profileFromMe(me, sides) {
     id: String(me.userId),
     title: me.name,
     role: roles.join(', ') || 'User',
-    service: side?.name || (admin ? 'Exercise control' : ''),
+    service: side?.name || (admin ? 'Exercise Controller' : ''),
     avatarUrl: '',
     iconPath: me.iconPath || '',
   }

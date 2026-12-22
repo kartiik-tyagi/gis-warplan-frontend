@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box, ButtonBase, IconButton } from '@mui/material'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
+import { titleCase } from '../lib/titleCase'
 
 const ARROW = 28
 
@@ -21,7 +22,8 @@ const faceSx = {
  * Category tabs that page by whole labels.
  * A label is never clipped, and selecting a tab that is already on screen does not move the row.
  */
-export function PagedTabBar({ tabs = [], value, onChange, height = 40, divider = true }) {
+export function PagedTabBar({ tabs = [], value, onChange, height = 40, divider = true, preserveLabelCase = false }) {
+  const tabLabel = (label) => (preserveLabelCase || typeof label !== 'string' ? label : titleCase(label))
   const containerRef = useRef(null)
   const measureRef = useRef(null)
   const [width, setWidth] = useState(0)
@@ -99,7 +101,7 @@ export function PagedTabBar({ tabs = [], value, onChange, height = 40, divider =
       >
         {tabs.map((tab) => (
           <Box key={tab.id} component="span" sx={{ ...faceSx, height }}>
-            {tab.label}
+            {tabLabel(tab.label)}
             {tab.end || null}
           </Box>
         ))}
@@ -139,7 +141,7 @@ export function PagedTabBar({ tabs = [], value, onChange, height = 40, divider =
                 '&:hover': { color: 'text.primary', bgcolor: 'action.hover' },
               }}
             >
-              {tab.label}
+              {tabLabel(tab.label)}
               {tab.end || null}
             </ButtonBase>
           )

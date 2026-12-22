@@ -109,7 +109,7 @@ export function AirAllotmentPanel({ node, air, editable, onChange, onBack }) {
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
         <IconAction label="Back to tree" icon={<ArrowBackIcon fontSize="small" />} onClick={onBack} />
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography variant="subtitle2" noWrap>Air resources</Typography>
+          <Typography variant="subtitle2" noWrap>Air Resources</Typography>
           <Typography variant="caption" color="text.secondary" noWrap>{node.name}</Typography>
         </Box>
       </Stack>

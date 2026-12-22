@@ -101,7 +101,7 @@ export function ExerciseLayout({
         </Box>
       ) : null}
       <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', ...scrollbarSx }}>
-        <Box sx={{ maxWidth: 1100, mx: 'auto', px: { xs: 2, sm: 3 }, py: 1.5 }}>
+        <Box sx={{ width: '100%', maxWidth: 'none', minWidth: 0, containerType: 'inline-size', px: { xs: 1.5, sm: 2 }, py: 1.5 }}>
           {children}
         </Box>
       </Box>

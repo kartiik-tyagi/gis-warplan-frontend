@@ -72,7 +72,22 @@ export function createAppTheme(themeConfig) {
         },
       },
       MuiButton: {
-        styleOverrides: { root: { minHeight: 40, textTransform: 'none', fontWeight: themeConfig.fontWeightMedium, fontFamily: themeConfig.fontFamily } },
+        styleOverrides: { root: { minHeight: 40, textTransform: 'capitalize', fontWeight: themeConfig.fontWeightMedium, fontFamily: themeConfig.fontFamily } },
+      },
+      MuiDialogTitle: {
+        styleOverrides: { root: { textTransform: 'capitalize' } },
+      },
+      MuiTab: {
+        styleOverrides: { root: { textTransform: 'capitalize' } },
+      },
+      MuiFormControlLabel: {
+        styleOverrides: { label: { textTransform: 'capitalize' } },
+      },
+      MuiTextField: {
+        defaultProps: { size: 'small' },
+      },
+      MuiSelect: {
+        defaultProps: { size: 'small' },
       },
       MuiIconButton: {
         styleOverrides: { root: { minHeight: 40, minWidth: 40 } },
@@ -87,8 +102,10 @@ export function createAppTheme(themeConfig) {
             lineHeight: 1.2,
           },
           outlined: {
+            textTransform: 'capitalize',
+            transform: 'translate(14px, 4px) scale(0.75)',
             '&.MuiInputLabel-shrink': {
-              transform: 'translate(14px, 7px) scale(0.75)',
+              transform: 'translate(14px, 4px) scale(0.75)',
               backgroundColor: 'transparent',
               padding: 0,
               marginLeft: 0,
@@ -105,29 +122,25 @@ export function createAppTheme(themeConfig) {
         styleOverrides: { root: { color: themeConfig.textSecondary } },
       },
       MuiFormControl: {
+        defaultProps: { size: 'small' },
         styleOverrides: {
           root: {
-            '&:has(> .MuiInputLabel-shrink) .MuiOutlinedInput-root:not(.MuiOutlinedInput-multiline):not(.MuiAutocomplete-inputRoot) .MuiOutlinedInput-input': {
-              paddingTop: 26,
-              paddingBottom: 8,
-            },
-            '&:has(> .MuiInputLabel-shrink) .MuiOutlinedInput-root.MuiInputBase-sizeSmall:not(.MuiOutlinedInput-multiline):not(.MuiAutocomplete-inputRoot) .MuiOutlinedInput-input': {
+            // The label stays inside the outline at the top, whether the field is empty or filled.
+            '&:has(> .MuiInputLabel-root) .MuiOutlinedInput-root:not(.MuiOutlinedInput-multiline):not(.MuiAutocomplete-inputRoot) .MuiOutlinedInput-input': {
               paddingTop: 20,
               paddingBottom: 4,
             },
-            '&:has(> .MuiInputLabel-shrink) .MuiOutlinedInput-multiline': {
-              paddingTop: 26,
-              paddingBottom: 8,
-            },
-            '&:has(> .MuiInputLabel-shrink) .MuiOutlinedInput-multiline.MuiInputBase-sizeSmall': {
+            '&:has(> .MuiInputLabel-root) .MuiOutlinedInput-multiline': {
               paddingTop: 20,
               paddingBottom: 6,
             },
-            '&:has(> .MuiInputLabel-shrink) .MuiAutocomplete-inputRoot': {
-              paddingTop: 26,
-            },
-            '&:has(> .MuiInputLabel-shrink) .MuiAutocomplete-inputRoot.MuiInputBase-sizeSmall': {
+            '&:has(> .MuiInputLabel-root) .MuiAutocomplete-inputRoot': {
               paddingTop: 20,
+              paddingBottom: 4,
+            },
+            '&:has(> .MuiInputLabel-root) .MuiSelect-select': {
+              paddingTop: 20,
+              paddingBottom: 4,
             },
           },
         },
@@ -137,9 +150,47 @@ export function createAppTheme(themeConfig) {
       },
       MuiOutlinedInput: {
         styleOverrides: {
-          root: { color: themeConfig.textPrimary, backgroundColor: 'transparent' },
+          root: {
+            color: themeConfig.textPrimary,
+            backgroundColor: 'transparent',
+            '&:not(.MuiOutlinedInput-multiline):not(.MuiAutocomplete-inputRoot)': {
+              height: 48,
+              minHeight: 48,
+            },
+            '&.MuiAutocomplete-inputRoot': {
+              minHeight: 48,
+            },
+            // Keep the selected dropdown text below the label that sits inside the field,
+            // matching the spacing of ordinary text fields.
+            '&.MuiInputBase-sizeSmall.MuiAutocomplete-inputRoot': {
+              '.MuiFormControl-root:has(> .MuiInputLabel-root) &': {
+                paddingTop: 20,
+                paddingBottom: 0,
+              },
+            },
+            '.MuiFormControl-root:has(> .MuiInputLabel-root) &.MuiAutocomplete-inputRoot': {
+              paddingTop: 20,
+              paddingBottom: 0,
+            },
+          },
           notchedOutline: { borderColor: themeConfig.divider },
           input: { '&::placeholder': { color: themeConfig.textDisabled, opacity: 1 } },
+          inputSizeSmall: {
+            paddingTop: 12,
+            paddingBottom: 12,
+          },
+        },
+      },
+      MuiAutocomplete: {
+        defaultProps: { size: 'small' },
+        styleOverrides: {
+          tag: {
+            height: 24,
+            margin: 2,
+          },
+          inputRoot: {
+            minHeight: 48,
+          },
         },
       },
       MuiAlert: {

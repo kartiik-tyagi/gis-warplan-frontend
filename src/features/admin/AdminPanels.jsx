@@ -313,7 +313,7 @@ function UserEditor() {
   const apex = user?.name === 'APEX'
 
   return (
-    <Stack spacing={2.5} sx={{ maxWidth: 640 }}>
+    <Stack spacing={2.5} sx={{ width: '100%', maxWidth: 'none' }}>
       <StickyBack title={formModeTitle('User', isNew)} onClick={() => navigate('/access/users')} disabled={busy} />
       <FormErrorSummary errors={errors} />
       {isNew ? (
@@ -536,7 +536,7 @@ function RoleEditor() {
   }
 
   return (
-    <Stack spacing={2.5} sx={{ maxWidth: 720 }}>
+    <Stack spacing={2.5} sx={{ width: '100%', maxWidth: 'none' }}>
       <StickyBack title={formModeTitle('Role', isNew)} onClick={() => navigate('/access/roles')} disabled={busy} />
       <FormErrorSummary errors={errors} />
       <FormTextField label="Role Name" value={name} onChange={(event) => setName(event.target.value)} fullWidth required fieldError={errors.name} />

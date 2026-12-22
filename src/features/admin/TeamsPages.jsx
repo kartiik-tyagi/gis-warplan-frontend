@@ -305,7 +305,7 @@ function TeamEditor() {
   if (!ready) return <LoadingState label="Opening side" />
 
   return (
-    <Stack spacing={2.5} sx={{ maxWidth: 560 }}>
+    <Stack spacing={2.5} sx={{ width: '100%', maxWidth: 'none' }}>
       <FormErrorSummary errors={errors} message={message} />
       <StickyBack title={formModeTitle('Side', isNew)} onClick={() => navigate('/standard/teams')} disabled={busy || busyDelete} />
       <FormTextField label="Name" value={name} onChange={(event) => setName(event.target.value)} fullWidth required fieldError={errors.name} />

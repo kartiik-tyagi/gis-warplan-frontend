@@ -19,14 +19,16 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import MenuIcon from '@mui/icons-material/Menu'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { useSections } from '../../features/session/useSections'
+import { titleCase } from '../lib/titleCase'
 import { NavIcon } from './navIcons'
 import { scrollbarSx } from './scrollbar'
 
 function ItemButton({ section, selected, expanded, onSelect, placement }) {
+  const label = titleCase(section.label)
   const button = (
     <ListItemButton
       selected={selected}
-      aria-label={section.label}
+      aria-label={label}
       aria-pressed={selected}
       onClick={() => onSelect(section.id)}
       sx={{
@@ -48,12 +50,12 @@ function ItemButton({ section, selected, expanded, onSelect, placement }) {
       >
         <NavIcon name={section.icon} />
       </ListItemIcon>
-      {expanded ? <ListItemText primary={section.label} slotProps={{ primary: { variant: 'body2', noWrap: true } }} /> : null}
+      {expanded ? <ListItemText primary={label} slotProps={{ primary: { variant: 'body2', noWrap: true } }} /> : null}
     </ListItemButton>
   )
   if (expanded) return button
   return (
-    <Tooltip title={section.label} placement={placement}>
+    <Tooltip title={label} placement={placement}>
       {button}
     </Tooltip>
   )
@@ -72,7 +74,7 @@ function groupSections(sections) {
   return groups
 }
 
-function PopupMenuGroups({ sections, sectionId, onSelect }) {
+function PopupMenuGroups({ sections, sectionId, isSelected, onSelect }) {
   const groups = useMemo(() => groupSections(sections), [sections])
   const [openGroups, setOpenGroups] = useState(() => new Set())
 
@@ -130,7 +132,7 @@ function PopupMenuGroups({ sections, sectionId, onSelect }) {
             {expanded ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
           </ListItemIcon>
           <ListItemText
-            primary={group.header}
+            primary={titleCase(group.header)}
             slotProps={{ primary: { sx: { fontSize: 14, lineHeight: '18px', fontWeight: 600 } } }}
           />
         </ListItemButton>
@@ -140,16 +142,16 @@ function PopupMenuGroups({ sections, sectionId, onSelect }) {
             {group.items.map((section) => (
               <MenuItem
                 key={section.id}
-                selected={section.id === sectionId}
+                selected={section.id === sectionId || isSelected(section.id)}
                 onClick={() => onSelect(section.id)}
                 sx={{ width: 'fit-content', maxWidth: 'calc(100% - 16px)', mx: 1, my: 0.25, pl: 1.5, borderRadius: 1, fontSize: 14, lineHeight: '18px', minHeight: 34 }}
               >
-                <ListItemIcon sx={{ color: section.id === sectionId ? 'primary.main' : 'text.secondary' }}>
+                <ListItemIcon sx={{ color: section.id === sectionId || isSelected(section.id) ? 'primary.main' : 'text.secondary' }}>
                   {section.viewOnly
                     ? <VisibilityOutlinedIcon fontSize="small" />
                     : <EditOutlinedIcon fontSize="small" />}
                 </ListItemIcon>
-                {section.label}
+                {titleCase(section.label)}
               </MenuItem>
             ))}
           </Box>
@@ -160,7 +162,7 @@ function PopupMenuGroups({ sections, sectionId, onSelect }) {
 }
 
 export function ApplicationMenu({ presentation = 'rail', expanded = false, onExpandedChange, onHide, edge = 'start' }) {
-  const { sections, sectionId, select } = useSections()
+  const { sections, sectionId, isSelected, select } = useSections()
   const [anchor, setAnchor] = useState(null)
 
   if (presentation === 'menu') {
@@ -168,7 +170,7 @@ export function ApplicationMenu({ presentation = 'rail', expanded = false, onExp
       <>
         <Tooltip title="Application Menu">
           <IconButton
-            aria-label="Application menu"
+            aria-label="Application Menu"
             aria-haspopup="menu"
             aria-expanded={Boolean(anchor)}
             onClick={(event) => setAnchor(event.currentTarget)}
@@ -201,6 +203,7 @@ export function ApplicationMenu({ presentation = 'rail', expanded = false, onExp
           <PopupMenuGroups
             sections={sections}
             sectionId={sectionId}
+            isSelected={isSelected}
             onSelect={(id) => {
               select(id)
               setAnchor(null)
@@ -231,11 +234,11 @@ export function ApplicationMenu({ presentation = 'rail', expanded = false, onExp
         }}
       >
         {sections.map((section) => {
-          const selected = section.id === sectionId
+          const selected = section.id === sectionId || isSelected(section.id)
           if (presentation === 'icons') {
             return (
-              <Tooltip key={section.id} title={section.label}>
-                <IconButton aria-label={section.label} aria-pressed={selected} color={selected ? 'primary' : 'default'} onClick={() => select(section.id)}>
+              <Tooltip key={section.id} title={titleCase(section.label)}>
+                <IconButton aria-label={titleCase(section.label)} aria-pressed={selected} color={selected ? 'primary' : 'default'} onClick={() => select(section.id)}>
                   <NavIcon name={section.icon} />
                 </IconButton>
               </Tooltip>
@@ -255,13 +258,13 @@ export function ApplicationMenu({ presentation = 'rail', expanded = false, onExp
                 borderColor: selected ? 'primary.main' : 'transparent',
               }}
             >
-              {section.label}
+              {titleCase(section.label)}
             </Button>
           )
         })}
         {onHide ? (
-          <Tooltip title="Hide application menu">
-            <IconButton aria-label="Hide application menu" onClick={onHide} sx={{ ml: 'auto' }}>
+          <Tooltip title="Hide Application Menu">
+            <IconButton aria-label="Hide Application Menu" onClick={onHide} sx={{ ml: 'auto' }}>
               <CloseIcon fontSize="small" />
             </IconButton>
           </Tooltip>
@@ -291,8 +294,8 @@ export function ApplicationMenu({ presentation = 'rail', expanded = false, onExp
     >
       <Box sx={{ display: 'flex', justifyContent: expanded ? 'flex-end' : 'center', flexShrink: 0 }}>
         {onHide ? (
-          <Tooltip title="Hide application menu">
-            <IconButton aria-label="Hide application menu" onClick={onHide}>
+          <Tooltip title="Hide Application Menu">
+            <IconButton aria-label="Hide Application Menu" onClick={onHide}>
               <CloseIcon fontSize="small" />
             </IconButton>
           </Tooltip>
@@ -311,7 +314,7 @@ export function ApplicationMenu({ presentation = 'rail', expanded = false, onExp
           <ItemButton
             key={section.id}
             section={section}
-            selected={section.id === sectionId}
+            selected={section.id === sectionId || isSelected(section.id)}
             expanded={expanded}
             onSelect={select}
             placement={edge === 'end' ? 'left' : 'right'}

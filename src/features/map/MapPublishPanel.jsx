@@ -34,6 +34,7 @@ import { EntityCard } from '../../shared/ui/EntityCard'
 import { IconAction } from '../../shared/ui/IconAction'
 import { LoadingState } from '../../shared/ui/LoadingState'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
+import { FormGrid, FormRow } from '../../shared/ui/FormGrid'
 import { del, get, post, postForm, put } from '../../shared/api/http'
 import { sortAlpha } from '../../shared/lib/alphaSort'
 import { EMPTY_LIST } from '../../shared/lib/empty'
@@ -71,7 +72,9 @@ const IMPORT_PAGE_SIZE = 40
 /** Equal flex width for GIS server dropdown and Search — keep natural small-field height so labels float. */
 const IMPORT_TOOL_FIELD_SX = {
   flex: '1 1 160px',
-  minWidth: { xs: '100%', sm: 160 },
+  minWidth: 0,
+  maxWidth: '100%',
+  width: 'auto',
 }
 
 function ImportPropToggles({ value, onChange }) {
@@ -356,8 +359,6 @@ export function MapPublishPage() {
                   options={servers}
                   getOptionLabel={(item) => item.name || item.code}
                   getOptionValue={(item) => item.id}
-                  fullWidth={false}
-                  sx={{ width: { xs: '100%', sm: 260 } }}
                 />
                 <Button variant="outlined" component="label" startIcon={<CloudUploadOutlinedIcon />}>
                   Add files
@@ -371,9 +372,9 @@ export function MapPublishPage() {
             {step === 1 ? (
               <Stack spacing={1.25}>
                 {items.map((item, index) => (
-                  <Stack key={item.clientKey} direction={{ xs: 'column', md: 'row' }} spacing={1} sx={{ alignItems: { md: 'center' } }}>
-                    <TextField size="small" label="File" value={item.fileName} disabled sx={{ flex: 1, minWidth: 0 }} />
-                    <TextField size="small" label="Type" value={item.sourceType} disabled sx={{ width: 120, flexShrink: 0 }} />
+                  <FormRow key={item.clientKey}>
+                    <TextField size="small" label="File" value={item.fileName} disabled fullWidth />
+                    <TextField size="small" label="Type" value={item.sourceType} disabled fullWidth />
                     <TextField
                       size="small"
                       label="Layer Name"
@@ -383,9 +384,9 @@ export function MapPublishPage() {
                         next[index] = { ...item, targetLayerName: event.target.value, title: event.target.value }
                         setItems(next)
                       }}
-                      sx={{ width: { xs: '100%', md: 200 }, flexShrink: 0 }}
+                      fullWidth
                     />
-                  </Stack>
+                  </FormRow>
                 ))}
                 <Stack direction="row" spacing={1}>
                   <Button onClick={() => setStep(0)}>Back</Button>
@@ -400,8 +401,8 @@ export function MapPublishPage() {
                   <Chip key={name} label={`${name}: ${count}`} sx={{ mr: 1 }} />
                 ))}
                 {items.map((item, index) => (
-                  <Stack key={item.clientKey} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                    <TextField size="small" label="Layer" value={item.targetLayerName} disabled sx={{ flex: 1, minWidth: 0 }} />
+                  <FormRow key={item.clientKey}>
+                    <TextField size="small" label="Layer" value={item.targetLayerName} disabled fullWidth />
                     <TextField
                       size="small"
                       label="Group"
@@ -411,9 +412,9 @@ export function MapPublishPage() {
                         next[index] = { ...item, groupCode: event.target.value.trim() }
                         setItems(next)
                       }}
-                      sx={{ width: 148, flexShrink: 0 }}
+                      fullWidth
                     />
-                  </Stack>
+                  </FormRow>
                 ))}
                 <Stack direction="row" spacing={1}>
                   <Button onClick={() => setStep(1)}>Back</Button>
@@ -516,10 +517,8 @@ export function MapPublishPage() {
               options={servers}
               getOptionLabel={(item) => item.name || item.code}
               getOptionValue={(item) => item.id}
-              fullWidth={false}
-              sx={{ width: { xs: '100%', sm: 260 } }}
             />
-            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+            <FormRow>
               {['host', 'port', 'database', 'schema', 'username', 'password', 'storeName'].map((name) => (
                 <TextField
                   key={name}
@@ -528,10 +527,10 @@ export function MapPublishPage() {
                   label={name}
                   value={postgis[name]}
                   onChange={(event) => setPostgis((current) => ({ ...current, [name]: event.target.value }))}
-                  sx={{ width: name === 'port' ? 96 : name === 'host' || name === 'database' ? 180 : 148 }}
+                  fullWidth
                 />
               ))}
-            </Stack>
+            </FormRow>
             <TextField
               size="small"
               label="Tables"
@@ -539,9 +538,10 @@ export function MapPublishPage() {
               onChange={(event) => setPostgis((current) => ({ ...current, tables: event.target.value }))}
               multiline
               minRows={3}
-              sx={{ maxWidth: 520 }}
+              fullWidth
+              sx={{ width: '100%', maxWidth: 'none' }}
             />
-            <TextField size="small" label="Workspace" value={workspace} onChange={(event) => setWorkspace(event.target.value)} sx={{ width: 160 }} />
+            <TextField size="small" label="Workspace" value={workspace} onChange={(event) => setWorkspace(event.target.value)} fullWidth />
             <Button variant="contained" disabled={busy || !serverId || !postgis.database || !postgis.tables.trim()} onClick={publishPostgis}>
               Publish tables
             </Button>
@@ -652,7 +652,7 @@ function GroupCombo({ value, onChange, options, disabled, label = 'Group', sx })
       disabled={disabled}
       options={options}
       value={selected}
-      sx={[{ width: 148, minWidth: 120, maxWidth: 180, flexShrink: 0 }, sx]}
+      sx={[{ width: '100%', minWidth: 0, maxWidth: '100%' }, sx]}
       filterOptions={(items, params) => {
         const filtered = groupFilter(items, params)
         const typed = params.inputValue.trim()
@@ -973,7 +973,7 @@ export function MapImportPage() {
                           onChange={(group) => patchSelected(name, { group })}
                           options={appGroups}
                           label="Add to group"
-                          sx={{ width: 240, maxWidth: '100%' }}
+                          sx={{ width: '100%', maxWidth: '100%' }}
                         />
                       ) : null}
                       <ImportPropToggles
@@ -1024,7 +1024,7 @@ export function MapImportPage() {
                 value={importEdit[name]}
                 onChange={(event) => setImportEdit((current) => ({ ...current, [name]: event.target.value }))}
               >
-                <MenuItem value="">No change</MenuItem>
+                <MenuItem value="">No Change</MenuItem>
                 <MenuItem value="true">On</MenuItem>
                 <MenuItem value="false">Off</MenuItem>
               </TextField>
@@ -1269,11 +1269,9 @@ export function MapLayerGroupEditorPage() {
               helperText={errors.gisServerId || undefined}
               getOptionLabel={(item) => item.name || item.code}
               getOptionValue={(item) => item.id}
-              fullWidth={false}
-              sx={{ width: { xs: '100%', sm: 260 } }}
             />
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} useFlexGap>
-              <Field name="label" label="Label" required form={form} errors={errors} onChange={change} sx={{ flex: '2 1 14rem' }} />
+            <FormRow>
+              <Field name="label" label="Label" required form={form} errors={errors} onChange={change} />
               <Field
                 name="code"
                 label="Code"
@@ -1281,7 +1279,6 @@ export function MapLayerGroupEditorPage() {
                 form={form}
                 errors={errors}
                 onChange={(name, value) => { setCodeTouched(true); change(name, value) }}
-                sx={{ flex: '1 1 10rem' }}
               />
               <Field
                 name="sortOrder"
@@ -1292,7 +1289,6 @@ export function MapLayerGroupEditorPage() {
                 onChange={change}
                 placeholder=""
                 slotProps={{ inputLabel: { shrink: true } }}
-                sx={{ flex: '1 1 9rem' }}
               />
               <Field
                 name="sideIds"
@@ -1300,9 +1296,8 @@ export function MapLayerGroupEditorPage() {
                 form={form}
                 errors={errors}
                 onChange={change}
-                sx={{ flex: '1 1 12rem' }}
               />
-            </Stack>
+            </FormRow>
           </Stack>
         </Box>
         <Box>
@@ -1451,7 +1446,7 @@ export function MapStylesPage() {
     <ExerciseLayout>
       <Stack spacing={1.5}>
         {Object.keys(errors).length ? <Alert severity="error">Fix The Highlighted Fields Before Saving.</Alert> : null}
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'center' } }}>
+        <FormGrid columns={2}>
           <SearchSelect
             size="small"
             label="GIS Server"
@@ -1460,14 +1455,12 @@ export function MapStylesPage() {
             options={servers}
             getOptionLabel={(item) => item.name || item.code}
             getOptionValue={(item) => item.id}
-            fullWidth={false}
             error={Boolean(errors.serverId)}
             helperText={errors.serverId}
-            sx={{ width: { xs: '100%', sm: 220 }, flexShrink: 0 }}
           />
-          <TextField size="small" label="Style Name" value={name} onChange={(event) => { setName(event.target.value); setErrors((current) => ({ ...current, name: undefined })) }} error={Boolean(errors.name)} helperText={errors.name} sx={{ width: { xs: '100%', sm: 200 } }} />
-        </Stack>
-        <TextField size="small" label="SLD XML" value={sldXml} onChange={(event) => { setSldXml(event.target.value); setErrors((current) => ({ ...current, sldXml: undefined })) }} error={Boolean(errors.sldXml)} helperText={errors.sldXml} multiline minRows={8} sx={{ maxWidth: 640 }} />
+          <TextField size="small" label="Style Name" value={name} onChange={(event) => { setName(event.target.value); setErrors((current) => ({ ...current, name: undefined })) }} error={Boolean(errors.name)} helperText={errors.name} fullWidth />
+        </FormGrid>
+        <TextField size="small" label="SLD XML" value={sldXml} onChange={(event) => { setSldXml(event.target.value); setErrors((current) => ({ ...current, sldXml: undefined })) }} error={Boolean(errors.sldXml)} helperText={errors.sldXml} multiline minRows={8} fullWidth sx={{ width: '100%', maxWidth: 'none' }} />
         <Button variant="contained" disabled={busy} onClick={upload}>Upload SLD</Button>
         <Typography variant="overline">Uploaded Styles</Typography>
         {styles.map((style) => (

@@ -28,6 +28,10 @@ import { FormErrorSummary } from '../../shared/ui/FormErrorSummary'
 import { FORM_FIX_MESSAGE, requiredError } from '../../shared/lib/formErrors'
 import { allowedChildren, fieldsOf, parentsForType, placementReason } from './nodeRules'
 import { submarinePotentialOf, surfacePotentialOf } from '../naval/navalModel'
+import { LandResourceFields } from '../land/LandResourceFields'
+import { copyNodeResources, resourceForNodeType } from '../land/landModel'
+import { syncLandRollups, typeHasLandResources } from '../land/landPotential'
+import { weaponsForService, forceServiceIdForBook } from '../arsenal/arsenalModel'
 
 const ROLLUP_KEYS = new Set(['rollup_a_vehicles', 'rollup_b_vehicles', 'rollup_other_vehicles'])
 const LOCATION_KEYS = new Set(['latitude', 'longitude', 'location_name'])
@@ -60,6 +64,7 @@ function renderAttributeField({
   surfaceClasses,
   submarineClasses,
   navalPotential,
+  landPotential,
 }) {
   if (field.key === 'land_unit_type') {
     return (
@@ -123,11 +128,12 @@ function renderAttributeField({
       />
     )
   }
-  const autoPotential = field.key === 'potential' && navalPotential != null
+  const autoPotential = field.key === 'potential' && (navalPotential != null || landPotential != null)
   const rollupOnly = ROLLUP_KEYS.has(field.key)
   const derived = autoPotential || rollupOnly
   let displayValue = values[field.key] ?? ''
   if (field.key === 'potential' && navalPotential != null) displayValue = navalPotential
+  if (field.key === 'potential' && landPotential != null) displayValue = landPotential
   if (rollupOnly && displayValue === '') displayValue = 0
   return (
     <TextField
@@ -174,6 +180,10 @@ export function NodeFormDialog({
   onLandUnitTypeAdded,
   onClose,
   onSubmit,
+  forceServices = [],
+  landBySide = {},
+  landWeaponsBySide = {},
+  readOnly = false,
 }) {
   const scopeSideId = homeSideId ?? parent?.homeSideId ?? sideId
   const choices = useMemo(() => {
@@ -191,6 +201,7 @@ export function NodeFormDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [tab, setTab] = useState(0)
+  const [resources, setResources] = useState(null)
   const type = types.find((item) => String(item.id) === String(typeId)) || null
   const editSide = Boolean(side)
 
@@ -217,6 +228,15 @@ export function NodeFormDialog({
       setParentChoice('')
     }
     setValues(next)
+    const resourceSide = String((initial || preset)?.homeSideId ?? scopeSideId ?? '')
+    const storedResources = (initial || preset)?.landResources
+    if (storedResources && typeof storedResources === 'object') {
+      setResources(copyNodeResources(storedResources))
+    } else if (start) {
+      setResources(copyNodeResources(resourceForNodeType(landBySide[resourceSide]?.land, start.id)))
+    } else {
+      setResources(null)
+    }
     setError('')
     setTab(0)
   }, [open, initial, preset, presetTypeId, parent, choices, types, chooseParent, nodes, suggestedParentId, side, scopeSideId, levels])
@@ -256,6 +276,7 @@ export function NodeFormDialog({
         if (!field.required) return
         if (ROLLUP_KEYS.has(field.key)) return
         if (field.key === 'potential' && (type.code === 'NAVAL_SURFACE' || type.code === 'NAVAL_SUBMARINE')) return
+        if (field.key === 'potential' && typeHasLandResources(type, forceServices)) return
         const raw = values[field.key]
         if (raw === '' || raw == null) missing.push(requiredError(fieldLabel(field)))
       })
@@ -266,6 +287,9 @@ export function NodeFormDialog({
       return
     }
     const node = { ...values, name: String(values.name).trim(), nodeTypeId: type.id, iconPath: iconPath || null }
+    if (typeHasLandResources(type, forceServices) && resources) {
+      node.landResources = copyNodeResources(resources)
+    }
     fieldsOf(type).forEach((field) => {
       const raw = node[field.key]
       if (field.key === 'latitude' || field.key === 'longitude') {
@@ -303,6 +327,30 @@ export function NodeFormDialog({
     : type?.code === 'NAVAL_SUBMARINE'
       ? submarinePotentialOf(values, navalBook, arsenalBook)
       : null
+  const resourceSideKey = String(values.homeSideId ?? initial?.homeSideId ?? scopeSideId ?? '')
+  const resourceBooks = landBySide[resourceSideKey] || { land: null, arsenal: arsenalBook }
+  let landPotentialPreview = null
+  if (typeHasLandResources(type, forceServices)) {
+    const previewId = initial?.id || '__preview__'
+    const previewNode = {
+      ...(initial || {}),
+      id: previewId,
+      nodeTypeId: type.id,
+      parentId: initial?.parentId ?? parent?.id ?? null,
+      homeSideId: initial?.homeSideId ?? scopeSideId,
+      landResources: resources,
+    }
+    const previewNodes = initial
+      ? nodes.map((node) => (String(node.id) === String(initial.id) ? { ...node, ...previewNode } : node))
+      : [...nodes, previewNode]
+    const typesById = new Map(types.map((item) => [item.id, item]))
+    types.forEach((item) => typesById.set(String(item.id), item))
+    const synced = syncLandRollups(previewNodes, resourceBooks.land, resourceBooks.arsenal, typesById, {
+      forceServices,
+      landBySide,
+    })
+    landPotentialPreview = synced.find((node) => String(node.id) === String(previewId))?.potential ?? 0
+  }
   const surfaceClasses = (navalBook?.surfaceClasses || []).map((row) => ({ code: row.id, label: row.name }))
   const submarineClasses = (navalBook?.submarineClasses || []).map((row) => ({ code: row.id, label: row.name }))
   const fieldProps = {
@@ -315,8 +363,10 @@ export function NodeFormDialog({
     surfaceClasses,
     submarineClasses,
     navalPotential,
+    landPotential: landPotentialPreview,
   }
   const showAdvanced = advancedFields.length > 0 || locationInAdvanced
+  const showResources = typeHasLandResources(type, forceServices)
 
   const locationBlock = (required) => (
     <>
@@ -355,7 +405,7 @@ export function NodeFormDialog({
         if (!busy) onClose()
       }}
       fullWidth
-      maxWidth="xs"
+      maxWidth={showResources ? 'sm' : 'xs'}
       component="form"
       noValidate
       onSubmit={(event) => { event.preventDefault(); submit() }}
@@ -363,15 +413,24 @@ export function NodeFormDialog({
       slotProps={{ paper: { sx: picking ? { visibility: 'hidden' } : undefined } }}
     >
       <DialogTitle>{title}</DialogTitle>
-      <DialogContent>
-        {showAdvanced ? (
+      <DialogContent sx={{ overflowY: 'auto' }}>
+        {showAdvanced || showResources ? (
           <Tabs value={tab} onChange={(_, value) => setTab(value)} sx={{ mb: 1, minHeight: 36 }}>
-            <Tab label="General" sx={{ minHeight: 36 }} />
-            <Tab label="Advanced" sx={{ minHeight: 36 }} />
+            <Tab label="General" value={0} sx={{ minHeight: 36 }} />
+            {showAdvanced ? <Tab label="Advanced" value={1} sx={{ minHeight: 36 }} /> : null}
+            {showResources ? <Tab label="Resources" value={2} sx={{ minHeight: 36 }} /> : null}
           </Tabs>
         ) : null}
-        <Stack spacing={1.25} sx={{ pt: showAdvanced ? 0 : 1 }}>
-          {tab === 0 || !showAdvanced ? (
+        <Stack spacing={1.25} sx={{ pt: showAdvanced || showResources ? 0 : 1, flexShrink: 0, '& > *': { flexShrink: 0 } }}>
+          {tab === 2 && showResources ? (
+            <LandResourceFields
+              value={resources}
+              onChange={setResources}
+              landWeapons={landWeaponsBySide[resourceSideKey] || weaponsForService(resourceBooks.arsenal, forceServiceIdForBook(forceServices, 'LAND'))}
+              arsenal={resourceBooks.arsenal || arsenalBook}
+              disabled={readOnly}
+            />
+          ) : tab === 0 || !showAdvanced ? (
             <>
               {choices.length || chooseParent ? null : (
                 <TextField
@@ -414,6 +473,10 @@ export function NodeFormDialog({
                   setTypeId(id)
                   setIconPath(next?.iconPath || '')
                   setValues(emptyValues(next, { ...values, nodeTypeId: next?.id }))
+                  const resourceSide = String(values.homeSideId ?? scopeSideId ?? '')
+                  setResources(next
+                    ? copyNodeResources(resourceForNodeType(landBySide[resourceSide]?.land, next.id))
+                    : null)
                 }}
                 getOptionLabel={(item) => item.name}
                 getOptionValue={(item) => String(item.id)}
@@ -451,7 +514,7 @@ export function NodeFormDialog({
           {error ? <FormErrorSummary message={error || FORM_FIX_MESSAGE} /> : null}
         </Stack>
       </DialogContent>
-      <DialogActions>
+      <DialogActions sx={{ flexShrink: 0 }}>
         <IconAction label="Cancel" icon={<CloseIcon fontSize="small" />} onClick={onClose} disabled={busy} />
         <IconAction type="submit" label={busy ? 'Saving' : 'Done'} icon={<CheckIcon fontSize="small" />} variant="contained" disabled={busy} />
       </DialogActions>

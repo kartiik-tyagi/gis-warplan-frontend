@@ -1,6 +1,4 @@
-import { FormControl, FormHelperText, InputLabel, MenuItem, Select } from '@mui/material'
-import { sortAlpha } from '../lib/alphaSort'
-import { titleCase } from '../lib/titleCase'
+import { SearchSelect } from './SearchSelect'
 
 function defaultLabel(option) {
   if (option == null) return ''
@@ -15,7 +13,8 @@ function defaultValue(option) {
 }
 
 /**
- * Compact Select for short closed lists (enums). Prefer over SearchSelect when ≤12 options.
+ * Enum dropdown rendered with the shared searchable dropdown.
+ * A create entry, when allowed, uses the shared "Create…" action.
  */
 export function EnumSelect({
   label,
@@ -33,45 +32,25 @@ export function EnumSelect({
   clearLabel,
   id,
   onCreate,
-  createLabel = 'Add…',
+  createLabel = 'Create…',
 }) {
-  const titled = typeof label === 'string' ? titleCase(label) : label
-  const fieldId = id || `enum-${String(titled || 'field').toLowerCase().replace(/\s+/g, '-')}`
-  const ordered = sortAlpha(options, (option) => getOptionLabel(option))
-  const matched = ordered.find((option) => String(getOptionValue(option) ?? '') === String(value ?? ''))
-  const current = matched !== undefined ? getOptionValue(matched) : ''
   return (
-    <FormControl size={size} fullWidth={fullWidth} required={required} disabled={disabled} error={error}>
-      <InputLabel id={`${fieldId}-label`}>{titled}</InputLabel>
-      <Select
-        labelId={`${fieldId}-label`}
-        id={fieldId}
-        label={titled}
-        value={current}
-        onChange={(event) => {
-          if (event.target.value === '__add__') {
-            onCreate?.()
-            return
-          }
-          onChange(event.target.value)
-        }}
-      >
-        {clearLabel && !required ? (
-          <MenuItem value="">
-            <em>{clearLabel}</em>
-          </MenuItem>
-        ) : null}
-        {ordered.map((option) => {
-          const code = getOptionValue(option)
-          return (
-            <MenuItem key={String(code)} value={code}>
-              {getOptionLabel(option)}
-            </MenuItem>
-          )
-        })}
-        {onCreate ? <MenuItem value="__add__">{createLabel}</MenuItem> : null}
-      </Select>
-      {helperText ? <FormHelperText>{titleCase(helperText)}</FormHelperText> : null}
-    </FormControl>
+    <SearchSelect
+      id={id}
+      size={size}
+      fullWidth={fullWidth}
+      label={label}
+      options={options}
+      value={value ?? ''}
+      onChange={onChange}
+      getOptionLabel={getOptionLabel}
+      getOptionValue={getOptionValue}
+      required={required}
+      disabled={disabled}
+      error={error}
+      helperText={helperText}
+      clearLabel={clearLabel && !required ? clearLabel : undefined}
+      action={onCreate ? { label: createLabel === 'Add…' ? 'Create…' : createLabel, onSelect: onCreate } : undefined}
+    />
   )
 }

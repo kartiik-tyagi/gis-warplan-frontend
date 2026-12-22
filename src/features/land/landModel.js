@@ -3,9 +3,28 @@
  * See docs/LAND-STANDARD-DATA-SCHEMA.docx.
  */
 
+export const DISTANCE_FIELDS = Object.freeze([
+  { key: 'detectionRangeM', unitKey: 'detectionRangeUnit', label: 'Detection Range' },
+  { key: 'engagementRangeM', unitKey: 'engagementRangeUnit', label: 'Engagement Range' },
+  { key: 'frontageM', unitKey: 'frontageUnit', label: 'Frontage' },
+  { key: 'depthM', unitKey: 'depthUnit', label: 'Depth' },
+])
+
+export const SPEED_FIELDS = Object.freeze([
+  { key: 'speedDayMps', unitKey: 'speedDayUnit', label: 'Speed Day' },
+  { key: 'speedNightMps', unitKey: 'speedNightUnit', label: 'Speed Night' },
+])
+
+export const COUNT_FIELDS = Object.freeze([
+  { key: 'aVehicles', label: 'A Vehicles' },
+  { key: 'bVehicles', label: 'B Vehicles' },
+  { key: 'otherVehicles', label: 'Other Vehicles' },
+])
+
 export function emptyLandBook() {
   return {
     unitResources: [],
+    nodeTypeResources: [],
     operations: [],
   }
 }
@@ -14,8 +33,83 @@ export function landFromMetadata(metadata) {
   const raw = metadata?.std?.land
   if (!raw || typeof raw !== 'object') return emptyLandBook()
   return {
+    ...raw,
     unitResources: Array.isArray(raw.unitResources) ? raw.unitResources : [],
+    nodeTypeResources: Array.isArray(raw.nodeTypeResources) ? raw.nodeTypeResources : [],
     operations: Array.isArray(raw.operations) ? raw.operations : [],
+  }
+}
+
+/** Default standard resources for a land node type. Distances are metres and speeds are m/s. */
+export function defaultNodeResources(nodeTypeId) {
+  return {
+    id: `ntr-${nodeTypeId}`,
+    nodeTypeId: Number(nodeTypeId),
+    detectionRangeM: 0,
+    detectionRangeUnit: 'KM',
+    engagementRangeM: 0,
+    engagementRangeUnit: 'KM',
+    speedDayMps: 0,
+    speedDayUnit: 'KMH',
+    speedNightMps: 0,
+    speedNightUnit: 'KMH',
+    frontageM: 0,
+    frontageUnit: 'KM',
+    depthM: 0,
+    depthUnit: 'KM',
+    aVehicles: 0,
+    bVehicles: 0,
+    otherVehicles: 0,
+    forcePotentialExtra: 0,
+    weapons: [],
+  }
+}
+
+export function resourceForNodeType(land, nodeTypeId) {
+  if (nodeTypeId == null || nodeTypeId === '') return null
+  const saved = (land?.nodeTypeResources || []).find((row) => same(row.nodeTypeId, nodeTypeId))
+  return normalizeNodeResources(saved ? { ...defaultNodeResources(nodeTypeId), ...saved } : defaultNodeResources(nodeTypeId))
+}
+
+export function copyNodeResources(resources) {
+  const copy = normalizeNodeResources(resources || defaultNodeResources(''))
+  return {
+    ...copy,
+    weapons: (copy.weapons || []).map((row) => ({ ...row })),
+  }
+}
+
+export function normalizeNodeResources(row) {
+  const source = row && typeof row === 'object' ? row : {}
+  const number = (value) => {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
+  }
+  const extra = source.forcePotentialExtra ?? source.resourcePotential
+  return {
+    ...source,
+    detectionRangeM: number(source.detectionRangeM),
+    detectionRangeUnit: source.detectionRangeUnit || 'KM',
+    engagementRangeM: number(source.engagementRangeM),
+    engagementRangeUnit: source.engagementRangeUnit || 'KM',
+    speedDayMps: number(source.speedDayMps),
+    speedDayUnit: source.speedDayUnit || 'KMH',
+    speedNightMps: number(source.speedNightMps),
+    speedNightUnit: source.speedNightUnit || 'KMH',
+    frontageM: number(source.frontageM),
+    frontageUnit: source.frontageUnit || 'KM',
+    depthM: number(source.depthM),
+    depthUnit: source.depthUnit || 'KM',
+    aVehicles: number(source.aVehicles),
+    bVehicles: number(source.bVehicles),
+    otherVehicles: number(source.otherVehicles),
+    forcePotentialExtra: number(extra),
+    weapons: Array.isArray(source.weapons)
+      ? source.weapons.filter((item) => item?.weaponId).map((item) => ({
+        weaponId: item.weaponId,
+        quantity: Number(item.quantity) > 0 ? Number(item.quantity) : 1,
+      }))
+      : [],
   }
 }
 
@@ -94,46 +188,42 @@ export function resourceForUnitType(land, unitTypeId) {
  */
 export function validateLandBook(land, arsenal = null, landServiceId = null) {
   const next = {
+    ...(land && typeof land === 'object' ? land : {}),
     unitResources: Array.isArray(land?.unitResources) ? land.unitResources : [],
+    nodeTypeResources: Array.isArray(land?.nodeTypeResources) ? land.nodeTypeResources : [],
     operations: Array.isArray(land?.operations) ? land.operations : [],
   }
-
   const landWeaponIds = new Set(
     (arsenal?.weapons || [])
       .filter((row) => landServiceId == null || String(row.service) === String(landServiceId))
       .map((row) => String(row.id)),
   )
 
-  const typeSeen = new Set()
-  next.unitResources = next.unitResources.map((row) => {
-    if (!row.unitTypeId) throw new Error('Unit resource requires a land unit type.')
-    const key = String(row.unitTypeId)
-    if (typeSeen.has(key)) throw new Error('Duplicate unit resource for this land unit type.')
-    typeSeen.add(key)
-    ;['detectionRange', 'engagementRange', 'speedDay', 'speedNight', 'frontage', 'depth', 'aVehicles', 'bVehicles', 'otherVehicles', 'resourcePotential']
-      .forEach((field) => {
-        if (row[field] != null && row[field] !== '') asNonNeg(row[field], field)
-      })
-    const weapons = assertUniqueResourceWeapons(row.weapons || [])
+  const nodeTypeSeen = new Set()
+  next.nodeTypeResources = next.nodeTypeResources.map((row) => {
+    if (row?.nodeTypeId == null || row.nodeTypeId === '') throw new Error('Unit resource requires a land node type.')
+    const typeKey = String(row.nodeTypeId)
+    if (nodeTypeSeen.has(typeKey)) throw new Error('Duplicate unit resource for this land node type.')
+    nodeTypeSeen.add(typeKey)
+    const normalized = normalizeNodeResources(row)
+    ;[...DISTANCE_FIELDS, ...SPEED_FIELDS, ...COUNT_FIELDS].forEach((field) => {
+      const value = row[field.key]
+      if (value != null && value !== '') asNonNeg(value, field.label)
+    })
+    asNonNeg(normalized.forcePotentialExtra, 'Additional Force Potential')
+    const weapons = assertUniqueResourceWeapons(normalized.weapons)
     if (arsenal) {
-      weapons.forEach((w) => {
-        if (!landWeaponIds.has(String(w.weaponId))) {
-          throw new Error(`Weapon is missing from the LAND arsenal (id ${w.weaponId}).`)
+      weapons.forEach((weapon) => {
+        if (!landWeaponIds.has(String(weapon.weaponId))) {
+          throw new Error(`Weapon is missing from the LAND arsenal (id ${weapon.weaponId}).`)
         }
       })
     }
-    // eslint-disable-next-line no-unused-vars
-    const { unitType, ...rest } = row
-    return {
-      ...rest,
-      unitTypeId: Number(row.unitTypeId),
-      resourcePotential: asNonNeg(row.resourcePotential, 'OLI/WEI'),
-      weapons: weapons.map((w) => ({
-        weaponId: w.weaponId,
-        quantity: asPositiveInt(w.quantity, 'Weapon quantity'),
-      })),
-    }
+    const { unitType, ...rest } = normalized
+    return { ...rest, nodeTypeId: Number(row.nodeTypeId), weapons }
   })
+
+  // Legacy rows keyed by the Land Unit Type enum are kept unchanged and are no longer used.
 
   const opNames = new Set()
   next.operations.forEach((row) => {
@@ -145,6 +235,13 @@ export function validateLandBook(land, arsenal = null, landServiceId = null) {
   })
 
   return next
+}
+
+/** Own force potential: weapon OLI/WEI times quantity, plus the additional amount. */
+export function ownForcePotential(resources, arsenal) {
+  if (!resources) return 0
+  const normalized = normalizeNodeResources(resources)
+  return resourceWeaponsPotential(normalized.weapons, arsenal) + normalized.forcePotentialExtra
 }
 
 export function weaponPotentialOf(weapon) {

@@ -72,7 +72,7 @@ const KEY = /^[a-z][a-z0-9_]*$/
 const CODE = /^[A-Za-z][A-Za-z0-9_]*$/
 const PARENT = /^[A-Z][A-Z0-9_]*$/
 const RESERVED = new Set(['id', 'parentid', 'nodetypeid', 'homesideid', 'name', 'iconpath', 'sourcenodeid'])
-const MAPPED = /^(code|name|description|iconPath|properties|properties\.(root|parents|fields|sides|services|level)|properties\.(parents|sides|services)\[\d+\]|properties\.fields\[\d+\](\.(key|label|type|required|options)(\[\d+\])?)?)$/
+const MAPPED = /^(code|name|description|iconPath|properties|properties\.(root|parents|fields|sides|services|level|landUnitResources)|properties\.(parents|sides|services)\[\d+\]|properties\.fields\[\d+\](\.(key|label|type|required|options)(\[\d+\])?)?)$/
 
 export function attributeKey(label) {
   const slug = String(label || '')
@@ -152,6 +152,21 @@ function sideScopesOverlap(draft, type) {
   return draftSides.some((id) => typeSides.some((other) => String(other) === String(id)))
 }
 
+/** Land unit resources are offered when services include Land, or when Services is All Services. */
+export function landResourcesEligible(serviceIds, forceServices) {
+  const selected = (serviceIds || []).map(String).filter(Boolean)
+  if (!selected.length) return true
+  const land = (forceServices || []).find((row) => String(row.label || '').trim().toLowerCase() === 'land')
+  return Boolean(land) && selected.includes(String(land.id))
+}
+
+export function landUnitResourcesChecked(type, forceServices) {
+  const services = servicesOf(type)
+  if (!landResourcesEligible(services, forceServices)) return false
+  const stored = type?.properties?.landUnitResources
+  return typeof stored === 'boolean' ? stored : true
+}
+
 export function typeMatchesFilters(type, { sideIds = [], services = [], query = '' } = {}) {
   if (sideIds.length && !sideIds.some((id) => sideAllowed(type, id))) return false
   if (services.length) {
@@ -220,6 +235,7 @@ export function formFromProperties(properties) {
     sideIds: sidesOf(source).map(String),
     serviceCodes: servicesOf(source).map(String),
     levelId: source.level != null && String(source.level) !== '' ? String(source.level) : '',
+    landUnitResources: typeof source.landUnitResources === 'boolean' ? source.landUnitResources : true,
     fields: fields.map((field, index) => ({
       localId: `loaded-${index}-${field?.key || 'field'}`,
       key: typeof field?.key === 'string' ? field.key : '',
@@ -234,7 +250,7 @@ export function formFromProperties(properties) {
 }
 
 /** Builds properties for save. Pass existingFields to preserve DB attributes when the UI no longer edits them. */
-export function propertiesFromForm({ root, parentCodes, sideIds, serviceCodes, levelId, fields, existingFields }) {
+export function propertiesFromForm({ root, parentCodes, sideIds, serviceCodes, levelId, fields, existingFields, landUnitResources }) {
   const sourceFields = fields != null ? fields : existingFields
   const properties = {
     root: Boolean(root),
@@ -261,6 +277,7 @@ export function propertiesFromForm({ root, parentCodes, sideIds, serviceCodes, l
   if (services.length) properties.services = services
   const level = Number(levelId)
   if (levelId != null && String(levelId) !== '' && Number.isFinite(level) && level > 0) properties.level = level
+  if (typeof landUnitResources === 'boolean') properties.landUnitResources = landUnitResources
   return properties
 }
 

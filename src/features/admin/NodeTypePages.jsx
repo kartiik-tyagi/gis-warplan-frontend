@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Box,
+  Checkbox,
   FormControlLabel,
   FormHelperText,
   Stack,
@@ -21,6 +22,7 @@ import { IconAction } from '../../shared/ui/IconAction'
 import { del, get, httpBlob, post, postForm, put } from '../../shared/api/http'
 import { listEnumChoices, sortEnumChoices } from '../../shared/api/enumChoices'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
+import { FormGrid, FormRow } from '../../shared/ui/FormGrid'
 import { EnumChoiceField } from '../../shared/ui/EnumChoiceField'
 import { UnitLevelChoiceField } from '../../shared/ui/UnitLevelChoiceField'
 import { FunctionalityCodes, hasFunctionality } from '../../shared/auth/functionalityCodes'
@@ -44,6 +46,7 @@ import {
   allMultiDisplayValue,
   firstError,
   formFromProperties,
+  landResourcesEligible,
   levelsForScope,
   propertiesFromForm,
   resolveAllMultiChange,
@@ -233,15 +236,15 @@ function NodeTypesList() {
         <IconAction label="Export CSV" icon={<FileDownloadOutlinedIcon fontSize="small" />} disabled={busyCsv || !rows.length} onClick={exportCsv} />
       </Stack>
 
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+      <FormRow>
         <TextField
           size="small"
           label="Search"
           value={query}
           onChange={(event) => writeListQuery(setSearchParams, { query: event.target.value, sideIds: filterSideIds, serviceIds: filterServices })}
-          sx={{ minWidth: { sm: 200 }, flex: 1 }}
+          fullWidth
         />
-        <Box sx={{ minWidth: { sm: 220 }, flex: 1 }}>
+        <Box sx={{ minWidth: 0 }}>
           <SearchSelect
             multiple
             size="small"
@@ -253,7 +256,7 @@ function NodeTypesList() {
             getOptionValue={(side) => String(side.id)}
           />
         </Box>
-        <Box sx={{ minWidth: { sm: 180 }, flex: 1 }}>
+        <Box sx={{ minWidth: 0 }}>
           <EnumChoiceField
             listKey="force-service"
             multiple
@@ -270,7 +273,7 @@ function NodeTypesList() {
             ))}
           />
         </Box>
-      </Stack>
+      </FormRow>
 
       {importError ? (
         <Alert severity="error" sx={{ whiteSpace: 'pre-wrap' }}>
@@ -388,6 +391,7 @@ function NodeTypeEditor() {
   const session = useSessionStore((state) => state.session)
   const canAddEnum = hasFunctionality(session?.functionalities, FunctionalityCodes.MANAGE_ENUMS)
   const [root, setRoot] = useState(false)
+  const [landUnitResources, setLandUnitResources] = useState(true)
   const [servicesReady, setServicesReady] = useState(false)
   const [existingFields, setExistingFields] = useState([])
   const parentCodes = EMPTY_LIST
@@ -406,6 +410,7 @@ function NodeTypeEditor() {
     setServiceCodes(form.serviceCodes)
     setLevelId(form.levelId || '')
     setRoot(Boolean(form.root))
+    setLandUnitResources(form.landUnitResources !== false)
     setExistingFields(Array.isArray(row?.properties?.fields) ? row.properties.fields : [])
   }, [])
 
@@ -458,6 +463,7 @@ function NodeTypeEditor() {
             const preServices = listQuery(searchParams).serviceIds
             setExistingFields([])
             setRoot(false)
+            setLandUnitResources(true)
             setSideIds(preSides)
             setServiceCodes(preServices)
             iconManual.current = false
@@ -597,6 +603,7 @@ function NodeTypeEditor() {
           serviceCodes,
           levelId,
           existingFields,
+          landUnitResources,
         }),
       }
       if (isNew) {
@@ -643,7 +650,7 @@ function NodeTypeEditor() {
   if (!ready) return <LoadingState label="Opening node type" />
 
   return (
-    <Stack ref={formRef} spacing={1.5} sx={{ maxWidth: 560 }}>
+    <Stack ref={formRef} spacing={1.5} sx={{ width: '100%', maxWidth: 'none' }}>
       {alertText ? (
         <Alert severity="error">
           {alertText}
@@ -658,8 +665,8 @@ function NodeTypeEditor() {
       ) : null}
       <StickyBack title={formModeTitle('Node Type', isNew)} onClick={() => navigate(listPath(searchParams))} disabled={busy || busyDelete} />
 
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} useFlexGap sx={{ alignItems: { sm: 'flex-start' } }}>
-        <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
+      <FormGrid columns={2}>
+        <Box sx={{ minWidth: 0, width: '100%' }}>
           <SearchSelect
             multiple
             size="small"
@@ -699,9 +706,9 @@ function NodeTypeEditor() {
             ))}
           />
         </Box>
-      </Stack>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} useFlexGap sx={{ alignItems: { sm: 'flex-start' } }}>
-        <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
+      </FormGrid>
+      <FormGrid columns={2}>
+        <Box sx={{ minWidth: 0, width: '100%' }}>
           <TextField
             label="Name"
             value={name}
@@ -743,11 +750,22 @@ function NodeTypeEditor() {
             }}
           />
         </Box>
-      </Stack>
+      </FormGrid>
       <FormControlLabel
         control={<Switch checked={root} onChange={(event) => { noteEdit(); setRoot(event.target.checked) }} />}
         label="Root Type"
       />
+      {landResourcesEligible(serviceCodes, services) ? (
+        <FormControlLabel
+          control={(
+            <Checkbox
+              checked={landUnitResources}
+              onChange={(event) => { noteEdit(); setLandUnitResources(event.target.checked) }}
+            />
+          )}
+          label="Has Land Unit Resources"
+        />
+      ) : null}
       {isNew ? null : (
         <TextField
           label="Code"

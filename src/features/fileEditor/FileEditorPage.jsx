@@ -601,7 +601,7 @@ export function FileEditorPage() {
                 </Button>
               </Tooltip>
             )}
-            <Tooltip title="Validate syntax">
+            <Tooltip title="Validate Syntax">
               <Button size="small" startIcon={<FactCheckOutlinedIcon />} onClick={() => handleValidate(activeTab)}>
                 Validate
               </Button>
@@ -611,7 +611,7 @@ export function FileEditorPage() {
 
         <Box sx={{ flex: 1 }} />
 
-        <Tooltip title="Reload from disk">
+        <Tooltip title="Reload From Disk">
           <span>
             <IconButton
               size="small"
@@ -681,6 +681,7 @@ export function FileEditorPage() {
             <Box sx={{ bgcolor: 'background.default' }}>
               <PagedTabBar
                 height={36}
+                preserveLabelCase
                 value={activePath || ''}
                 onChange={setActivePath}
                 tabs={tabs.map((tab) => {
@@ -774,7 +775,7 @@ export function FileEditorPage() {
               >
                 <DescriptionOutlinedIcon sx={{ fontSize: 44, color: 'text.disabled' }} />
                 <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                  No file selected
+                  No File Selected
                 </Typography>
               </Box>
             )}
@@ -835,7 +836,7 @@ export function FileEditorPage() {
       {/* Unsaved changes confirmation */}
       <ConfirmDialog
         open={Boolean(closeConfirmPath)}
-        title="Unsaved changes"
+        title="Unsaved Changes"
         message="This file has unsaved modifications. Closing the tab will discard your changes."
         confirmLabel="Discard & Close"
         confirmColor="error"
@@ -860,7 +861,7 @@ export function FileEditorPage() {
       {/* Force save invalid structured file */}
       <ConfirmDialog
         open={Boolean(forceSaveDialog)}
-        title="Validation failed"
+        title="Validation Failed"
         message={`${forceSaveDialog?.message || 'The file contains syntax errors.'} Do you want to force-save anyway?`}
         confirmLabel="Force Save"
         confirmColor="warning"

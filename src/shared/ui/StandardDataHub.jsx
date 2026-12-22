@@ -48,7 +48,7 @@ export function StandardDataHub({
     <ExerciseLayout actions={canEdit && sideId ? createAction : null}>
       <Stack spacing={1.25}>
         {hideSidePicker ? null : (
-          <Box sx={{ maxWidth: 360 }}>
+          <Box sx={{ width: '100%', maxWidth: 'none' }}>
             <SideControl
               size="small"
               label="Side"

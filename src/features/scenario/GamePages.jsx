@@ -168,7 +168,7 @@ function GameList() {
         disabled={!scenarios.length}
         getOptionLabel={(item) => `${item.name}${item.active ? ' · Active' : ''}`}
         getOptionValue={(item) => String(item.id)}
-        sx={{ width: '100%', maxWidth: { xs: '100%', md: '36rem' } }}
+        sx={{ width: '100%', maxWidth: 'none' }}
       />
 
       {!scenarios.length ? (
@@ -502,8 +502,7 @@ function GameEditor() {
           getOptionValue={(item) => String(item.id)}
           error={Boolean(errors.scenarioId)}
           helperText={errors.scenarioId}
-          fullWidth={false}
-          sx={{ flex: { xs: '1 1 100%', sm: '1 1 12rem' }, minWidth: { xs: '100%', sm: '12rem' }, maxWidth: '100%', width: 'auto' }}
+          sx={{ flex: 1, minWidth: 0, width: '100%' }}
         />
         <FormTextField
           label="Game Name"
@@ -512,7 +511,7 @@ function GameEditor() {
           fieldError={errors.name}
           required
           fullWidth
-          sx={{ flex: 1.4 }}
+          sx={{ flex: 1, minWidth: 0 }}
         />
         {active ? <Chip color="success" label="Active" sx={{ alignSelf: { sm: 'center' } }} /> : null}
       </Stack>

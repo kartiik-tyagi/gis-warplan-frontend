@@ -339,7 +339,7 @@ function HoldingsTab({ naval, disabled, onSave }) {
   ]
 
   return (
-    <Stack spacing={1.5} sx={{ maxWidth: 560 }}>
+    <Stack spacing={1.5} sx={{ width: '100%', maxWidth: 'none' }}>
       {sections.map((section) => (
         <QtyMatrix
           key={section.key}
